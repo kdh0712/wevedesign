@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
+import { AboutShowcase } from '@/app/lib/about-showcase';
+import { aboutSlots } from '@/app/lib/about-showcase-rules';
 
 type Category = {
   title: string;
@@ -128,6 +130,12 @@ type SiteSettings = {
   aboutLabel?: string;
   aboutTitle?: string;
   aboutBody?: string;
+  aboutImage1?: string;
+  aboutImage2?: string;
+  aboutImage3?: string;
+  aboutImage1Caption?: string;
+  aboutImage2Caption?: string;
+  aboutImage3Caption?: string;
   processLabel?: string;
   processTitle?: string;
   locationLabel?: string;
@@ -260,6 +268,12 @@ const defaultSettings: Required<SiteSettings> = {
   aboutTitle: '현장의 조건과 생활 방식을 함께 읽습니다.',
   aboutBody:
     'WEVE DESIGN은 자재의 분위기, 동선, 수납, 빛의 방향을 함께 검토합니다. 공간을 예쁘게 바꾸는 것에서 멈추지 않고, 시간이 지나도 부담스럽지 않은 균형을 제안합니다.',
+  aboutImage1: '',
+  aboutImage2: '',
+  aboutImage3: '',
+  aboutImage1Caption: '',
+  aboutImage2Caption: '',
+  aboutImage3Caption: '',
   processLabel: 'Process',
   processTitle: '상담부터 마감까지 흐름이 보이게 진행합니다.',
   locationLabel: 'Location',
@@ -1745,41 +1759,28 @@ export default function WeveDesignLanding({
         </section>
 
         <section id="about" className="scroll-reveal bg-white px-4 py-16 md:px-8 md:py-24">
-          <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12">
-            <div className="image-reveal aspect-[16/10] overflow-hidden bg-[#d8d1c5] lg:aspect-[4/5]">
-              <img src="/main-bg.webp" width={1600} height={2000} alt="WEVE DESIGN 시공 공간" className="h-full w-full object-cover" loading="lazy" />
-            </div>
-            <div>
-              <p data-preview-target="aboutLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
-                {settings.aboutLabel || defaultSettings.aboutLabel}
-              </p>
-              <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal md:text-6xl">
-                {settings.aboutTitle || defaultSettings.aboutTitle}
-              </h2>
-              <p data-preview-target="aboutBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
-                {settings.aboutBody || defaultSettings.aboutBody}
-              </p>
-              <p className="mt-4 rounded-md border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-5 md:p-5 md:text-base md:leading-8">
-                위브디자인은 의왕과 안양 생활권을 중심으로 아파트, 주거 공간, 상업 공간 인테리어 리모델링을 상담하고 현장 중심으로 관리합니다.
-              </p>
-              <div className="mt-6 grid gap-3 md:mt-10 md:gap-4">
-                {strengths.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={item.title}
-                      className="motion-card grid grid-cols-[32px_1fr] gap-3 border border-[#eadfcd] bg-[#fffdf8] p-4 sm:grid-cols-[40px_1fr] sm:gap-4 md:p-5"
-                    >
-                      <Icon className="text-[#8f6f43]" size={22} />
-                      <div>
-                        <h3 className="text-lg font-semibold md:text-xl">{item.title}</h3>
-                        <p className="mt-1 text-sm leading-6 text-[#625d54] md:mt-2 md:text-base md:leading-7">{item.body}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+          <div className="mx-auto max-w-7xl">
+            <AboutShowcase
+              slots={aboutSlots(settings)}
+              cards={strengths}
+              photoSrc={(src) => optimizedImage(src, 1200, 84) || src}
+              head={
+                <>
+                  <p data-preview-target="aboutLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
+                    {settings.aboutLabel || defaultSettings.aboutLabel}
+                  </p>
+                  <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal md:text-6xl">
+                    {settings.aboutTitle || defaultSettings.aboutTitle}
+                  </h2>
+                  <p data-preview-target="aboutBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
+                    {settings.aboutBody || defaultSettings.aboutBody}
+                  </p>
+                  <p className="mt-4 rounded-md border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-5 md:p-5 md:text-base md:leading-8">
+                    위브디자인은 의왕과 안양 생활권을 중심으로 아파트, 주거 공간, 상업 공간 인테리어 리모델링을 상담하고 현장 중심으로 관리합니다.
+                  </p>
+                </>
+              }
+            />
           </div>
         </section>
 

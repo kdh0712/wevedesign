@@ -637,6 +637,187 @@ img {
   }
 }
 
+/* Homepage ABOUT WEVE cards and scenes (app/lib/about-showcase.tsx). The resting style is the finished scene; only a
+   playing scene (.is-playing) builds itself over 6 seconds, so crawlers and reduced-motion visitors see the whole picture. */
+.about-showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "head"
+    "media"
+    "cards";
+}
+
+@media (min-width: 1024px) {
+  .about-showcase {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    grid-template-areas:
+      "media head"
+      "media cards";
+    column-gap: 3rem;
+    align-items: center;
+  }
+}
+
+.about-showcase-head {
+  grid-area: head;
+  align-self: end;
+}
+
+.about-showcase-media {
+  grid-area: media;
+  min-width: 0;
+}
+
+.about-showcase-cards {
+  grid-area: cards;
+  align-self: start;
+}
+
+.about-slot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+.about-slot.is-active {
+  opacity: 1;
+}
+
+.about-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.about-scene text {
+  font-family: inherit;
+}
+
+.about-scene .as-zoom,
+.about-scene .as-ring,
+.about-scene .as-grow {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.about-scene .as-grow {
+  transform-origin: left center;
+}
+
+.about-scene .as-ring {
+  opacity: 0;
+}
+
+.about-scene .as-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.about-scene .as-halo {
+  paint-order: stroke;
+  stroke: #fbf8f2;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.about-scene.is-playing .as-zoom {
+  animation: about-zoom 6.6s linear both;
+}
+
+.about-scene.is-playing .as-draw {
+  animation: about-draw var(--t, 1.2s) var(--d, 0s) ease-in-out both;
+}
+
+.about-scene.is-playing .as-fade {
+  animation: about-fade var(--t, 0.4s) var(--d, 0s) ease-out both;
+}
+
+.about-scene.is-playing .as-rise {
+  animation: about-rise var(--t, 0.5s) var(--d, 0s) cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.about-scene.is-playing .as-ring {
+  animation: about-ping 1s var(--d, 0s) ease-out forwards;
+}
+
+.about-scene.is-playing .as-grow {
+  animation: about-grow var(--t, 1s) var(--d, 0s) cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+.about-scene.is-playing .as-slide {
+  animation: about-slide 0.55s var(--d, 0s) cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+.about-card-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  width: 0;
+  background: #8f6f43;
+}
+
+.about-card-bar.is-running {
+  animation: about-progress 6s linear forwards;
+}
+
+.about-card-bar.is-full {
+  width: 100%;
+}
+
+@keyframes about-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+@keyframes about-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes about-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes about-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes about-ping {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.6); }
+}
+
+@keyframes about-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes about-slide {
+  from { transform: translateX(192px); }
+  to { transform: none; }
+}
+
+@keyframes about-progress {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-slot {
+    transition: none;
+  }
+
+  .about-scene.is-playing *,
+  .about-card-bar.is-running {
+    animation: none !important;
+  }
+}
+
 ::selection {
   background: #171512;
   color: #ffffff;

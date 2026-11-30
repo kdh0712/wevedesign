@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 전환 간격 6000ms, 장면 겹침 900ms, 장면 viewBox `0 0 400 500`(4:5), 휴대폰 기준 폭 860px 미만.
+- 전환 간격 6000ms, 장면 겹침 900ms, 장면 viewBox `0 0 400 500`(4:5), 한 칸 배치 기준 폭 1024px 미만(지금 섹션의 `lg`와 같음).
 - 그림 아래 기본 설명: `실제 시공 · 수원상가주택 주방`, `고객 진행 현황 화면 예시`, `평면 예시 · 34평`.
 - 움직임이 없는 기본 스타일 = 완성된 장면. `prefers-reduced-motion: reduce`이면 자동 전환과 장면 움직임 없음.
 - 카드 문구(`strengths`)는 그대로. 기존 디자인 색: 잉크 `#171512`, 보조 글 `#625d54`, 선 `#eadfcd`, 청동 `#8f6f43`.
@@ -93,7 +93,7 @@ test('readClearAboutImages keeps only about photo fields, once each', () => {
 
 - [ ] **Step 1: 사진 준비** — 수원상가주택 주방(Sanity `p2_kitchen_4`) 4:5 가운데 자르기 960×1200, 진행 현황 썸네일 2장(주방, 인덕삼성 욕실 세면대 `centering (0.5, 0.62)`) 240×296, webp 품질 80.
 - [ ] **Step 2: CSS** — `.about-scene`의 자식 클래스 `as-zoom`(1→1.05, 6.6s linear), `as-draw`(stroke-dashoffset 1→0, `pathLength=1`), `as-fade`, `as-rise`(8px 아래에서), `as-ring`(평소 opacity 0, 재생 때 1→2.6배로 퍼지며 사라짐, `forwards`), `as-grow`(scaleX 0→1, 왼쪽 기준), `as-slide`(translateX 192px→0). 지연·길이는 `--d`, `--t` 변수. `.about-scene.is-playing`일 때만 animation. 카드 진행 막대 `about-progress`(6s linear). 움직임 줄이기에서는 모두 none.
-- [ ] **Step 3: 컴포넌트** — 목업의 SVG 3개를 JSX로 옮긴다(좌표·문구·지연값 그대로, `id`는 `useId`로 고유하게). 슬롯마다 바깥 div가 겹침(opacity 900ms)을 맡고, 재생할 장면만 `key`를 바꿔 다시 그린다. 사진 슬롯은 `<img>`에 `as-zoom`. 그리드: 데스크톱 `lg:grid-cols-[0.95fr_1.05fr]`, 영역 `media head / media cards`; 860px 미만 `head / media / cards`(Tailwind 임의값 또는 globals.css). 상태: `active`, `playId`, `holding`(마우스 머묾·키보드 포커스), `visible`(IntersectionObserver threshold 0.35), 문서 숨김, `reduceMotion`(matchMedia 구독). 타이머는 `visible && !holding && !reduceMotion && 문서 보임`일 때만 6초 뒤 `nextAboutIndex`. 보이기 시작할 때 현재 장면을 처음부터 재생. 카드는 `<button aria-pressed>`, 마우스 진입(`pointerType==='mouse'`)이면 선택+머묾, 카드 묶음을 떠나면 머묾 해제, 누르면 선택+처음부터+타이머 다시.
+- [ ] **Step 3: 컴포넌트** — 목업의 SVG 3개를 JSX로 옮긴다(좌표·문구·지연값 그대로, `id`는 `useId`로 고유하게). 슬롯마다 바깥 div가 겹침(opacity 900ms)을 맡고, 재생할 장면만 `key`를 바꿔 다시 그린다. 사진 슬롯은 `<img>`에 `as-zoom`. 그리드: 데스크톱 `lg:grid-cols-[0.95fr_1.05fr]`, 영역 `media head / media cards`; 1024px 미만 `head / media / cards`(Tailwind 임의값 또는 globals.css). 상태: `active`, `playId`, `holding`(마우스 머묾·키보드 포커스), `visible`(IntersectionObserver threshold 0.35), 문서 숨김, `reduceMotion`(matchMedia 구독). 타이머는 `visible && !holding && !reduceMotion && 문서 보임`일 때만 6초 뒤 `nextAboutIndex`. 보이기 시작할 때 현재 장면을 처음부터 재생. 카드는 `<button aria-pressed>`, 마우스 진입(`pointerType==='mouse'`)이면 선택+머묾, 카드 묶음을 떠나면 머묾 해제, 누르면 선택+처음부터+타이머 다시.
 - [ ] **Step 4: `app/page.tsx` 연결** — `#about` 섹션 안쪽을 `<AboutShowcase head={…기존 라벨·제목·설명·안내 박스(data-preview-target 그대로)…} slots={aboutSlots(settings)} cards={strengths} photoSrc={(src) => optimizedImage(src, 1200, 84)} />`로 바꾼다. `SiteSettings` 타입에 `aboutImage1~3`, `aboutImage1Caption~3Caption` 추가.
 - [ ] **Step 5: `npx tsc --noEmit`, `npm test` 통과 확인**
 - [ ] **Step 6: 커밋** `홈페이지 소개: 카드 3개 자동 전환과 카드별 장면`
