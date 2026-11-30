@@ -34,6 +34,7 @@ import { MANAGER_PERMISSIONS, effectivePermissions, hasAnyPermission, type Manag
 import { clearStoredSession, readStoredSession, saveStoredSession } from '../lib/manager-session-storage';
 import { mergeOfficeLists, officeRefreshVersionsParam, shouldApplyOfficeRefresh, type OfficeVersions } from '../lib/office-changes';
 import { todayInSeoul } from '../lib/site-progress';
+import { ABOUT_CAPTION_FIELDS, ABOUT_CARD_TITLES, ABOUT_IMAGE_FIELDS, type AboutImageField } from '../lib/about-showcase-rules';
 import { salesTotals, shouldAutoSyncKakao } from '../lib/dashboard-rules';
 import { findSiteCustomer } from '../lib/site-customer';
 import type { Customer, Site } from './office-types';
@@ -588,6 +589,12 @@ export default function ManagerPage() {
     heroImage: '',
     heroImage2: '',
     heroImage3: '',
+    aboutImage1: '',
+    aboutImage2: '',
+    aboutImage3: '',
+    aboutImage1Caption: '',
+    aboutImage2Caption: '',
+    aboutImage3Caption: '',
     popupEnabled: 'false',
     popupLayout: 'imageTop',
     popupPosition: 'center',
@@ -1165,6 +1172,12 @@ export default function ManagerPage() {
         heroImage: settings.heroImage || '',
         heroImage2: settings.heroImage2 || '',
         heroImage3: settings.heroImage3 || '',
+        aboutImage1: settings.aboutImage1 || '',
+        aboutImage2: settings.aboutImage2 || '',
+        aboutImage3: settings.aboutImage3 || '',
+        aboutImage1Caption: settings.aboutImage1Caption || '',
+        aboutImage2Caption: settings.aboutImage2Caption || '',
+        aboutImage3Caption: settings.aboutImage3Caption || '',
         popupEnabled: settings.popupEnabled || 'false',
         popupLayout: settings.popupLayout || 'imageTop',
         popupPosition: settings.popupPosition || 'center',
@@ -1768,7 +1781,35 @@ export default function ManagerPage() {
     }
   };
 
-  const uploadHomepageImage = async (field: 'heroImage' | 'heroImage2' | 'heroImage3' | 'popupImage', file?: File) => {
+  // [기본 장면으로]: removes an about card photo so the homepage shows that card's built-in scene again.
+  const clearAboutImage = async (field: AboutImageField) => {
+    setError('');
+    setStatus('');
+    if (!window.confirm('이 소개 사진을 빼고 기본 장면으로 되돌릴까요?')) return;
+    if (!requirePassword()) return;
+
+    setSavingEmail(true);
+    try {
+      const response = await fetch('/api/manager/settings', {
+        method: 'PATCH',
+        headers: {
+          ...authHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ clearImages: [field] }),
+      });
+      const data = await readJsonResponse<ManagerApiResponse>(response);
+      if (!response.ok) throw new Error(data.error || '소개 사진을 빼지 못했습니다.');
+      setHomepageSettings((current) => ({ ...current, [field]: '' }));
+      setStatus('소개 사진을 빼고 기본 장면으로 되돌렸습니다.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '소개 사진을 빼는 중 오류가 발생했습니다.');
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const uploadHomepageImage = async (field: 'heroImage' | 'heroImage2' | 'heroImage3' | AboutImageField | 'popupImage', file?: File) => {
     setError('');
     setStatus('');
     if (!file) return;
@@ -2780,6 +2821,63 @@ export default function ManagerPage() {
                           <SettingInput label="소개 설명" value={homepageSettings.aboutBody} onChange={(value) => setHomepageSettings({ ...homepageSettings, aboutBody: value })} textarea {...previewFocus('aboutBody')} />
                           <SettingInput label="진행 과정 작은 문구" value={homepageSettings.processLabel} onChange={(value) => setHomepageSettings({ ...homepageSettings, processLabel: value })} {...previewFocus('processLabel')} />
                           <SettingInput label="진행 과정 큰 문구" value={homepageSettings.processTitle} onChange={(value) => setHomepageSettings({ ...homepageSettings, processTitle: value })} textarea {...previewFocus('processTitle')} />
+                        </div>
+                        <div className="mt-5 border-t border-[#d5dde2] pt-4">
+                          <h4 className="font-semibold">소개 카드 사진</h4>
+                          <p className="mt-1 text-sm text-[#60717d]">
+                            홈페이지 소개(ABOUT WEVE) 카드 옆 그림입니다. 사진을 올리면 그 카드는 기본 장면 대신 올린 사진이 천천히 다가가며 보입니다. 사진 설명은 아래 [홈페이지 설정 저장]을 눌러야 반영됩니다.
+                          </p>
+                          <div className="mt-3 grid gap-4 md:grid-cols-3">
+                            {ABOUT_IMAGE_FIELDS.map((field, index) => {
+                              const captionField = ABOUT_CAPTION_FIELDS[index];
+                              const image = homepageSettings[field];
+                              return (
+                                <div key={field} className="grid content-start gap-2 text-sm font-semibold text-[#4d5d66]">
+                                  <span>
+                                    {index + 1}. {ABOUT_CARD_TITLES[index]}
+                                  </span>
+                                  <div className="w-full max-w-[220px] overflow-hidden rounded-md border border-[#d5dde2] bg-white">
+                                    {image ? (
+                                      <img src={image} alt={`소개 사진 ${index + 1}`} className="aspect-[4/5] w-full object-cover" />
+                                    ) : (
+                                      <div className="flex aspect-[4/5] flex-col items-center justify-center gap-2 text-[#8aa0aa]">
+                                        <ImageIcon size={28} />
+                                        <span className="text-xs font-medium">기본 장면 사용 중</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    aria-label={`소개 사진 ${index + 1} 올리기`}
+                                    onChange={(event) => {
+                                      const file = event.target.files?.[0];
+                                      // Cleared so the same file can be picked again after [기본 장면으로].
+                                      event.target.value = '';
+                                      void uploadHomepageImage(field, file);
+                                    }}
+                                    className="text-sm"
+                                  />
+                                  <SettingInput
+                                    label="사진 설명"
+                                    value={homepageSettings[captionField]}
+                                    onChange={(value) => setHomepageSettings({ ...homepageSettings, [captionField]: value })}
+                                    placeholder="예: 실제 시공 · 인덕삼성 거실"
+                                  />
+                                  {image && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void clearAboutImage(field)}
+                                      disabled={savingEmail}
+                                      className="w-fit rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm font-semibold text-[#38434b] hover:bg-[#eef3f5] disabled:opacity-60"
+                                    >
+                                      기본 장면으로
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </section>
                     )}
