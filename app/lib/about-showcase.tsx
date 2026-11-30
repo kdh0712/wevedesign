@@ -22,21 +22,26 @@ type AboutShowcaseProps = {
 
 export function AboutShowcase({ head, slots, cards, photoSrc }: AboutShowcaseProps) {
   const mediaRef = useRef<HTMLElement>(null);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [active, setActive] = useState(0);
-  // A new playId makes the active scene start over; a new cycle restarts the 6 second wait and the card's bar.
-  const [playId, setPlayId] = useState(0);
+  // runs[i] remounts slot i so its scene starts over. It changes only when that slot is picked or rewound, so a scene
+  // that is fading out keeps the frame it was on. A new cycle restarts the 6 second wait and the card's bar.
+  const [runs, setRuns] = useState<number[]>(() => slots.map(() => 0));
   const [cycle, setCycle] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [visible, setVisible] = useState(false);
   const [pageShown, setPageShown] = useState(true);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [hoverHold, setHoverHold] = useState(false);
   const [focusHold, setFocusHold] = useState(false);
+  // The server and reduced-motion visitors get the finished scenes; after hydration the scenes run, paused off screen.
+  const animate = hydrated && !reduceMotion;
   const hold = hoverHold || focusHold;
   const running = visible && pageShown && !hold && !reduceMotion;
   const count = Math.min(slots.length, cards.length);
 
   useEffect(() => {
+    setHydrated(true);
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReduceMotion(media.matches);
     update();
@@ -57,18 +62,20 @@ export function AboutShowcase({ head, slots, cards, photoSrc }: AboutShowcasePro
       setVisible(true);
       return;
     }
-    // The picture, not the whole section: on a short screen the section never shows enough of itself at once.
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.4 });
+    // On screen = touching the middle half of the viewport. A share of the picture would never be reached on a phone
+    // held sideways, where the 4:5 picture is taller than the screen.
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '-25% 0px -25% 0px', threshold: 0 });
     observer.observe(media);
     return () => observer.disconnect();
   }, []);
 
-  // Coming into view replays the current scene from its start.
+  const restart = (index: number) => setRuns((current) => current.map((run, slot) => (slot === index ? run + 1 : run)));
+
+  // Leaving the screen rewinds the current scene to its first frame (paused there), so it plays from the start next time.
+  // `active` is read from the render where visibility changed; only that change should rewind.
   useEffect(() => {
-    if (!visible) return;
-    setPlaying(!reduceMotion);
-    setPlayId((id) => id + 1);
-  }, [visible, reduceMotion]);
+    if (!visible) restart(active);
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Whenever the cards start moving again (in view, tab shown, pointer or keyboard gone), the wait starts from zero.
   useEffect(() => {
@@ -78,20 +85,21 @@ export function AboutShowcase({ head, slots, cards, photoSrc }: AboutShowcasePro
   useEffect(() => {
     if (!running || count < 2) return;
     const timer = window.setTimeout(() => {
-      setActive((index) => nextAboutIndex(index, count));
-      setPlayId((id) => id + 1);
+      const next = nextAboutIndex(active, count);
+      setActive(next);
+      restart(next);
       setCycle((value) => value + 1);
     }, ABOUT_ROTATE_MS);
     return () => window.clearTimeout(timer);
-  }, [running, cycle, count]);
+  }, [running, cycle, count, active]);
 
   const select = (index: number) => {
     setActive(index);
-    setPlayId((id) => id + 1);
+    restart(index);
     setCycle((value) => value + 1);
   };
 
-  const onCardPointerEnter = (index: number) => (event: PointerEvent<HTMLButtonElement>) => {
+  const onCardPointerEnter = (index: number) => (event: PointerEvent<HTMLDivElement>) => {
     // Only a mouse holds a card; a tap on a phone selects it and the cards keep moving.
     if (event.pointerType !== 'mouse') return;
     setHoverHold(true);
@@ -102,9 +110,9 @@ export function AboutShowcase({ head, slots, cards, photoSrc }: AboutShowcasePro
     if (event.pointerType === 'mouse') setHoverHold(false);
   };
 
+  // Keyboard focus holds the cards; the focus a mouse click or a tap leaves behind does not.
   const onCardsFocus = (event: FocusEvent<HTMLDivElement>) => {
-    // Keyboard focus holds the cards; the focus a mouse click or a tap leaves behind does not.
-    if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) setFocusHold(true);
+    setFocusHold(event.target instanceof HTMLElement && event.target.matches(':focus-visible'));
   };
 
   const onCardsBlur = (event: FocusEvent<HTMLDivElement>) => {
@@ -114,23 +122,23 @@ export function AboutShowcase({ head, slots, cards, photoSrc }: AboutShowcasePro
   const caption = slots[active]?.caption || '';
 
   return (
-    <div className="about-showcase">
+    <div className={`about-showcase${animate && !visible ? ' is-paused' : ''}`}>
       <div className="about-showcase-head">{head}</div>
 
       <figure ref={mediaRef} className="about-showcase-media mt-8 lg:mt-0">
         <div className="image-reveal relative aspect-[4/5] overflow-hidden bg-[#efe9df]">
           {slots.slice(0, count).map((slot, index) => {
             const isActive = index === active;
-            const play = isActive && playing;
             const label = slot.caption || cards[index]?.title || '';
+            const run = runs[index] ?? 0;
             return (
               <div key={index} className={`about-slot${isActive ? ' is-active' : ''}`} aria-hidden={!isActive}>
                 {slot.kind === 'photo' ? (
-                  <div key={play ? `play-${playId}` : 'rest'} className={`about-scene overflow-hidden${play ? ' is-playing' : ''}`}>
+                  <div key={`photo-${run}`} className={`about-scene overflow-hidden${animate ? ' is-playing' : ''}`}>
                     <img src={photoSrc(slot.src)} alt={label} className="as-zoom h-full w-full object-cover" loading="lazy" />
                   </div>
                 ) : (
-                  <AboutScene key={play ? `play-${playId}` : 'rest'} scene={slot.scene} playing={play} />
+                  <AboutScene key={`scene-${run}`} scene={slot.scene} playing={animate} />
                 )}
               </div>
             );
@@ -149,36 +157,45 @@ export function AboutShowcase({ head, slots, cards, photoSrc }: AboutShowcasePro
       <div
         className="about-showcase-cards mt-4 grid gap-3 md:mt-6 md:gap-4 lg:mt-10"
         onPointerLeave={onCardsPointerLeave}
+        onPointerDown={() => setFocusHold(false)}
         onFocus={onCardsFocus}
         onBlur={onCardsBlur}
       >
         {cards.slice(0, count).map((card, index) => {
           const Icon = card.icon;
           const isActive = index === active;
+          const bodyId = `about-card-${uid}-${index}`;
           return (
-            <button
+            // The whole card is the button's click area (its ::after covers the card), and the title stays a heading.
+            <div
               key={card.title}
-              type="button"
-              aria-pressed={isActive}
               onPointerEnter={onCardPointerEnter(index)}
-              onClick={() => select(index)}
-              className={`motion-card grid w-full grid-cols-[32px_1fr] gap-3 overflow-hidden border p-4 text-left transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8f6f43] sm:grid-cols-[40px_1fr] sm:gap-4 md:p-5 ${
+              className={`about-card motion-card grid grid-cols-[32px_1fr] gap-3 overflow-hidden border p-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#8f6f43] sm:grid-cols-[40px_1fr] sm:gap-4 md:p-5 ${
                 isActive ? 'border-[#8f6f43] bg-[#f6ecdc] shadow-[0_10px_24px_-18px_rgba(80,58,28,0.55)]' : 'border-[#eadfcd] bg-[#fffdf8]'
               }`}
             >
               <Icon className={`transition-colors duration-300 ${isActive ? 'text-[#8f6f43]' : 'text-[#b9a78b]'}`} size={22} aria-hidden="true" />
-              <span className="block">
-                <span className={`block text-lg font-semibold transition-colors duration-300 md:text-xl ${isActive ? 'text-[#171512]' : 'text-[#6f6a61]'}`}>
-                  {card.title}
-                </span>
-                <span
-                  className={`mt-1 block text-sm leading-6 transition-colors duration-300 md:mt-2 md:text-base md:leading-7 ${isActive ? 'text-[#625d54]' : 'text-[#77716a]'}`}
+              <div>
+                <h3 className={`text-lg font-semibold transition-colors duration-300 md:text-xl ${isActive ? 'text-[#171512]' : 'text-[#6f6a61]'}`}>
+                  <button
+                    type="button"
+                    aria-pressed={isActive}
+                    aria-describedby={bodyId}
+                    onClick={() => select(index)}
+                    className="about-card-button cursor-pointer text-left outline-none"
+                  >
+                    {card.title}
+                  </button>
+                </h3>
+                <p
+                  id={bodyId}
+                  className={`mt-1 text-sm leading-6 transition-colors duration-300 md:mt-2 md:text-base md:leading-7 ${isActive ? 'text-[#625d54]' : 'text-[#77716a]'}`}
                 >
                   {card.body}
-                </span>
-              </span>
+                </p>
+              </div>
               {isActive && <span key={cycle} className={`about-card-bar ${running ? 'is-running' : 'is-full'}`} aria-hidden="true" />}
-            </button>
+            </div>
           );
         })}
       </div>
@@ -410,7 +427,7 @@ function ProgressLinkScene({ playing }: { playing: boolean }) {
             <tspan fontWeight={600} fill="#60717d">
               공사 기간
             </tspan>
-            {'  2026.11.02 ~ 2026.12.12'}
+            {'  11.02 ~ 12.12'}
           </text>
           <rect x={124} y={190} width={74} height={32} rx={6} fill="#eaf6f8" />
           <text x={130} y={202} fontSize={7} fontWeight={600} fill="#60717d">
@@ -434,7 +451,7 @@ function ProgressLinkScene({ playing }: { playing: boolean }) {
           </text>
           <rect x={122} y={268} width={156} height={196} rx={6} fill="none" stroke="#d5dde2" />
           <text x={130} y={286} fontSize={8.5} fontWeight={700} fill="#171512">
-            2026년 11월 28일 (토)
+            11월 28일 (토)
           </text>
           <text x={270} y={286} fontSize={7} fontWeight={600} fill="#60717d" textAnchor="end">
             담당 한 실장

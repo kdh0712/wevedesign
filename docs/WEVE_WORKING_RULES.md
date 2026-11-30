@@ -108,6 +108,7 @@ This file records durable product and implementation decisions. Review it before
 - Keep SNS destinations configurable in the manager.
 - Homepage popups may be multiple and must remain non-blocking. They must not appear on portfolio, section-route, or search-focused pages.
 - Popup controls and UI labels must not leak into search snippets.
+- ABOUT WEVE (spec `docs/superpowers/specs/2026-11-30-about-showcase-design.md`, `app/lib/about-showcase.tsx`, rules in `app/lib/about-showcase-rules.ts`): the three cards take turns every 6 seconds while the picture is on screen, a mouse over a card or keyboard focus holds it, a tap does not, and reduced-motion visitors get no rotation. Each card shows a built-in SVG scene (movement in `globals.css` `.about-scene`, finished picture at rest, photos in `public/about/`) unless staff uploaded 소개 사진 1-3 in 홈페이지 > 섹션 문구; [기본 장면으로] removes that photo (`PATCH /api/manager/settings` `clearImages`). No video files.
 
 ## Consultation Form
 

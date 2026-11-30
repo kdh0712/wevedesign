@@ -2850,7 +2850,12 @@ export default function ManagerPage() {
                                     type="file"
                                     accept="image/*"
                                     aria-label={`소개 사진 ${index + 1} 올리기`}
-                                    onChange={(event) => void uploadHomepageImage(field, event.target.files?.[0])}
+                                    onChange={(event) => {
+                                      const file = event.target.files?.[0];
+                                      // Cleared so the same file can be picked again after [기본 장면으로].
+                                      event.target.value = '';
+                                      void uploadHomepageImage(field, file);
+                                    }}
                                     className="text-sm"
                                   />
                                   <SettingInput
