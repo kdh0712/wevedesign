@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { managerClient } from '../_utils';
 import { requireManager } from '../_session';
+import { readClearAboutImages } from '../../../lib/about-showcase-rules';
 
 export const runtime = 'nodejs';
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
 
   try {
     const settings = await managerClient.fetch(
-      'coalesce(*[_id == "siteSettings"][0], *[_type == "siteSettings"][0]){consultationEmail, representativeName, businessNumber, companyStartYear, phone, safePhone, companyPhone, address, lotAddress, locationLabel, locationTitle, heroLabel, heroTitle, heroDescription, primaryButtonLabel, secondaryButtonLabel, statementLabel, statementTitle, statementBody, projectSectionTitle, projectButtonLabel, portfolioTitle, aboutLabel, aboutTitle, aboutBody, processLabel, processTitle, contactLabel, contactTitle, contactBody, consultationPropertyQuestion, consultationPropertyOptions, consultationAreaQuestion, consultationAreaOptions, consultationStatusQuestion, consultationStatusOptions, consultationReasonQuestion, consultationReasonOptions, consultationBudgetQuestion, consultationBudgetOptions, consultationTimelineQuestion, consultationTimelineOptions, consultationPrivacyText, consultationSurveyConfig, kakaoUrl, kakaoChannelManagerUrl, instagramUrl, blogUrl, naverPlaceUrl, kakaoUnreadCount, naverUnreadCount, popupEnabled, popupLayout, popupPosition, popupWidth, popupImageFit, popupStartDate, popupEndDate, popupTitle, popupBody, popupButtonLabel, popupButtonUrl, popups[]{"_key": _key, enabled, layout, position, width, imageFit, startDate, endDate, title, body, buttonLabel, buttonUrl, imageUrl, "image": coalesce(image.asset->url, imageUrl), elements[]{"_key": _key, type, label, url, src, x, y, width, height, background, color, borderColor, borderRadius, fontSize, opacity}}, "heroImage": heroImage.asset->url, "heroImage2": heroImage2.asset->url, "heroImage3": heroImage3.asset->url, "popupImage": popupImage.asset->url}',
+      'coalesce(*[_id == "siteSettings"][0], *[_type == "siteSettings"][0]){consultationEmail, representativeName, businessNumber, companyStartYear, phone, safePhone, companyPhone, address, lotAddress, locationLabel, locationTitle, heroLabel, heroTitle, heroDescription, primaryButtonLabel, secondaryButtonLabel, statementLabel, statementTitle, statementBody, projectSectionTitle, projectButtonLabel, portfolioTitle, aboutLabel, aboutTitle, aboutBody, processLabel, processTitle, contactLabel, contactTitle, contactBody, consultationPropertyQuestion, consultationPropertyOptions, consultationAreaQuestion, consultationAreaOptions, consultationStatusQuestion, consultationStatusOptions, consultationReasonQuestion, consultationReasonOptions, consultationBudgetQuestion, consultationBudgetOptions, consultationTimelineQuestion, consultationTimelineOptions, consultationPrivacyText, consultationSurveyConfig, kakaoUrl, kakaoChannelManagerUrl, instagramUrl, blogUrl, naverPlaceUrl, kakaoUnreadCount, naverUnreadCount, popupEnabled, popupLayout, popupPosition, popupWidth, popupImageFit, popupStartDate, popupEndDate, popupTitle, popupBody, popupButtonLabel, popupButtonUrl, popups[]{"_key": _key, enabled, layout, position, width, imageFit, startDate, endDate, title, body, buttonLabel, buttonUrl, imageUrl, "image": coalesce(image.asset->url, imageUrl), elements[]{"_key": _key, type, label, url, src, x, y, width, height, background, color, borderColor, borderRadius, fontSize, opacity}}, "heroImage": heroImage.asset->url, "heroImage2": heroImage2.asset->url, "heroImage3": heroImage3.asset->url, "aboutImage1": aboutImage1.asset->url, "aboutImage2": aboutImage2.asset->url, "aboutImage3": aboutImage3.asset->url, aboutImage1Caption, aboutImage2Caption, aboutImage3Caption, "popupImage": popupImage.asset->url}',
     );
     return NextResponse.json({ settings: settings || null });
   } catch (error) {
@@ -52,6 +53,9 @@ export async function PATCH(request: Request) {
       'aboutLabel',
       'aboutTitle',
       'aboutBody',
+      'aboutImage1Caption',
+      'aboutImage2Caption',
+      'aboutImage3Caption',
       'processLabel',
       'processTitle',
       'contactLabel',
@@ -146,7 +150,10 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: '올바른 이메일 주소를 입력해주세요.' }, { status: 400 });
     }
 
-    if (Object.keys(updates).length === 0) {
+    // [기본 장면으로] in the manager: remove an about photo so its card shows the built-in scene again.
+    const clearImages = readClearAboutImages(body.clearImages);
+
+    if (Object.keys(updates).length === 0 && clearImages.length === 0) {
       return NextResponse.json({ error: '저장할 홈페이지 설정을 입력해주세요.' }, { status: 400 });
     }
 
@@ -162,7 +169,10 @@ export async function PATCH(request: Request) {
       });
     }
 
-    const settings = await managerClient.patch('siteSettings').set(updates).commit();
+    let patch = managerClient.patch('siteSettings');
+    if (Object.keys(updates).length > 0) patch = patch.set(updates);
+    if (clearImages.length > 0) patch = patch.unset(clearImages);
+    const settings = await patch.commit();
     return NextResponse.json({ settings });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to save settings.' }, { status: 500 });

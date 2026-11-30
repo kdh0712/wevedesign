@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { managerClient } from '../_utils';
 import { requireManager } from '../_session';
+import { ABOUT_IMAGE_FIELDS } from '../../../lib/about-showcase-rules';
 
 export const runtime = 'nodejs';
 
-const imageFields = new Set(['heroImage', 'heroImage2', 'heroImage3', 'popupImage', 'popupUpload']);
+const imageFields = new Set(['heroImage', 'heroImage2', 'heroImage3', ...ABOUT_IMAGE_FIELDS, 'popupImage', 'popupUpload']);
 
 export async function POST(request: Request) {
   const access = requireManager(request, { anyOf: ['portfolio'] });

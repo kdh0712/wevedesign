@@ -10,6 +10,9 @@ export type AboutImageField = (typeof ABOUT_IMAGE_FIELDS)[number];
 export const ABOUT_CAPTION_FIELDS = ['aboutImage1Caption', 'aboutImage2Caption', 'aboutImage3Caption'] as const;
 export type AboutCaptionField = (typeof ABOUT_CAPTION_FIELDS)[number];
 
+/** The three cards, in order; the homepage and the manager's 소개 카드 사진 block both use them. */
+export const ABOUT_CARD_TITLES = ['현장을 직접 보는 관리', '사진으로 확인하는 완성도', '생활 동선을 먼저 고려'] as const;
+
 /** What the small line under each built-in scene says. */
 export const ABOUT_SCENE_CAPTIONS = ['실제 시공 · 수원상가주택 주방', '고객 진행 현황 화면 예시', '평면 예시 · 34평'] as const;
 

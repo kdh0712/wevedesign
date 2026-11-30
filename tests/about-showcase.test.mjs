@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABOUT_ROTATE_MS, aboutSlots, nextAboutIndex, readClearAboutImages } from '../app/lib/about-showcase-rules.ts';
+import { ABOUT_CARD_TITLES, ABOUT_ROTATE_MS, aboutSlots, nextAboutIndex, readClearAboutImages } from '../app/lib/about-showcase-rules.ts';
 
 // 홈페이지 ABOUT WEVE 카드 자동 전환 (spec docs/superpowers/specs/2026-11-30-about-showcase-design.md).
 
 test('cards move on every 6 seconds', () => {
   assert.equal(ABOUT_ROTATE_MS, 6000);
+});
+
+test('the three cards keep their titles and order', () => {
+  assert.deepEqual([...ABOUT_CARD_TITLES], ['현장을 직접 보는 관리', '사진으로 확인하는 완성도', '생활 동선을 먼저 고려']);
 });
 
 test('nextAboutIndex goes 0 → 1 → 2 → 0 and starts over from anything odd', () => {

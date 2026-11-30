@@ -66,6 +66,12 @@ export type SiteSettings = {
   aboutLabel?: string;
   aboutTitle?: string;
   aboutBody?: string;
+  aboutImage1?: string;
+  aboutImage2?: string;
+  aboutImage3?: string;
+  aboutImage1Caption?: string;
+  aboutImage2Caption?: string;
+  aboutImage3Caption?: string;
   processLabel?: string;
   processTitle?: string;
   locationLabel?: string;
@@ -165,6 +171,12 @@ export const settingsQuery = `coalesce(*[_id == "siteSettings"][0], *[_type == "
   aboutLabel,
   aboutTitle,
   aboutBody,
+  "aboutImage1": aboutImage1.asset->url,
+  "aboutImage2": aboutImage2.asset->url,
+  "aboutImage3": aboutImage3.asset->url,
+  aboutImage1Caption,
+  aboutImage2Caption,
+  aboutImage3Caption,
   processLabel,
   processTitle,
   locationLabel,

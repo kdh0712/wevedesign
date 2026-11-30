@@ -29,7 +29,7 @@ import {
 import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
-import { aboutSlots } from '@/app/lib/about-showcase-rules';
+import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
 
 type Category = {
   title: string;
@@ -528,17 +528,17 @@ const parseConsultationSurveyConfig = (settings: SiteSettings): ConsultationSurv
 
 const strengths = [
   {
-    title: '현장을 직접 보는 관리',
+    title: ABOUT_CARD_TITLES[0],
     body: '상담부터 마감 확인까지 한 흐름으로 관리해 결정이 빠르고 결과가 일관됩니다.',
     icon: ShieldCheck,
   },
   {
-    title: '사진으로 확인하는 완성도',
+    title: ABOUT_CARD_TITLES[1],
     body: '대표 사진과 상세 컷으로 공간의 분위기, 마감, 동선을 확인할 수 있습니다.',
     icon: Camera,
   },
   {
-    title: '생활 동선을 먼저 고려',
+    title: ABOUT_CARD_TITLES[2],
     body: '보기 좋은 장면보다 오래 쓰기 편한 구조와 수납, 빛의 방향을 먼저 봅니다.',
     icon: Home,
   },
