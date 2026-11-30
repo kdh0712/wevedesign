@@ -3371,14 +3371,12 @@ export default function EstimateWorkspacePage() {
                 title="남은 받을 금액"
                 value={formatMoney(ledgerMoney.receivable)}
                 tone={ledgerMoney.receivable < 0 ? 'negative' : 'default'}
-                sub="견적 금액 + 부가세 − 받은 금액"
               />
               <CompactMetric title="지출 합계" value={formatMoney(ledgerMoney.expense)} sub={`미결제 ${formatMoney(ledgerMoney.unpaid)}`} />
               <CompactMetric
                 title="현장 잔액"
                 value={formatMoney(ledgerMoney.cashOnHand)}
                 tone={ledgerMoney.cashOnHand >= 0 ? 'positive' : 'negative'}
-                sub="받은 금액 − 지출 합계"
               />
               <CompactMetric
                 title="현재 마진"
@@ -5493,8 +5491,8 @@ function CompactMetric({ title, value, fullValue, sub, tone = 'default' }: { tit
   return (
     <section className="rounded-md border border-[#d5dde2] bg-white px-4 py-3">
       <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#60717d]">{title}</p>
-      <div className="mt-1 flex items-end justify-between gap-2">
-        <p title={fullValue || value} className={`truncate text-2xl font-semibold ${toneClass}`}>{value}</p>
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-2">
+        <p title={fullValue || value} className={`min-w-0 max-w-full truncate text-2xl font-semibold ${toneClass}`}>{value}</p>
         {sub && <p className="pb-1 text-xs font-semibold text-[#60717d]">{sub}</p>}
       </div>
     </section>
