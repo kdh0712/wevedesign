@@ -53,7 +53,7 @@ test('stripServerOwnedSiteFields does not touch similarly named fields', () => {
 
 const answer = { status: 'skipped', by: 'customer', at: '2026-10-23T05:00:00.000Z' };
 
-test('the protected site fields are the four progress fields, the 유입 경로 answer and the two alimtalk times', () => {
+test('the protected site fields are the four progress fields, the 유입 경로 answer, the two alimtalk times and the 매출 기준 버전', () => {
   assert.deepEqual([...PROTECTED_SITE_FIELDS].sort(), [
     'acquisition',
     'contractAlimtalkSentAt',
@@ -62,6 +62,7 @@ test('the protected site fields are the four progress fields, the 유입 경로 
     'progressCodeCreatedAt',
     'progressEnabled',
     'progressIntroAlimtalkSentAt',
+    'salesEstimateId',
   ]);
 });
 

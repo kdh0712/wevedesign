@@ -59,6 +59,7 @@ import { ProjectUploadPanel } from './project-upload';
 import { ProjectWorkspace } from './project-workspace';
 import { EstimateSitePicker } from './estimate/site-picker';
 import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList } from '../lib/site-list-filter';
+import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
 
 type ManagerApiResponse = {
@@ -724,7 +725,8 @@ export default function ManagerPage() {
       .sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
   }, [trashData]);
 
-  const latestEstimateBySite = useMemo(() => buildLatestEstimateBySite(officeData.estimates), [officeData.estimates]);
+  // Each site's 매출 기준 버전 (app/lib/sales-estimate.ts): the sales form, the dashboard and its 견적 기준 예상 use it.
+  const latestEstimateBySite = useMemo(() => buildLatestEstimateBySite(officeData.estimates, officeData.sites), [officeData.estimates, officeData.sites]);
   const dashboardSite = useMemo(
     () => officeData.sites.find((site) => site._id === selectedDashboardSiteId) || officeData.sites[0],
     [officeData.sites, selectedDashboardSiteId],
@@ -743,8 +745,8 @@ export default function ManagerPage() {
   const dailyReportCustomer = dailyReportSite ? findSiteCustomer(dailyReportSite, officeData.customers) : undefined;
   const saleFormSite = useMemo(() => officeData.sites.find((site) => site._id === saleForm.siteId), [officeData.sites, saleForm.siteId]);
   const saleFormSiteEstimates = useMemo(
-    () => sortEstimateSummaries(officeData.estimates.filter((estimate) => estimate.siteId === saleForm.siteId)),
-    [officeData.estimates, saleForm.siteId],
+    () => sortEstimateSummaries(officeData.estimates.filter((estimate) => estimate.siteId === saleForm.siteId), saleFormSite?.salesEstimateId),
+    [officeData.estimates, saleForm.siteId, saleFormSite?.salesEstimateId],
   );
   const saleFormEstimate = useMemo(
     () => saleFormSiteEstimates.find((estimate) => estimate._id === saleForm.estimateId) || saleFormSiteEstimates[0],
@@ -1463,6 +1465,29 @@ export default function ManagerPage() {
       setError(caught instanceof Error ? caught.message : '알림톡 발송 중 오류가 발생했습니다.');
     } finally {
       setSendingAlimtalk(false);
+    }
+  };
+
+  // 매출 기준 버전 (견적 관리 → 견적 요약): the estimate version the site's sales use; '' returns to the version order.
+  const setSalesEstimate = async (siteId: string, estimateId: string) => {
+    setError('');
+    setStatus('');
+    if (!requirePassword()) return;
+    try {
+      const response = await fetch('/api/manager/sales-estimate', {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ siteId, estimateId }),
+      });
+      const data = await readJsonResponse<{ error?: string }>(response);
+      if (!response.ok) throw new Error(data.error || '매출 기준 버전을 저장하지 못했습니다.');
+      setOfficeData((current) => ({
+        ...current,
+        sites: current.sites.map((item) => (item._id === siteId ? { ...item, salesEstimateId: estimateId } : item)),
+      }));
+      setStatus(estimateId ? '매출 기준 버전을 정했습니다. 매출 등록과 대시보드가 이 버전을 씁니다.' : '매출 기준 버전을 자동(변경견적 → 최종안 → 수정안 → 초안)으로 되돌렸습니다.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '매출 기준 버전을 저장하지 못했습니다.');
     }
   };
 
@@ -2233,6 +2258,7 @@ export default function ManagerPage() {
             sites={officeData.sites}
             estimates={officeData.estimates}
             onCreateSite={() => setActiveTab('sites')}
+            onSetSalesEstimate={setSalesEstimate}
           />
         )}
 
@@ -3077,10 +3103,12 @@ function EstimateSitesPanel({
   sites,
   estimates,
   onCreateSite,
+  onSetSalesEstimate,
 }: {
   sites: Site[];
   estimates: EstimateSummary[];
   onCreateSite: () => void;
+  onSetSalesEstimate: (siteId: string, estimateId: string) => void;
 }) {
   const [selectedSiteId, setSelectedSiteId] = useState(sites[0]?._id || '');
   // The list's search and 전체 · 진행중 · 미체결 · 완료 · 상담중 filter (app/lib/site-list-filter.ts).
@@ -3089,8 +3117,12 @@ function EstimateSitesPanel({
   const listCounts = useMemo(() => countSiteListFilters(sites), [sites]);
   const shownSites = useMemo(() => filterSiteList(sites, listFilter, listQuery), [sites, listFilter, listQuery]);
   const selectedSite = sites.find((site) => site._id === selectedSiteId) || sites[0];
-  const selectedSiteEstimates = selectedSite ? sortEstimateSummaries(estimates.filter((estimate) => estimate.siteId === selectedSite._id)) : [];
+  const selectedSiteEstimates = selectedSite ? sortEstimateSummaries(estimates.filter((estimate) => estimate.siteId === selectedSite._id), selectedSite.salesEstimateId) : [];
   const selectedEstimate = selectedSiteEstimates[0];
+  // The picked 매출 기준 버전 while it is still one of the site's versions; '' is 자동.
+  const chosenSalesEstimateId =
+    selectedSite?.salesEstimateId && selectedSiteEstimates.some((estimate) => estimate._id === selectedSite.salesEstimateId) ? selectedSite.salesEstimateId : '';
+  const autoSalesEstimate = sortEstimateSummaries(selectedSiteEstimates)[0];
   const estimatedSiteCount = new Set(estimates.filter((estimate) => estimate.siteId).map((estimate) => estimate.siteId)).size;
 
   useEffect(() => {
@@ -3161,7 +3193,7 @@ function EstimateSitesPanel({
               <p className="rounded-lg border border-dashed border-[#cfd9df] bg-[#f7fafb] px-4 py-8 text-center text-sm text-[#60717d]">조건에 맞는 현장이 없습니다.</p>
             )}
             {shownSites.map((site) => {
-              const siteEstimates = sortEstimateSummaries(estimates.filter((item) => item.siteId === site._id));
+              const siteEstimates = sortEstimateSummaries(estimates.filter((item) => item.siteId === site._id), site.salesEstimateId);
               const estimate = siteEstimates[0];
               const isActive = selectedSite?._id === site._id;
 
@@ -3228,7 +3260,32 @@ function EstimateSitesPanel({
             <div className="rounded-lg border border-[#d5dde2] bg-white p-5">
               <h3 className="text-lg font-semibold">작업 상태</h3>
               <div className="mt-4 grid gap-3 text-sm text-[#4d5d66] md:grid-cols-2">
-                <p className="rounded-md bg-[#f7fafb] p-3">대표 버전: {selectedEstimate ? `${estimateVersionLabel(normalizeEstimateVersionType(selectedEstimate.versionType))} · ${selectedEstimate.versionLabel || '버전명 없음'}` : '아직 작성 전'}</p>
+                {selectedSiteEstimates.length > 0 ? (
+                  <label className="grid gap-1.5 rounded-md border border-[#e2c06d] bg-[#fff8e6] p-3 md:col-span-2">
+                    <span className="font-semibold text-[#171512]">
+                      매출 기준 버전 <span className="text-xs font-normal text-[#8b6420]">매출 등록의 기준 견적·매출액과 대시보드 견적 기준 예상에 쓰입니다</span>
+                    </span>
+                    <select
+                      value={chosenSalesEstimateId}
+                      onChange={(event) => onSetSalesEstimate(selectedSite._id, event.target.value)}
+                      aria-label="매출 기준 버전"
+                      className="rounded-md border border-[#d8d1c5] bg-white px-3 py-2 text-sm text-[#171512] outline-none focus:border-[#8f6f43]"
+                    >
+                      <option value="">
+                        자동 (변경견적 → 최종안 → 수정안 → 초안)
+                        {autoSalesEstimate ? ` · 지금 ${estimateVersionLabel(normalizeEstimateVersionType(autoSalesEstimate.versionType))} · ${autoSalesEstimate.versionLabel || '버전명 없음'}` : ''}
+                      </option>
+                      {selectedSiteEstimates.map((estimate) => (
+                        <option key={estimate._id} value={estimate._id}>
+                          {estimateVersionLabel(normalizeEstimateVersionType(estimate.versionType))} · {estimate.versionLabel || '버전명 없음'} · {formatMoney(Number(estimate.customerEstimateTotal || 0))}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-xs text-[#8b6420]">이미 등록한 매출의 금액은 바뀌지 않습니다. 필요하면 매출 기록을 열어 고쳐 주세요.</span>
+                  </label>
+                ) : (
+                  <p className="rounded-md bg-[#f7fafb] p-3">매출 기준 버전: 아직 작성 전</p>
+                )}
                 <p className="rounded-md bg-[#f7fafb] p-3">마지막 수정: {selectedEstimate?.updatedAt ? formatDate(selectedEstimate.updatedAt) : '기록 없음'}</p>
                 <p className="rounded-md bg-[#f7fafb] p-3">현장 상태: {selectedSite.status || '미정'}</p>
                 <p className="rounded-md bg-[#f7fafb] p-3">버전 수: {selectedSiteEstimates.length}개</p>
@@ -3236,8 +3293,12 @@ function EstimateSitesPanel({
               {selectedSiteEstimates.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {selectedSiteEstimates.map((estimate) => (
-                    <span key={estimate._id} className="rounded-full border border-[#d5dde2] bg-[#f7fafb] px-3 py-1 text-xs font-bold text-[#4d5d66]">
+                    <span
+                      key={estimate._id}
+                      className={`rounded-full border px-3 py-1 text-xs font-bold ${estimate._id === selectedEstimate?._id ? 'border-[#e2c06d] bg-[#fff8e6] text-[#8b6420]' : 'border-[#d5dde2] bg-[#f7fafb] text-[#4d5d66]'}`}
+                    >
                       {estimateVersionLabel(normalizeEstimateVersionType(estimate.versionType))} · {estimate.versionLabel || '버전명 없음'}
+                      {estimate._id === selectedEstimate?._id ? ' · 매출 기준' : ''}
                     </span>
                   ))}
                 </div>
@@ -3314,7 +3375,7 @@ function DashboardOverview({
 }) {
   const activeConsultations = officeData.consultations.filter((item) => item.status !== '완료');
   const estimateCoverage = officeData.sites.length ? Math.round((new Set(officeData.estimates.map((estimate) => estimate.siteId).filter(Boolean)).size / officeData.sites.length) * 100) : 0;
-  const selectedSiteEstimates = selectedSite ? sortEstimateSummaries(officeData.estimates.filter((estimate) => estimate.siteId === selectedSite._id)) : [];
+  const selectedSiteEstimates = selectedSite ? sortEstimateSummaries(officeData.estimates.filter((estimate) => estimate.siteId === selectedSite._id), selectedSite.salesEstimateId) : [];
   const externalCards = [
     { label: '카카오 채널 관리', url: homepageSettings.kakaoChannelManagerUrl, count: homepageSettings.kakaoUnreadCount, tone: 'bg-[#ffe812] text-[#171512]', note: '채팅·채널 상담 확인', icon: <MessageCircle size={18} /> },
     { label: '네이버 플레이스', url: homepageSettings.naverPlaceUrl, count: homepageSettings.naverUnreadCount, tone: 'bg-[#03c75a] text-white', note: '예약·리뷰·플레이스', icon: <MapPinned size={18} /> },
@@ -6391,32 +6452,23 @@ function estimateVersionLabel(type: EstimateVersionType) {
   return labels[type];
 }
 
-function estimateVersionRank(type?: string) {
-  const rank: Record<EstimateVersionType, number> = {
-    final: 0,
-    change: 1,
-    revision: 2,
-    draft: 3,
-  };
-  return rank[normalizeEstimateVersionType(type)];
+// A site's versions in the order the sales screens use: its 매출 기준 버전 first, then 변경견적, 최종안, 수정안, 초안, the
+// newest of a kind first (app/lib/sales-estimate.ts).
+function sortEstimateSummaries(estimates: EstimateSummary[], salesEstimateId = '') {
+  return sortEstimatesForSales(estimates, salesEstimateId);
 }
 
-function sortEstimateSummaries(estimates: EstimateSummary[]) {
-  return [...estimates].sort((a, b) => {
-    const rankDiff = estimateVersionRank(a.versionType) - estimateVersionRank(b.versionType);
-    if (rankDiff !== 0) return rankDiff;
-    return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
-  });
-}
-
-function buildLatestEstimateBySite(estimates: EstimateSummary[]) {
-  const map = new Map<string, EstimateSummary>();
+// Each site's 매출 기준 버전: the one picked for it, else the first by kind.
+function buildLatestEstimateBySite(estimates: EstimateSummary[], sites: Site[]) {
+  const chosen = new Map(sites.map((site) => [site._id, site.salesEstimateId || '']));
+  const bySite = new Map<string, EstimateSummary[]>();
   estimates.forEach((estimate) => {
-    if (!estimate.siteId) return;
-    const current = map.get(estimate.siteId);
-    if (!current || sortEstimateSummaries([estimate, current])[0]._id === estimate._id) {
-      map.set(estimate.siteId, estimate);
-    }
+    if (estimate.siteId) bySite.set(estimate.siteId, [...(bySite.get(estimate.siteId) || []), estimate]);
+  });
+  const map = new Map<string, EstimateSummary>();
+  bySite.forEach((siteEstimates, siteId) => {
+    const pick = sortEstimatesForSales(siteEstimates, chosen.get(siteId) || '')[0];
+    if (pick) map.set(siteId, pick);
   });
   return map;
 }
