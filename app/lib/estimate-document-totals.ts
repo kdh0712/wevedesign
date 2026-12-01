@@ -1,4 +1,5 @@
 import { overheadAmount } from './estimate-overhead.ts';
+import { estimateLineAmount } from './estimate-reference.ts';
 import { groupTemplateLines, namedTemplateLines, templateCustomerTotal, type TemplateGroup, type TemplateLine } from './estimate-templates.ts';
 
 // The sums of the live 세부내역서 beside the estimate and template editors (template-document-preview.tsx). Its 공사 hold
@@ -16,16 +17,17 @@ export type TemplateDocumentTotals<T extends TemplateLine> = {
   executionTotal: number;
 };
 
-const amount = (quantity: unknown, unitPrice: unknown) => (Number(quantity) || 0) * (Number(unitPrice) || 0);
+// 참고사항 lines add nothing (app/lib/estimate-reference.ts).
+const amount = (line: TemplateLine, unitPrice: unknown) => estimateLineAmount(line, unitPrice);
 
 export function templateDocumentTotals<T extends TemplateLine>(lines: T[], overheadRate = 0, drawnLines: T[] = lines): TemplateDocumentTotals<T> {
   const groups = groupTemplateLines(namedTemplateLines(drawnLines));
   const named = new Set(namedTemplateLines(lines));
   const unnamedLines = lines.filter((line) => !named.has(line));
   const unnamed = {
-    count: unnamedLines.filter((line) => amount(line.quantity, line.customerUnitPrice) !== 0 || amount(line.quantity, line.executionUnitPrice) !== 0).length,
+    count: unnamedLines.filter((line) => amount(line, line.customerUnitPrice) !== 0 || amount(line, line.executionUnitPrice) !== 0).length,
     customerTotal: templateCustomerTotal(unnamedLines),
-    executionTotal: Math.round(unnamedLines.reduce((sum, line) => sum + amount(line.quantity, line.executionUnitPrice), 0)) || 0,
+    executionTotal: Math.round(unnamedLines.reduce((sum, line) => sum + amount(line, line.executionUnitPrice), 0)) || 0,
   };
   const constructionTotal = templateCustomerTotal(lines);
   const overhead = overheadAmount(constructionTotal, overheadRate);
@@ -35,6 +37,6 @@ export function templateDocumentTotals<T extends TemplateLine>(lines: T[], overh
     constructionTotal,
     overhead,
     customerTotal: constructionTotal + overhead,
-    executionTotal: Math.round(lines.reduce((sum, line) => sum + amount(line.quantity, line.executionUnitPrice), 0)) || 0,
+    executionTotal: Math.round(lines.reduce((sum, line) => sum + amount(line, line.executionUnitPrice), 0)) || 0,
   };
 }

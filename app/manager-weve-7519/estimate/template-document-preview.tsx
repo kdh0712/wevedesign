@@ -13,6 +13,7 @@ import {
   type TemplateLine,
 } from '../../lib/estimate-templates';
 import { overheadLabel } from '../../lib/estimate-overhead';
+import { REFERENCE_NOTE, isReferenceLine } from '../../lib/estimate-reference';
 
 // The live 세부내역서 beside the template editor and the site estimate: grouped by 공사 like the estimate documents, lines
 // without a 품명 left out of them as there. Their amount is one '품명 없는 항목' row, so the 합계 is the estimate total
@@ -195,8 +196,11 @@ function GroupRows({ group, color, showExecution, cell }: { group: TemplateGroup
           <td className={cell}>{line.unit}</td>
           <td className={`${cell} text-right`}>{line.quantity.toLocaleString('ko-KR')}</td>
           <td className={`${cell} text-right`}>{won(line.customerUnitPrice)}</td>
-          <td className={`${cell} text-right`}>{won(line.quantity * line.customerUnitPrice)}</td>
-          {showExecution && <td className={`${cell} text-right text-[#35596b]`}>{won(line.quantity * line.executionUnitPrice)}</td>}
+          {/* A 참고사항 line shows its 단가 but no amount (app/lib/estimate-reference.ts). */}
+          <td className={`${cell} ${isReferenceLine(line) ? 'text-center font-semibold text-[#c00000]' : 'text-right'}`}>
+            {isReferenceLine(line) ? REFERENCE_NOTE : won(line.quantity * line.customerUnitPrice)}
+          </td>
+          {showExecution && <td className={`${cell} text-right text-[#35596b]`}>{isReferenceLine(line) ? '-' : won(line.quantity * line.executionUnitPrice)}</td>}
         </tr>
       ))}
       <tr className="bg-[#fafafa] font-semibold">

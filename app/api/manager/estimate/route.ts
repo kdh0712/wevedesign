@@ -30,6 +30,7 @@ import {
 import { commonOptionsForSave, sanitizeCommonOptions } from '../../../lib/estimate-common-options';
 import { normalizeOverheadRate, overheadAmount } from '../../../lib/estimate-overhead';
 import { normalizeContractTerms } from '../../../lib/contract-document';
+import { estimateLineAmount } from '../../../lib/estimate-reference';
 import {
   applyMaterialSettingsOp,
   changeMaterialSettingsSafely,
@@ -795,6 +796,8 @@ function normalizeLines(lines: EstimateLine[]) {
       const quantity = toNumber(line.quantity);
       const customerUnitPrice = toNumber(line.customerUnitPrice);
       const executionUnitPrice = toNumber(line.executionUnitPrice);
+      // A 참고사항 line keeps its 단가 but adds nothing to the totals (app/lib/estimate-reference.ts).
+      const note = String(line.note || '').trim();
       return {
         id: line.id || `line-${Date.now()}-${index}`,
         space: String(line.space || '').trim(),
@@ -806,9 +809,9 @@ function normalizeLines(lines: EstimateLine[]) {
         quantity,
         customerUnitPrice,
         executionUnitPrice,
-        customerAmount: Math.round(quantity * customerUnitPrice),
-        executionAmount: Math.round(quantity * executionUnitPrice),
-        note: String(line.note || '').trim(),
+        customerAmount: Math.round(estimateLineAmount({ quantity, note }, customerUnitPrice)),
+        executionAmount: Math.round(estimateLineAmount({ quantity, note }, executionUnitPrice)),
+        note,
         commonName: Boolean(line.commonName),
         // The 자재 DB item the line was picked from (a template load follows its 단가); left out when there is none.
         ...(String(line.materialId || '').trim() ? { materialId: String(line.materialId).trim() } : {}),

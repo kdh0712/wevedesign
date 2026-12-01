@@ -36,8 +36,8 @@ test('groups by category, then process, then 기타 공사, and skips nameless l
     ],
   );
   assert.equal(view.total, 20000);
-  assert.deepEqual(view.groups[0].lines[0], { name: '천장', spec: '석고', unit: 'm2', quantity: 10, unitPrice: 1000, amount: 10000, note: '우물천장' });
-  assert.deepEqual(view.groups[1].lines[0], { name: '조명', spec: '거실', unit: '식', quantity: 2, unitPrice: 5000, amount: 10000, note: '' });
+  assert.deepEqual(view.groups[0].lines[0], { name: '천장', spec: '석고', unit: 'm2', quantity: 10, unitPrice: 1000, amount: 10000, note: '우물천장', reference: false });
+  assert.deepEqual(view.groups[1].lines[0], { name: '조명', spec: '거실', unit: '식', quantity: 2, unitPrice: 5000, amount: 10000, note: '', reference: false });
   assert.deepEqual(
     [view.versionLabel, view.versionType, view.updatedAt, view.vatNote],
     ['2차 확정', 'final', '2026-10-20T01:00:00Z', '부가세 별도'],
@@ -59,7 +59,7 @@ test('discount lines keep their minus, and amounts round like the PC estimate', 
       { category: '도장', name: '벽', quantity: 2.5, customerUnitPrice: 166665 },
     ]),
   });
-  assert.deepEqual(view.groups[1].lines[0], { name: '네고', spec: '', unit: '식', quantity: 1, unitPrice: -500000, amount: -500000, note: '' });
+  assert.deepEqual(view.groups[1].lines[0], { name: '네고', spec: '', unit: '식', quantity: 1, unitPrice: -500000, amount: -500000, note: '', reference: false });
   assert.equal(view.groups[1].subtotal, -500000);
   assert.equal(view.groups[2].lines[0].amount, 416663);
   assert.equal(view.groups[2].subtotal, 416663);

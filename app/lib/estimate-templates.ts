@@ -1,5 +1,6 @@
-// 견적 템플릿 rules (spec docs/superpowers/specs/2026-10-22-estimate-templates-design.md). No imports, so the node tests
-// load this file directly; the page, the dialogs and the API all use it.
+// 견적 템플릿 rules (spec docs/superpowers/specs/2026-10-22-estimate-templates-design.md). Its only import is a relative .ts
+// file, so the node tests load it directly; the page, the dialogs and the API all use it.
+import { estimateLineAmount } from './estimate-reference.ts';
 
 export type TemplateLine = {
   id: string;
@@ -172,8 +173,9 @@ export function placeTemplateLines<T extends TemplateLine>(current: T[], incomin
   return [...current.filter((line) => !isBlankEstimateLine(line)), ...incoming];
 }
 
+// 참고사항 lines add nothing (app/lib/estimate-reference.ts).
 export function templateCustomerTotal(lines: TemplateLine[]): number {
-  return Math.round(lines.reduce((sum, line) => sum + number(line.quantity) * number(line.customerUnitPrice), 0)) || 0;
+  return Math.round(lines.reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0)) || 0;
 }
 
 export function templateNameError(name: string, otherNames: string[]): string {
@@ -226,7 +228,7 @@ export function groupTemplateLines<T extends TemplateLine>(lines: T[]): Array<Te
     label,
     lines: groupLines,
     customerTotal: templateCustomerTotal(groupLines),
-    executionTotal: Math.round(groupLines.reduce((sum, line) => sum + number(line.quantity) * number(line.executionUnitPrice), 0)) || 0,
+    executionTotal: Math.round(groupLines.reduce((sum, line) => sum + estimateLineAmount(line, line.executionUnitPrice), 0)) || 0,
   }));
 }
 
