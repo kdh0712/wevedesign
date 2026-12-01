@@ -86,7 +86,8 @@ test('엑셀: a 참고사항 line keeps its 단가 and says 참고사항 in the 
   const reference = detail.rows.find((row) => row[0] === '욕조 교체');
   assert.deepEqual(reference[4], { t: 'n', v: 500_000, z: '#,##0' });
   assert.equal(reference[5], '참고사항');
-  assert.equal(reference[6], '참고사항');
+  // The 비고 cell drops the word the 금액 cell already shows.
+  assert.equal(reference[6], '');
   const subtotal = detail.rows.find((row) => row[0] === '소계');
   assert.equal(subtotal[5].v, 200_000);
 });

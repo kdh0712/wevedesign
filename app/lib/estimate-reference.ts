@@ -12,6 +12,16 @@ export function isReferenceLine(line: { note?: unknown }): boolean {
   return typeof line.note === 'string' && line.note.trim().startsWith(REFERENCE_NOTE);
 }
 
+// The 비고 as the documents print it. A 참고사항 line's 금액 cell already says 참고사항, so its 비고 shows only what follows
+// the word ('참고사항 - 선택 시 추가' → '선택 시 추가', '참고사항(별도)' → '별도'), and nothing when that is all it says.
+export function documentNote(line: { note?: unknown }): string {
+  const note = typeof line.note === 'string' ? line.note.trim() : '';
+  if (!isReferenceLine(line)) return note;
+  const rest = note.slice(REFERENCE_NOTE.length).replace(/^[\s\-–—:·,/]+/, '').trim();
+  const wrapped = /^\((.*)\)$/.exec(rest);
+  return (wrapped ? wrapped[1] : rest).trim();
+}
+
 // The amount a line adds to the estimate: 수량 × the given 단가, or 0 for a 참고사항 line.
 export function estimateLineAmount(line: { quantity?: unknown; note?: unknown }, unitPrice: unknown): number {
   if (isReferenceLine(line)) return 0;
