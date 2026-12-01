@@ -74,7 +74,7 @@ import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
-import { REFERENCE_NOTE, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
+import { REFERENCE_NOTE, documentNote, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
 
 type Site = {
   _id: string;
@@ -7281,7 +7281,8 @@ function detailRowHeight(row: DetailPrintRow): number {
     estimateTextLines(line.spec || line.space, detailCellTextWidth(1), 14),
   );
   // 비고 is 11px text (leading-tight) with py-1.
-  const noteHeight = line.note ? estimateTextLines(line.note, detailCellTextWidth(6, 16), 11) * 13.75 + 9 : 0;
+  const note = documentNote(line);
+  const noteHeight = note ? estimateTextLines(note, detailCellTextWidth(6, 16), 11) * 13.75 + 9 : 0;
   return Math.max(DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line, noteHeight);
 }
 
@@ -7516,7 +7517,8 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1) {
         ) : (
           <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(line.quantity * line.customerUnitPrice)}</td>
         )}
-        <td className="border border-[#111] px-2 py-1 text-center text-[11px] font-semibold leading-tight text-[#c00000]">{line.note}</td>
+        {/* A 참고사항 line's 비고 drops the word its 금액 cell already shows (documentNote). */}
+        <td className="border border-[#111] px-2 py-1 text-center text-[11px] font-semibold leading-tight text-[#c00000]">{documentNote(line)}</td>
       </tr>
     );
   }

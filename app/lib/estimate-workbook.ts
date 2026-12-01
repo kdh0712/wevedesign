@@ -4,7 +4,7 @@
 // 세부내역서 — so a change made in Excel carries through. Cell colours and borders are left out (the free xlsx library does
 // not write them). Pure, with relative imports only, so Node tests load it; the page turns the sheets into a file.
 import { overheadLabel } from './estimate-overhead.ts';
-import { REFERENCE_NOTE, isReferenceLine } from './estimate-reference.ts';
+import { REFERENCE_NOTE, documentNote, isReferenceLine } from './estimate-reference.ts';
 
 export type WorkbookMoneyCell = { t: 'n'; v: number; z: string; f?: string };
 export type WorkbookCell = string | number | WorkbookMoneyCell;
@@ -124,7 +124,7 @@ export function estimateWorkbook(input: EstimateWorkbookInput): { fileName: stri
         money(line.customerUnitPrice),
         // A 참고사항 line shows its 단가 but no amount; the 소계 formulas skip the text.
         isReferenceLine(line) ? REFERENCE_NOTE : money(line.quantity * line.customerUnitPrice, `D${rowNumber}*E${rowNumber}`),
-        line.note || '',
+        documentNote(line),
       ]);
     } else if (row.type === 'nameSubtotal') {
       detailRows.push(['소계', '', '', '', '', money(row.amount, nameLineRows.length > 0 ? `SUM(${amountRanges(nameLineRows)})` : undefined), '']);

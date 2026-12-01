@@ -4,7 +4,7 @@
 // copied, so the phone cannot receive them. The estimate's 공과잡비 is added to the total like on the PC documents.
 
 import { normalizeOverheadRate, overheadAmount } from './estimate-overhead.ts';
-import { estimateLineAmount, isReferenceLine } from './estimate-reference.ts';
+import { documentNote, estimateLineAmount, isReferenceLine } from './estimate-reference.ts';
 
 // reference: a 참고사항 line, shown with its 단가 but no amount and left out of the totals (app/lib/estimate-reference.ts).
 export type CustomerEstimateLine = { name: string; spec: string; unit: string; quantity: number; unitPrice: number; amount: number; note: string; reference: boolean };
@@ -57,7 +57,8 @@ export function toCustomerEstimateView(estimate: Record<string, unknown>): Custo
       quantity,
       unitPrice,
       amount: won(exact),
-      note: text(raw.note),
+      // A 참고사항 line shows 참고사항 for its amount, so its note drops the word (documentNote).
+      note: documentNote(raw),
       reference: isReferenceLine(raw),
     };
     const category = text(raw.category) || text(raw.process) || '기타 공사';
