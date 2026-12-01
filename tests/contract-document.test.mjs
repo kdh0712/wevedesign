@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONTRACT_PAYMENTS,
+  autoPaymentAmounts,
   autospaceParts,
   contractDays,
   contractFields,
   contractPaymentAmounts,
   contractPaymentDates,
+  contractPaymentGap,
+  contractRoundingUnit,
+  contractTotalOf,
   customerAddressLine,
   emptyContractTerms,
   formatContractDate,
@@ -65,6 +69,7 @@ test('normalizeContractTerms keeps valid dates and amounts, drops the rest', () 
   assert.deepEqual(normalizeContractTerms(undefined), emptyContractTerms());
   assert.deepEqual(normalizeContractTerms('junk'), emptyContractTerms());
   const terms = normalizeContractTerms({
+    total: '45,000,000',
     contractDate: '2026-10-30',
     startDate: '2026-11-31',
     endDate: ' 2026-11-19 ',
@@ -77,6 +82,7 @@ test('normalizeContractTerms keeps valid dates and amounts, drops the rest', () 
     },
   });
   assert.deepEqual(terms, {
+    total: 45_000_000,
     contractDate: '2026-10-30',
     startDate: '',
     endDate: '2026-11-19',
@@ -84,41 +90,65 @@ test('normalizeContractTerms keeps valid dates and amounts, drops the rest', () 
       deposit: { amount: 2_000_000, date: '2026-10-30' },
       start: { amount: 6_750_000, date: '' },
       middle: { amount: null, date: '' },
-      // 잔금 is always what is left of the total; a stored amount is not kept.
-      balance: { amount: null, date: '2026-11-18' },
+      balance: { amount: 7_000_000, date: '2026-11-18' },
     },
   });
+  assert.equal(normalizeContractTerms({ total: -5 }).total, null);
+  assert.equal(normalizeContractTerms({ total: '' }).total, null);
 });
 
-test('contractPaymentAmounts: 10/30/30% cut to 만원, 잔금 is what is left', () => {
-  assert.deepEqual(contractPaymentAmounts(22_500_000, emptyContractTerms()), {
-    deposit: 2_250_000,
-    start: 6_750_000,
-    middle: 6_750_000,
-    balance: 6_750_000,
-  });
-  assert.deepEqual(contractPaymentAmounts(12_345_678, emptyContractTerms()), {
-    deposit: 1_230_000,
-    start: 3_700_000,
-    middle: 3_700_000,
-    balance: 3_715_678,
-  });
+test('contractRoundingUnit: the largest of 100만·50만·10만·1만·1천원 the 계약금 (10%) can hold', () => {
+  assert.equal(contractRoundingUnit(22_500_000), 1_000_000);
+  assert.equal(contractRoundingUnit(10_000_000), 1_000_000);
+  assert.equal(contractRoundingUnit(9_000_000), 500_000);
+  assert.equal(contractRoundingUnit(3_000_000), 100_000);
+  assert.equal(contractRoundingUnit(500_000), 10_000);
+  assert.equal(contractRoundingUnit(50_000), 1_000);
+  assert.equal(contractRoundingUnit(5_000), 1);
+  assert.equal(contractRoundingUnit(0), 1);
 });
 
-test('contractPaymentAmounts uses typed amounts, and 잔금 still makes up the total', () => {
-  const terms = normalizeContractTerms({ payments: { deposit: { amount: 2_000_000 } } });
-  assert.deepEqual(contractPaymentAmounts(22_500_000, terms), {
-    deposit: 2_000_000,
-    start: 6_750_000,
-    middle: 6_750_000,
-    balance: 7_000_000,
-  });
+test('autoPaymentAmounts: 계약금 10%·착수금 30%·중도금 30% rounded to that unit, 잔금 the rest', () => {
+  assert.deepEqual(autoPaymentAmounts(22_500_000), { deposit: 2_000_000, start: 7_000_000, middle: 7_000_000, balance: 6_500_000 });
+  assert.deepEqual(autoPaymentAmounts(45_000_000), { deposit: 5_000_000, start: 14_000_000, middle: 14_000_000, balance: 12_000_000 });
+  assert.deepEqual(autoPaymentAmounts(3_000_000), { deposit: 300_000, start: 900_000, middle: 900_000, balance: 900_000 });
+  assert.deepEqual(autoPaymentAmounts(9_000_000), { deposit: 1_000_000, start: 2_500_000, middle: 2_500_000, balance: 3_000_000 });
+  // An uneven total leaves its odd part in 잔금.
+  assert.deepEqual(autoPaymentAmounts(45_497_000), { deposit: 5_000_000, start: 14_000_000, middle: 14_000_000, balance: 12_497_000 });
+  assert.deepEqual(autoPaymentAmounts(0), { deposit: 0, start: 0, middle: 0, balance: 0 });
 });
 
-test('contractPaymentAmounts never gives a negative 잔금', () => {
+test('contractTotalOf: the 총 공사금액 typed for the contract, else the estimate amount', () => {
+  assert.equal(contractTotalOf(29_449_000, emptyContractTerms()), 29_449_000);
+  assert.equal(contractTotalOf(29_449_000, normalizeContractTerms({ total: 29_000_000 })), 29_000_000);
+  assert.equal(contractTotalOf(29_449_000, normalizeContractTerms({ total: 0 })), 0);
+});
+
+test('contractPaymentAmounts: the automatic split, with typed amounts in their place and 잔금 the rest', () => {
+  assert.deepEqual(contractPaymentAmounts(22_500_000, emptyContractTerms()), autoPaymentAmounts(22_500_000));
+  const deposit = normalizeContractTerms({ payments: { deposit: { amount: 3_000_000 } } });
+  assert.deepEqual(contractPaymentAmounts(22_500_000, deposit), { deposit: 3_000_000, start: 7_000_000, middle: 7_000_000, balance: 5_500_000 });
+  const all = normalizeContractTerms({
+    payments: { deposit: { amount: 2_000_000 }, start: { amount: 6_750_000 }, middle: { amount: 6_750_000 }, balance: { amount: 7_000_000 } },
+  });
+  assert.deepEqual(contractPaymentAmounts(22_500_000, all), { deposit: 2_000_000, start: 6_750_000, middle: 6_750_000, balance: 7_000_000 });
+});
+
+test('contractPaymentAmounts never gives a negative 잔금 of its own', () => {
   const terms = normalizeContractTerms({ payments: { deposit: { amount: 30_000_000 } } });
   assert.equal(contractPaymentAmounts(22_500_000, terms).balance, 0);
   assert.deepEqual(contractPaymentAmounts(0, emptyContractTerms()), { deposit: 0, start: 0, middle: 0, balance: 0 });
+});
+
+test('contractPaymentGap: how far the four payments are from the total (+ over, − short)', () => {
+  assert.equal(contractPaymentGap(22_500_000, emptyContractTerms()), 0);
+  const typed = (balance) =>
+    normalizeContractTerms({ payments: { deposit: { amount: 2_000_000 }, start: { amount: 7_000_000 }, middle: { amount: 7_000_000 }, balance: { amount: balance } } });
+  assert.equal(contractPaymentGap(22_500_000, typed(6_500_000)), 0);
+  assert.equal(contractPaymentGap(22_500_000, typed(6_000_000)), -500_000);
+  assert.equal(contractPaymentGap(22_500_000, typed(7_120_000)), 620_000);
+  // 잔금 left to fill the rest cannot be short, only over when the others already pass the total.
+  assert.equal(contractPaymentGap(22_500_000, normalizeContractTerms({ payments: { deposit: { amount: 30_000_000 } } })), 21_500_000);
 });
 
 test('contractFields fills the contract from the site, the estimate total and the terms', () => {
@@ -126,8 +156,8 @@ test('contractFields fills the contract from the site, the estimate total and th
     contractDate: '2026-10-30',
     payments: {
       deposit: { amount: 2_000_000, date: '2026-10-30' },
-      start: { date: '2026-11-02' },
-      middle: { date: '2026-11-13' },
+      start: { amount: 6_750_000, date: '2026-11-02' },
+      middle: { amount: 6_750_000, date: '2026-11-13' },
       balance: { date: '2026-11-18' },
     },
   });
@@ -293,4 +323,21 @@ test('contractFields: 주소 at the top is the site name; 고객 주소 is 시 �
   });
   assert.equal(fields.siteName, '청계휴먼시아 101동 202호');
   assert.equal(fields.customerAddress, '의왕시 청계동 청계휴먼시아 101동 202호');
+});
+
+test('contractFields prints the 총 공사금액 typed for the contract and splits that', () => {
+  const fields = contractFields({
+    site: { title: '현장', address: '의왕시 청계동', customerName: '고객' },
+    total: 29_449_000,
+    scheduleStart: '',
+    scheduleEnd: '',
+    terms: normalizeContractTerms({ total: 29_000_000 }),
+    today: '2026-12-01',
+  });
+  assert.equal(fields.totalAmount, '29,000,000');
+  assert.equal(fields.totalWords, '이천구백만');
+  assert.deepEqual(
+    fields.payments.map((payment) => payment.amount),
+    ['3,000,000', '9,000,000', '9,000,000', '8,000,000'],
+  );
 });
