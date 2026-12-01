@@ -7,6 +7,7 @@ import {
   contractFields,
   contractPaymentAmounts,
   contractPaymentDates,
+  customerAddressLine,
   emptyContractTerms,
   formatContractDate,
   koreanAmount,
@@ -256,4 +257,40 @@ test('autospaceParts leaves text without such a meeting in one piece', () => {
   assert.deepEqual(autospaceParts('단, 아래와 같은 경우에는'), ['단, 아래와 같은 경우에는']);
   assert.deepEqual(autospaceParts('2026 년 (₩2,000,000)'), ['2026 년 (₩2,000,000)']);
   assert.deepEqual(autospaceParts(''), ['']);
+});
+
+test('customerAddressLine: the 시 and 동 of the address, then the site name', () => {
+  assert.equal(customerAddressLine('경기도 의왕시 청계동', '청계휴먼시아 101동 202호'), '의왕시 청계동 청계휴먼시아 101동 202호');
+  assert.equal(customerAddressLine('13579 경기도 군포시 산본동 1-2 세종아파트 501동', '세종아파트 501동 101호'), '군포시 산본동 세종아파트 501동 101호');
+  assert.equal(customerAddressLine('서울특별시 강남구 역삼동 1', '역삼 래미안 1동 1호'), '서울특별시 역삼동 역삼 래미안 1동 1호');
+  assert.equal(customerAddressLine('경기 안양시 동안구 평촌동', '평촌 래미안 2동 3호'), '안양시 평촌동 평촌 래미안 2동 3호');
+});
+
+test('customerAddressLine does not repeat a 시 or 동 the site name already starts with', () => {
+  assert.equal(customerAddressLine('경기 안양시 동안구 호계동 123', '호계동 e편한세상 101동 1203호'), '안양시 호계동 e편한세상 101동 1203호');
+});
+
+test('customerAddressLine takes the 동 from the address, never a building number', () => {
+  assert.equal(customerAddressLine('경기도 의왕시 청계동 101동 202호', '청계마을'), '의왕시 청계동 청계마을');
+  // A road-name address has no 동: the 시 alone.
+  assert.equal(customerAddressLine('경기도 의왕시 오리나무1길 12', '대원칸타빌 104동 206호'), '의왕시 대원칸타빌 104동 206호');
+});
+
+test('customerAddressLine without a site name is the address, and without an address the site name', () => {
+  assert.equal(customerAddressLine('경기도 의왕시 내손동', '  '), '경기도 의왕시 내손동');
+  assert.equal(customerAddressLine('', '대원칸타빌 104동 206호'), '대원칸타빌 104동 206호');
+  assert.equal(customerAddressLine(undefined, undefined), '');
+});
+
+test('contractFields: 주소 at the top is the site name; 고객 주소 is 시 동 + site name', () => {
+  const fields = contractFields({
+    site: { title: '청계휴먼시아 101동 202호', address: '경기도 의왕시 청계동', customerName: '김고객' },
+    total: 10_000_000,
+    scheduleStart: '',
+    scheduleEnd: '',
+    terms: emptyContractTerms(),
+    today: '2026-12-01',
+  });
+  assert.equal(fields.siteName, '청계휴먼시아 101동 202호');
+  assert.equal(fields.customerAddress, '의왕시 청계동 청계휴먼시아 101동 202호');
 });

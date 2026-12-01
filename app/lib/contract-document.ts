@@ -170,10 +170,31 @@ export function contractPaymentDates(
 
 const money = (amount: number) => (amount > 0 ? amount.toLocaleString('en-US') : '');
 
+// Only the first few words of an address name its 시·군; one further on belongs to a building or a road.
+const CITY_WORDS = 4;
+const CITY = /^[가-힣]{1,8}[시군]$/;
+// A 동·읍·면 name is Hangul (a number may follow: 호계1동); '101동' is a building, not a 동.
+const DONG = /^[가-힣]+\d*[동읍면]$/;
+
+// 고객 주소 by the signature: the 시·군 and 동·읍·면 of the site's address, then the site's name
+// ('경기도 의왕시 청계동' + '청계휴먼시아 101동 202호' → '의왕시 청계동 청계휴먼시아 101동 202호'). A 시 or 동 the name
+// already holds is not repeated. Without a name it is the address as written; without an address, the name.
+export function customerAddressLine(address: unknown, siteName: unknown): string {
+  const written = typeof address === 'string' ? address.trim() : '';
+  const name = typeof siteName === 'string' ? siteName.trim() : '';
+  if (!name) return written;
+  const words = written.split(/[\s,()[\]]+/).filter(Boolean);
+  const cityIndex = words.findIndex((word, index) => index < CITY_WORDS && CITY.test(word) && !word.endsWith('도시'));
+  const dong = words.slice(cityIndex + 1).find((word) => DONG.test(word));
+  const nameWords = new Set(name.split(/\s+/));
+  const place = [cityIndex >= 0 ? words[cityIndex] : '', dong || ''].filter((word) => word && !nameWords.has(word));
+  return [...place, name].join(' ');
+}
+
 export type ContractFields = {
   // The top 주소 line: the site's name, or its address when it has none.
   siteName: string;
-  // 고객 주소 by the signature: the site's address.
+  // 고객 주소 by the signature: 시·동 of the address with the site's name (customerAddressLine).
   customerAddress: string;
   customerName: string;
   totalAmount: string;
@@ -212,7 +233,7 @@ export function contractFields({
   const dates = contractPaymentDates(terms, { start, end, today });
   return {
     siteName: title || address,
-    customerAddress: address,
+    customerAddress: customerAddressLine(address, title),
     customerName: (site?.customerName || '').trim(),
     totalAmount: money(base),
     totalWords: koreanAmount(base),
