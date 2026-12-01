@@ -47,6 +47,11 @@ export function contractSendConfirmText(siteSentAt: string, legacySentAt: string
   return null;
 }
 
+// The 현장 페이지 안내 alimtalk asks before a resend.
+export function progressIntroSendConfirmText(siteSentAt: string): string | null {
+  return siteSentAt ? '이미 현장 페이지 안내를 보낸 현장입니다. 고객에게 다시 보낼까요?' : null;
+}
+
 // After a site registered from a consultation is saved: whether the consultation could be marked 완료 too.
 export function registrationNotice(consultationDone: boolean): { tone: 'status' | 'error'; text: string } {
   return consultationDone

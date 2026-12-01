@@ -31,4 +31,6 @@ export type Site = {
   acquisition?: unknown;
   // 계약 완료 안내 alimtalk (server-written by /api/integrations/aligo-alimtalk/send). The site form never sends it back.
   contractAlimtalkSentAt?: string;
+  // 현장 페이지 안내 alimtalk, the progress page link (server-written by the same route). The site form never sends it back.
+  progressIntroAlimtalkSentAt?: string;
 };
