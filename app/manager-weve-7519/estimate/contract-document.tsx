@@ -1,0 +1,397 @@
+'use client';
+
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  CONTRACT_PAYMENTS,
+  contractDateOf,
+  contractPaymentAmounts,
+  contractPaymentDates,
+  contractPeriod,
+  formatContractDate,
+  type ContractFields,
+  type ContractPaymentKey,
+  type ContractTerms,
+} from '../../lib/contract-document';
+import { formatTypedNumber, parseTypedNumber } from '../../lib/number-input';
+
+// 서류 출력 → 계약서: the company's contract form (계약서 (1).docx) drawn as three A4 portrait pages — the contract,
+// 공사 계약 일반 조건 and the cover — with its yellow blanks filled from the site (app/lib/contract-document.ts). Sizes,
+// indents and fonts follow the Word file (page margins 22.5mm top/bottom, 17.5mm left/right); its yellow highlight only
+// marked the blanks and is not printed. A blank with nothing to fill keeps room to be written by hand.
+
+const GULIM = "'새굴림', 'New Gulim', '굴림', Gulim, sans-serif";
+const BATANG = "'바탕', Batang, 'Batang', serif";
+const HY_GOTHIC = "'HY중고딕', 'HYGothic-Medium', '맑은 고딕', 'Malgun Gothic', sans-serif";
+
+// Blanks left for handwriting, as wide as the Word form leaves them.
+const BLANK_DATE = '        년      월      일';
+const BLANK_AMOUNT = '              ';
+
+// The day it is printed, YYYY-MM-DD in the browser's time zone.
+export function todayKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+// The company stamp for 대표 (인): fetched with the manager session (it is not in public/; app/api/manager/_contract-stamp.ts)
+// once the contract is shown, as an object URL. '' until it arrives or when it cannot be had; the contract then prints
+// "(인)" alone.
+export function useContractStamp(enabled: boolean, fetchStamp: () => Promise<Response>): string {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!enabled || url) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetchStamp();
+        if (!response.ok || cancelled) return;
+        const blob = await response.blob();
+        if (!cancelled) setUrl(URL.createObjectURL(blob));
+      } catch {
+        // No stamp: the page prints without it.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // fetchStamp changes every render (it reads the current session); the stamp is fetched once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, url]);
+  useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
+  return url;
+}
+
+const pageStyle = `
+  .contract-page {
+    position: relative;
+    box-sizing: border-box;
+    width: 210mm;
+    height: 297mm;
+    padding: 22.5mm 17.5mm;
+    margin: 0 auto;
+    background: white;
+    color: #000;
+    overflow: hidden;
+  }
+  .contract-page p { margin: 0; white-space: pre-wrap; text-align: justify; }
+  .contract-gulim { font-family: ${GULIM}; font-size: 10pt; line-height: 1.3; }
+  /* Word thickens these fonts for bold (they have no bold face); Chrome's own thickening is lost when printing, so a
+     thin outline does it, the same on screen and on paper. */
+  .contract-page .contract-bold { font-weight: 700; -webkit-text-stroke: 0.03em currentColor; }
+  .contract-batang { font-family: ${BATANG}; font-size: 10.5pt; line-height: 18pt; }
+  @media print {
+    /* The @page margins (10mm 12mm) already hold the page in, so the box is the printable area and the rest of the
+       Word margin is its padding. */
+    #estimate-print > section.contract-page {
+      page: portraitPage;
+      width: 186mm !important;
+      height: 276mm !important;
+      padding: 12.5mm 5.5mm 0 !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      box-shadow: none !important;
+      border: 0 !important;
+    }
+    #estimate-print > section.contract-page + section.contract-page {
+      break-before: page;
+      page-break-before: always;
+    }
+  }
+`;
+
+const bold11: CSSProperties = { fontSize: '11pt' };
+
+// An empty Word paragraph at the given size: one line of space.
+function Gap({ size = 10 }: { size?: number }) {
+  return <p style={{ fontSize: `${size}pt` }}>{' '}</p>;
+}
+
+// 제N조: the bold 11pt label, then the text hanging under its first word (Word: left 881, hanging 881 twips).
+function Article({ no, children, hanging = true }: { no: string; children: ReactNode; hanging?: boolean }) {
+  return (
+    <p style={hanging ? { paddingLeft: '15.5mm', textIndent: '-15.5mm' } : undefined}>
+      <span className="contract-bold" style={bold11}>{`제${no}조`}</span>
+      {'  '}
+      {children}
+    </p>
+  );
+}
+
+// A circled-number item of 제1조·제2조 (Word numbering: number at 900, text at 1260 twips).
+function Numbered({ mark, children }: { mark: string; children: ReactNode }) {
+  return (
+    <p style={{ paddingLeft: '22.2mm', textIndent: '-6.3mm' }}>
+      <span style={{ display: 'inline-block', width: '6.3mm', textIndent: 0 }}>{mark}</span>
+      {children}
+    </p>
+  );
+}
+
+function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampUrl: string }) {
+  const marks = ['①', '②', '③', '④'];
+  const paymentLabel = (label: string) => (label === '잔금' ? '잔  금' : label);
+  return (
+    <section className="contract-page contract-gulim">
+      {/* Word draws this line taller than the font asks for, and its spaces wider. */}
+      <p className="contract-bold" style={{ fontFamily: BATANG, fontSize: '21pt', textAlign: 'center', textDecoration: 'underline', wordSpacing: '0.2em', padding: '1.7mm 0 1.2mm' }}>
+        {'계     약     서'}
+      </p>
+      <p className="contract-bold" style={bold11}>{'공    사    명 : 내부 인테리어공사'}</p>
+      <p className="contract-bold" style={bold11}>{`주          소 : ${fields.siteName}`}</p>
+      <p className="contract-bold" style={bold11}>
+        {`총 공 사 금 액 : 일금 ${fields.totalWords}원정(₩ ${fields.totalAmount || BLANK_AMOUNT} ) `}
+        <span style={{ fontSize: '10pt', WebkitTextStroke: 0 }}>※ 부가세 별도</span>
+      </p>
+      <Gap />
+      <p style={{ textIndent: '3.5mm' }}>
+        {'위 공사를 '}
+        <span style={{ textDecoration: 'underline' }}>{fields.customerName || '          '}</span>
+        {'(이하 “갑”이라 칭한다.)이(가) 위브디자인(이하 “을”이라 칭한다.)에게 의뢰함에 있어 다음과 같이 공사계약을 체결한다.'}
+      </p>
+      <Gap />
+      <Article no="1" hanging={false}>
+        {`공사기간은 공사개시일로부터 ${fields.days ? `${fields.days}` : ''}일로 한다.`}
+      </Article>
+      <p style={{ textIndent: '15.9mm' }}>{`(${fields.startDate || BLANK_DATE}부터 ${fields.endDate || BLANK_DATE}까지)`}</p>
+      <p style={{ textIndent: '15.9mm' }}>{'단, 아래와 같은 경우에는 “갑”과 “을”이 협의하여 연장 및 변경할 수 있다.'}</p>
+      <Numbered mark="①">{' 천재지변 또는 부득이한 사유가 발생할 경우'}</Numbered>
+      <p style={{ textIndent: '15.9mm' }}>{'② “갑”이 계획을 변경 또는 수정하는 경우'}</p>
+      <p style={{ textIndent: '15.9mm' }}>{'③ 공사품질 개선 및 원가절감 사유발생'}</p>
+      <Gap />
+      <Article no="2" hanging={false}>
+        {'설계비 및 공사대금은 아래와 같이 지불한다.'}
+      </Article>
+      {fields.payments.map((payment, index) => (
+        <Numbered key={payment.key} mark={marks[index]}>
+          {`${paymentLabel(payment.label)} : 공사대금의 ${payment.rate}% 일금 ${payment.words || '  '}원정(₩${payment.amount || BLANK_AMOUNT}) ${payment.date || BLANK_DATE}`}
+        </Numbered>
+      ))}
+      <Gap />
+      <p style={{ paddingLeft: '14.1mm' }}>
+        {'※ “갑”은 정당한 사유 없이 대금의 지급을 지연해서는 안 되며, 지연 시에는 대금 납입 시까지 공사를 중지하며, 납입 시까지의 지연이자를 “을”에게 추가로 지불한다.'}
+      </p>
+      <Gap />
+      <Article no="3">{'설계도면 및 설계도서의 저작권은 “을”에게 귀속되며, “갑”은 설계도면 및 설계도서를 “을”의 허가 없이 재사용할 수 없다.'}</Article>
+      <Gap />
+      <Article no="4" hanging={false}>
+        {'계약내용은 붙임 견적서에 따른다.'}
+      </Article>
+      <Gap />
+      <Article no="5">{'“을”은 공사 진행 중 또는 완료 후 “갑”의 요구에 의하여 시설변경을 할 경우 “을”은 이에 응할 수 있으며 “갑”은 설계변경 사항에 해당하는 금액을 추가 지불하여야 한다.'}</Article>
+      <Gap />
+      <p>
+        <span className="contract-bold" style={bold11}>{'제6조'}</span>
+        {'  하자보수기간은 준공 후부터 1년간 한다.'}
+      </p>
+      <Gap />
+      <Article no="7">{'기타 본 계약서에 표시되지 아니한 사항은 통상적인 관례에 따르며, “갑”과 “을”이 협의하여 결정한다.'}</Article>
+      <Gap />
+      <Article no="8">
+        {'“갑”과 “을”은 합의에 따라 별첨의 계약문서 및 위 사항에 의하여 계약을 체결하고 신의에 따라 성실히 계약상의 의무를 이행할 것을 확약하며 이 계약의 증거로서 2부를 작성하여 “갑”과 “을”이 각각 1부씩 보관한다.'}
+      </Article>
+      <Gap />
+      {/* Word squeezes the brackets so this fits on one line; a hair less letter spacing does the same. */}
+      <p className="contract-bold" style={{ fontFamily: BATANG, letterSpacing: '-0.05em', textAlign: 'left' }}>
+        {`*기타사항* 부가세 별도로 계약하므로 세금 신고 시 모든 발생 비용을 갑(${fields.customerName || '      '})이 부담할 것을 협의합니다.`}
+      </p>
+      <Gap />
+      <p style={{ fontFamily: BATANG, textIndent: '70.6mm' }}>{`  ${fields.contractDate || BLANK_DATE}`}</p>
+      <Gap />
+      <p style={{ textIndent: '45.9mm' }}>
+        <span style={{ fontFamily: BATANG }}>{'고  객  '}</span>
+        {`주 소: ${fields.customerAddress}`}
+      </p>
+      <p style={{ textIndent: '67mm' }}>{`성 명: ${fields.customerName}  (인)`}</p>
+      <Gap />
+      <div style={{ position: 'relative' }}>
+        {stampUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={stampUrl} alt="" style={{ position: 'absolute', left: '88.7mm', top: '3.9mm', width: '22.9mm', height: '19.1mm' }} />
+        )}
+        <p style={{ textIndent: '45.9mm' }}>{'시행사  주 소: 경기도  의왕시 오리나무1길 12 1층'}</p>
+        <p style={{ textIndent: '67mm' }}>{'상 호: 위 브 디 자 인'}</p>
+        <p style={{ textIndent: '67mm' }}>{'대 표: 김 현 종 (인)'}</p>
+      </div>
+    </section>
+  );
+}
+
+// 공사 계약 일반 조건: Word's 18pt line grid. Where the form broke lines by hand mid-word (7.), the text runs on and wraps.
+function ContractConditionsPage() {
+  const hang = (left: string): CSSProperties => ({ paddingLeft: left, textIndent: `-${left}` });
+  return (
+    <section className="contract-page contract-batang">
+      <p>{' '}</p>
+      <p className="contract-bold" style={{ fontSize: '15.5pt', textAlign: 'center', lineHeight: '36pt' }}>공사 계약 일반 조건</p>
+      <p style={{ lineHeight: '36pt' }}>{' '}</p>
+      <p>{'고객(이하 “갑”이라 한다.)과 위브 디자인(이하 “을”이라 한다.)은 대등한 입장에서 서로 협력하여 신의에 따라 아래와 같이 성실히 계약을 이행한다.'}</p>
+      <p>{' '}</p>
+      <p style={hang('7.4mm')}>{'1. “을”의 귀책사유 없이 공사 착공일에 착공할 수 없는 경우에는 “을”의 현장 인수일자를 착공일로 하며, 이 경우 “을”은 공사 기간의 연장을 요구할 수 있다.'}</p>
+      <p>{' '}</p>
+      <p style={hang('7.4mm')}>
+        {'2. “갑”은 계약서에 정한 바에 따라 “을”에게 계약금 및 중도금을 지불하여야 하며, “을”은 계약금을 목적 달성을 위한 용도 이외의 타 목적으로 사용할 수 없으며, 노임 지급 및 자재 확보에 우선 사용하여야 한다'}
+      </p>
+      <p>{' '}</p>
+      <p style={hang('3.7mm')}>{'3. 설계 변경으로 인하여 공사량의 증감이 발생한 때에는 계약금액을 조정하며, 필요한 경우 공사 기간을 연장한다.'}</p>
+      <p>{' '}</p>
+      <p>{'4. “을”은 공사현장에서 발생한 폐기물을 관계법령에 의거 처리하여야 하며, “갑”은 '}</p>
+      <p style={{ textIndent: '7.4mm' }}>{'폐기물 처리에 소요되는 비용을 계약금액에 반영하여야 한다. '}</p>
+      <p>{' '}</p>
+      <p>{'5. “을”은 “갑”의 준공 검사에 합격한 후 즉시 잉여자재, 폐기물, 가설물 등을 철거,'}</p>
+      <p>{'   반출하는 등 공사 현장을 정리하고 잔금의 지급을 “갑”에게 청구할 수 있다.'}</p>
+      <p>{' '}</p>
+      <p>{'6. “갑”은 특약이 없는 한 공사 완료 후 “을”에게 공사 대금을 지불하여야 한다.'}</p>
+      <p>{' '}</p>
+      <p style={hang('5.6mm')}>{'7. 하자 보증 기간은 준공일로부터 1년 기간이며, 설비, 기기 등 별도의 보증이 있는 경우 그 보증 내용 및 기간을 따른다.'}</p>
+      <p style={{ paddingLeft: '5.8mm' }}>
+        {'“을”은 준공 검사를 완료한 날부터 계약서에 정한 하자 보증 기간 중 당해 공사에 발생하는 일체의 하자를 보수하여야 한다. 다만, 공사 목적물의 인도 후에 천재지변 등 불가항력이나 “을”의 책임이 아닌 사유로 인하여 발생한 것일 때에는 그러하지 아니한다.'}
+      </p>
+      <p>{' '}</p>
+      <p>{'8. 본 계약에 의하여 발생하는 권리 의무는 제3자에게 양도하거나 위임할 수 없다.'}</p>
+    </section>
+  );
+}
+
+// The cover: title, logo and company name where the Word file puts them (positions from its page top, less the margin).
+function ContractCoverPage() {
+  return (
+    // HY중고딕 is often there but Chrome cannot always read it; the 맑은 고딕 that stands in is drawn regular, as close to it.
+    <section className="contract-page" style={{ fontFamily: HY_GOTHIC }}>
+      <div style={{ position: 'relative', height: '100%' }}>
+        <p style={{ position: 'absolute', top: '22.4mm', left: 0, right: 0, fontSize: '29pt', lineHeight: 1, textAlign: 'center' }}>{'계     약     서'}</p>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/contract-cover-logo.png" alt="WEVE INTERIOR DESIGN" style={{ position: 'absolute', top: '102.3mm', left: '64.2mm', width: '46.7mm', height: '30.5mm' }} />
+        <p style={{ position: 'absolute', top: '210.4mm', left: 0, right: 0, fontSize: '26pt', lineHeight: 1, textAlign: 'center' }}>{'위 브 디 자 인'}</p>
+      </div>
+    </section>
+  );
+}
+
+// The three pages, each its own section of #estimate-print (one A4 portrait page each when printed).
+export function ContractPrintPages({ fields, stampUrl }: { fields: ContractFields; stampUrl: string }) {
+  return (
+    <>
+      <style>{pageStyle}</style>
+      <ContractMainPage fields={fields} stampUrl={stampUrl} />
+      <ContractConditionsPage />
+      <ContractCoverPage />
+    </>
+  );
+}
+
+const inputClass = 'min-w-0 rounded-md border border-[#d5dde2] px-2 py-1.5 text-sm outline-none focus:border-[#38a9bd]';
+
+function AutoHint({ typed, auto, onReset }: { typed: boolean; auto: string; onReset: () => void }) {
+  if (typed) {
+    return (
+      <button type="button" onClick={onReset} className="text-xs font-semibold text-[#1d6d7b] underline underline-offset-2 hover:text-[#38a9bd]">
+        자동으로 되돌리기
+      </button>
+    );
+  }
+  return <span className="text-xs text-[#8a979f]">{auto}</span>;
+}
+
+// The 계약 조건 the contract is filled with, on the 서류 출력 tab beside the preview. Saved with the estimate version.
+// An empty field follows the rule shown under it: 계약일·계약금 on the day it is printed, 착수금 on the construction start,
+// 잔금 on its end; 중도금 is agreed with the customer and typed. Amounts start from 10·30·30% (cut to 만원) and 잔금 is
+// what is left.
+export function ContractTermsPanel({
+  terms,
+  onChange,
+  total,
+  scheduleStart,
+  scheduleEnd,
+  today,
+}: {
+  terms: ContractTerms;
+  onChange: (terms: ContractTerms) => void;
+  total: number;
+  scheduleStart: string;
+  scheduleEnd: string;
+  today: string;
+}) {
+  const period = contractPeriod(terms, scheduleStart, scheduleEnd);
+  const amounts = contractPaymentAmounts(total, terms);
+  const dates = contractPaymentDates(terms, { start: period.start, end: period.end, today });
+  const setPayment = (key: ContractPaymentKey, patch: Partial<ContractTerms['payments'][ContractPaymentKey]>) =>
+    onChange({ ...terms, payments: { ...terms.payments, [key]: { ...terms.payments[key], ...patch } } });
+  const dateHint = (date: string, rule: string) => (date ? `${formatContractDate(date)} (${rule})` : `${rule} — 비어 있으면 빈칸으로 인쇄`);
+  const autoDateRule: Record<ContractPaymentKey, string> = {
+    deposit: '계약일',
+    start: '공사 시작일',
+    middle: '',
+    balance: '공사 마감일',
+  };
+
+  return (
+    <div className="mt-5 grid gap-3 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
+      <p className="font-bold text-[#171512]">계약 조건</p>
+      <label className="grid gap-1">
+        <span className="text-xs font-semibold text-[#60717d]">계약일</span>
+        <input type="date" aria-label="계약일" value={terms.contractDate} onChange={(event) => onChange({ ...terms, contractDate: event.target.value })} className={inputClass} />
+        <AutoHint typed={Boolean(terms.contractDate)} auto={dateHint(contractDateOf(terms, today), '출력하는 날')} onReset={() => onChange({ ...terms, contractDate: '' })} />
+      </label>
+      <div className="grid gap-1">
+        <span className="text-xs font-semibold text-[#60717d]">공사 기간</span>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+          <input type="date" aria-label="공사 시작일" value={terms.startDate} onChange={(event) => onChange({ ...terms, startDate: event.target.value })} className={inputClass} />
+          <span className="text-[#60717d]">~</span>
+          <input type="date" aria-label="공사 마감일" value={terms.endDate} onChange={(event) => onChange({ ...terms, endDate: event.target.value })} className={inputClass} />
+        </div>
+        {terms.startDate || terms.endDate ? (
+          <AutoHint typed auto="" onReset={() => onChange({ ...terms, startDate: '', endDate: '' })} />
+        ) : (
+          <span className="text-xs text-[#8a979f]">
+            {period.start || period.end ? `${formatContractDate(period.start) || '?'} ~ ${formatContractDate(period.end) || '?'} (공정표)` : '공정표에 일정이 없으면 빈칸으로 인쇄'}
+          </span>
+        )}
+      </div>
+      {CONTRACT_PAYMENTS.map(({ key, label, rate }) => {
+        const payment = terms.payments[key];
+        const isBalance = key === 'balance';
+        return (
+          <div key={key} className="grid gap-1 border-t border-[#e3e9ec] pt-2">
+            <span className="text-xs font-semibold text-[#60717d]">
+              {label} <span className="font-normal">(공사대금의 {rate}%)</span>
+            </span>
+            <div className="grid grid-cols-2 gap-1">
+              {isBalance ? (
+                <input type="text" aria-label="잔금 금액" value={formatTypedNumber(String(amounts.balance))} readOnly title="잔금은 총 공사금액에서 나머지를 뺀 금액" className={`${inputClass} bg-[#eef2f4] text-right text-[#60717d]`} />
+              ) : (
+                <input
+                  type="text"
+                  aria-label={`${label} 금액`}
+                  value={payment.amount === null ? '' : formatTypedNumber(String(payment.amount))}
+                  placeholder={formatTypedNumber(String(amounts[key]))}
+                  onChange={(event) => {
+                    const text = event.target.value.trim();
+                    setPayment(key, { amount: text ? Math.max(0, Math.round(parseTypedNumber(text) || 0)) : null });
+                  }}
+                  className={`${inputClass} text-right`}
+                />
+              )}
+              <input type="date" aria-label={`${label} 날짜`} value={payment.date} onChange={(event) => setPayment(key, { date: event.target.value })} className={inputClass} />
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-2">
+              {isBalance ? <span className="text-xs text-[#8a979f]">총액에서 나머지</span> : payment.amount === null ? <span className="text-xs text-[#8a979f]">{rate}% (만원 단위)</span> : (
+                <button type="button" onClick={() => setPayment(key, { amount: null })} className="text-xs font-semibold text-[#1d6d7b] underline underline-offset-2 hover:text-[#38a9bd]">
+                  금액 자동으로
+                </button>
+              )}
+              {key === 'middle' ? (
+                <span className={`text-xs ${payment.date ? 'text-[#8a979f]' : 'font-semibold text-[#b9741c]'}`}>{payment.date ? '' : '소비자와 상의 후 입력'}</span>
+              ) : (
+                <AutoHint typed={Boolean(payment.date)} auto={dateHint(dates[key], autoDateRule[key])} onReset={() => setPayment(key, { date: '' })} />
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {amounts.deposit + amounts.start + amounts.middle > Math.max(0, Math.round(total)) && (
+        <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-600">계약금·착수금·중도금이 총 공사금액보다 많습니다. 잔금은 0원으로 인쇄됩니다.</p>
+      )}
+      <p className="text-xs leading-5 text-[#8a979f]">계약 조건은 견적을 저장할 때 함께 저장됩니다.</p>
+    </div>
+  );
+}
