@@ -534,7 +534,7 @@ const strengths = [
   },
   {
     title: ABOUT_CARD_TITLES[1],
-    body: '대표 사진과 상세 컷으로 공간의 분위기, 마감, 동선을 확인할 수 있습니다.',
+    body: '공사하는 동안 현장 상황을 사진과 함께 링크로 알려 드려, 언제든 확인하실 수 있습니다.',
     icon: Camera,
   },
   {
