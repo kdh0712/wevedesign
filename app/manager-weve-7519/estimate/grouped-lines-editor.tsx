@@ -25,6 +25,7 @@ import {
   type TemplateMaterial,
 } from '../../lib/estimate-templates';
 import { isUnnamedPricedLine } from '../../lib/estimate-save-safety';
+import { ESTIMATE_NOTE_SUGGESTIONS, REFERENCE_NOTE, isReferenceLine } from '../../lib/estimate-reference';
 
 // 공사별 견적 표 (spec docs/superpowers/specs/2026-10-23-estimate-grouped-editor-design.md §2): the template editor and the
 // site estimate share it. It edits the line array it is given and hands every change to onChange; it never saves.
@@ -387,6 +388,8 @@ export function GroupedLinesEditor<T extends TemplateLine>(props: GroupedLinesEd
         );
       }
       case 'margin': {
+        // A 참고사항 line adds nothing, so it has no margin either.
+        if (isReferenceLine(line)) return <span className="block text-right text-xs font-semibold text-[#8a979f]">{REFERENCE_NOTE}</span>;
         const customer = line.quantity * line.customerUnitPrice;
         const margin = customer - line.quantity * line.executionUnitPrice;
         return (
@@ -402,7 +405,9 @@ export function GroupedLinesEditor<T extends TemplateLine>(props: GroupedLinesEd
             value={line[column as 'process' | 'spec' | 'unit' | 'note']}
             onChange={(event) => updateLine(line.id, { [column]: event.target.value } as Partial<T>)}
             aria-label={labels[column]}
-            className={INPUT}
+            // 비고 offers 참고사항: such a line is printed with its 단가 but left out of every amount.
+            list={column === 'note' ? 'grouped-editor-notes' : undefined}
+            className={`${INPUT} ${column === 'note' && isReferenceLine(line) ? 'font-semibold text-[#c00000]' : ''}`}
             {...keys}
           />
         );
@@ -426,6 +431,11 @@ export function GroupedLinesEditor<T extends TemplateLine>(props: GroupedLinesEd
       <datalist id="grouped-editor-categories">
         {categoryOptions.map((category) => (
           <option key={category} value={category} />
+        ))}
+      </datalist>
+      <datalist id="grouped-editor-notes">
+        {ESTIMATE_NOTE_SUGGESTIONS.map((note) => (
+          <option key={note} value={note} label="금액 합계에서 빠지고 세부내역서 금액 칸에 참고사항으로 표시" />
         ))}
       </datalist>
       {orderLocked && <p className="mb-3 rounded-md bg-[#fff8e8] px-3 py-2 text-xs font-semibold text-[#8b6420]">공간으로 걸러 보는 중에는 순서를 바꿀 수 없어요. &apos;전체&apos;로 바꾸면 끌거나 옮길 수 있어요.</p>}

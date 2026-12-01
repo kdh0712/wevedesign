@@ -74,6 +74,7 @@ import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
+import { REFERENCE_NOTE, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
 
 type Site = {
   _id: string;
@@ -2236,7 +2237,7 @@ export default function EstimateWorkspacePage() {
         dateText: new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date()),
         versionLabel,
         rows: [...detail.groups.flat(), ...detail.tail],
-        unnamedAmount: lines.filter((line) => !line.name).reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.customerUnitPrice || 0), 0),
+        unnamedAmount: lines.filter((line) => !line.name).reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0),
       });
       const book = XLSX.utils.book_new();
       workbook.sheets.forEach((sheet) => {
@@ -2527,7 +2528,7 @@ export default function EstimateWorkspacePage() {
     setWorkLines((current) => {
       const existingSourceIds = new Set(current.map((line) => line.sourceLineId).filter(Boolean));
       const additions = lines
-        .filter((line) => (line.name || line.category || line.process) && !existingSourceIds.has(line.id))
+        .filter((line) => (line.name || line.category || line.process) && !isReferenceLine(line) && !existingSourceIds.has(line.id))
         .map(estimateLineToWorkLine);
       return additions.length ? [...current, ...additions] : current;
     });
@@ -7509,7 +7510,12 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1) {
         <td className="border border-[#111] px-3 py-1 text-center">{line.unit || '식'}</td>
         <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(line.quantity)}</td>
         <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(line.customerUnitPrice)}</td>
-        <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(line.quantity * line.customerUnitPrice)}</td>
+        {/* A 참고사항 line shows its 단가 but no amount (app/lib/estimate-reference.ts). */}
+        {isReferenceLine(line) ? (
+          <td className="border border-[#111] px-3 py-1 text-center font-semibold text-[#c00000]">{REFERENCE_NOTE}</td>
+        ) : (
+          <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(line.quantity * line.customerUnitPrice)}</td>
+        )}
         <td className="border border-[#111] px-2 py-1 text-center text-[11px] font-semibold leading-tight text-[#c00000]">{line.note}</td>
       </tr>
     );
@@ -8332,9 +8338,10 @@ function estimateLineToWorkLine(line: EstimateLine): WorkLine {
   };
 }
 
-// 실행 lines made from the estimate's lines; none when it has none (no blank row dated today).
+// 실행 lines made from the estimate's lines; none when it has none (no blank row dated today). A 참고사항 line is not part of
+// the work, so it makes none.
 function deriveWorkLines(lines: EstimateLine[]) {
-  return lines.filter((line) => line.name || line.category || line.process).map(estimateLineToWorkLine);
+  return lines.filter((line) => (line.name || line.category || line.process) && !isReferenceLine(line)).map(estimateLineToWorkLine);
 }
 
 function cloneWorkLines(lines: WorkLine[]) {
@@ -8534,8 +8541,9 @@ function groupLinesByCategory(lines: EstimateLine[]) {
     category,
     lines: groupLines,
     representativeSpec: groupLines.find((line) => line.spec)?.spec || groupLines.find((line) => line.space)?.space || '',
-    customerAmount: groupLines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.customerUnitPrice || 0), 0),
-    executionAmount: groupLines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.executionUnitPrice || 0), 0),
+    // 참고사항 lines add nothing (app/lib/estimate-reference.ts).
+    customerAmount: groupLines.reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0),
+    executionAmount: groupLines.reduce((sum, line) => sum + estimateLineAmount(line, line.executionUnitPrice), 0),
   }));
 }
 
@@ -8576,7 +8584,7 @@ function buildEstimateDetailRows(
           {
             type: 'nameSubtotal',
             key: `detail-name-subtotal-${groupIndex}-${clusterIndex}`,
-            amount: clusterLines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.customerUnitPrice || 0), 0),
+            amount: clusterLines.reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0),
           },
         ];
       }),
@@ -8609,12 +8617,12 @@ function readDbCategoryChipsOpen(): boolean {
   }
 }
 
-// customerEstimateTotal is what the customer pays: the construction total (the lines) plus its 공과잡비.
+// customerEstimateTotal is what the customer pays: the construction total (the lines, 참고사항 lines left out) plus its 공과잡비.
 function calculateTotals(lines: EstimateLine[], workLines: WorkLine[] = [], extraItems: ExtraItem[] = [], overheadRate = 0) {
-  const constructionTotal = Math.round(lines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.customerUnitPrice || 0), 0));
+  const constructionTotal = Math.round(lines.reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0));
   const overhead = overheadAmount(constructionTotal, overheadRate);
   const customerEstimateTotal = constructionTotal + overhead;
-  const estimateExecutionCostTotal = Math.round(lines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.executionUnitPrice || 0), 0));
+  const estimateExecutionCostTotal = Math.round(lines.reduce((sum, line) => sum + estimateLineAmount(line, line.executionUnitPrice), 0));
   // The 현재 마진 is worked out only once a 지출 is recorded, as the server's workLineTotals does.
   const hasWorkLines = workLines.some((line) => isMeaningfulWorkLine(line) && Number(workLineExpense(line) || 0) !== 0);
   const actualExecutionCostTotal = hasWorkLines

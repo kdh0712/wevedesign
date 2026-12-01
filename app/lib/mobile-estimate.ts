@@ -4,8 +4,10 @@
 // copied, so the phone cannot receive them. The estimate's 공과잡비 is added to the total like on the PC documents.
 
 import { normalizeOverheadRate, overheadAmount } from './estimate-overhead.ts';
+import { estimateLineAmount, isReferenceLine } from './estimate-reference.ts';
 
-export type CustomerEstimateLine = { name: string; spec: string; unit: string; quantity: number; unitPrice: number; amount: number; note: string };
+// reference: a 참고사항 line, shown with its 단가 but no amount and left out of the totals (app/lib/estimate-reference.ts).
+export type CustomerEstimateLine = { name: string; spec: string; unit: string; quantity: number; unitPrice: number; amount: number; note: string; reference: boolean };
 export type CustomerEstimateGroup = { category: string; subtotal: number; lines: CustomerEstimateLine[] };
 export type CustomerEstimateView = {
   versionLabel: string;
@@ -47,7 +49,7 @@ export function toCustomerEstimateView(estimate: Record<string, unknown>): Custo
     if (!name) continue;
     const quantity = amount(raw.quantity);
     const unitPrice = amount(raw.customerUnitPrice);
-    const exact = quantity * unitPrice;
+    const exact = estimateLineAmount(raw, unitPrice);
     const line: CustomerEstimateLine = {
       name,
       spec: text(raw.spec) || text(raw.space),
@@ -56,6 +58,7 @@ export function toCustomerEstimateView(estimate: Record<string, unknown>): Custo
       unitPrice,
       amount: won(exact),
       note: text(raw.note),
+      reference: isReferenceLine(raw),
     };
     const category = text(raw.category) || text(raw.process) || '기타 공사';
     const group = groups.get(category) ?? { category, exact: 0, lines: [] };

@@ -1,6 +1,7 @@
 // Pure rules that keep estimate saves from losing data: the estimate-DB settings document (estimate categories,
 // material links and order) and the check that an estimate version was not changed elsewhere since it was loaded.
-// No imports, so node tests load this file directly; the route does the reading and writing.
+// Its only import is a relative .ts file, so node tests load it directly; the route does the reading and writing.
+import { estimateLineAmount } from './estimate-reference.ts';
 
 export type MaterialSettings = {
   estimateCategories: string[];
@@ -202,8 +203,9 @@ export function materialFieldsToKeep(record: Record<string, unknown>): string[] 
   return OPTIONAL_MATERIAL_FIELDS.filter((field) => !(field in record));
 }
 
-type PricedLine = { name?: string; quantity?: number; customerUnitPrice?: number };
-const pricedAmount = (line: PricedLine) => Number(line.quantity || 0) * Number(line.customerUnitPrice || 0);
+type PricedLine = { name?: string; quantity?: number; customerUnitPrice?: number; note?: string };
+// A 참고사항 line adds nothing (app/lib/estimate-reference.ts), so it is never an unnamed priced line.
+const pricedAmount = (line: PricedLine) => estimateLineAmount(line, line.customerUnitPrice);
 
 // A line the printed documents leave out (no 품명) while its amount still counts in the totals.
 export function isUnnamedPricedLine(line: PricedLine) {

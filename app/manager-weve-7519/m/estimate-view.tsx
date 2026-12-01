@@ -111,7 +111,9 @@ export function EstimateView({
                               {line.spec ? <span className="font-normal text-[#625d54]"> · {line.spec}</span> : null}
                             </p>
                             <p className="text-xs text-[#625d54]">
-                              {line.quantity.toLocaleString('ko-KR')} {line.unit} × {won(line.unitPrice)} = <b className="text-[#171512]">{won(line.amount)}</b>
+                              {line.quantity.toLocaleString('ko-KR')} {line.unit} × {won(line.unitPrice)} ={' '}
+                              {/* A 참고사항 line shows its 단가 but no amount, and is outside the totals. */}
+                              <b className={line.reference ? 'text-[#c00000]' : 'text-[#171512]'}>{line.reference ? '참고사항' : won(line.amount)}</b>
                             </p>
                             {line.note && <p className="break-words text-xs text-[#8f6f43]">{line.note}</p>}
                           </li>

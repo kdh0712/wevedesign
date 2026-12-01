@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GroupedLinesEditor } from './grouped-lines-editor';
 import { TemplateDocumentPreview } from './template-document-preview';
+import { estimateLineAmount } from '../../lib/estimate-reference';
 import {
   appendTemplateLines,
   insertIntoTemplateGroup,
@@ -89,7 +90,7 @@ export function TemplateManager({ api, post, materials, sites, spaceOptions, cat
     const lines = draft?.lines || [];
     return {
       customer: templateCustomerTotal(lines),
-      execution: Math.round(lines.reduce((sum, line) => sum + line.quantity * line.executionUnitPrice, 0)),
+      execution: Math.round(lines.reduce((sum, line) => sum + estimateLineAmount(line, line.executionUnitPrice), 0)),
     };
   }, [draft]);
 

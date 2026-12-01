@@ -1,3 +1,4 @@
+import { isReferenceLine } from './estimate-reference.ts';
 import { templateGroupLabel, type TemplateLine } from './estimate-templates.ts';
 
 // 세부내역서 품명 한 줄로 합치기 (spec docs/superpowers/specs/2026-11-25-detail-one-line-design.md). A 품명 with two or
@@ -62,7 +63,8 @@ export function toggleDetailOneLine<T extends OneLineLine>(lines: T[], lineId: s
 }
 
 // The lines as the 세부내역서 draws them: each merged 품명 becomes one line where its first line was (id `<first>-one-line`),
-// its 비고 the lines' distinct notes joined with ' · '.
+// its 비고 the lines' distinct notes joined with ' · '. A 참고사항 line is never merged: it stays a line of its own, outside
+// the merged amount (app/lib/estimate-reference.ts).
 export function mergeDetailOneLines<T extends OneLineLine>(lines: T[]): T[] {
   const keys = mergedKeys(lines);
   if (keys.size === 0) return lines;
@@ -70,14 +72,14 @@ export function mergeDetailOneLines<T extends OneLineLine>(lines: T[]): T[] {
   const drawn = new Set<string>();
   const result: T[] = [];
   for (const line of lines) {
-    const key = nameOf(line) ? oneLineKey(line) : '';
+    const key = nameOf(line) && !isReferenceLine(line) ? oneLineKey(line) : '';
     if (!key || !keys.has(key)) {
       result.push(line);
       continue;
     }
     if (drawn.has(key)) continue;
     drawn.add(key);
-    const group = groups.get(key) || [line];
+    const group = (groups.get(key) || [line]).filter((item) => !isReferenceLine(item));
     const notes = [...new Set(group.map((item) => String(item.note ?? '').trim()).filter(Boolean))];
     result.push({
       ...line,
