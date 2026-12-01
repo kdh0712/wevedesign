@@ -33,4 +33,6 @@ export type Site = {
   contractAlimtalkSentAt?: string;
   // 현장 페이지 안내 alimtalk, the progress page link (server-written by the same route). The site form never sends it back.
   progressIntroAlimtalkSentAt?: string;
+  // 매출 기준 버전: the estimate version its sales use (server-written by /api/manager/sales-estimate; app/lib/sales-estimate.ts).
+  salesEstimateId?: string;
 };

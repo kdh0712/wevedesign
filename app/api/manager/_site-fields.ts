@@ -13,7 +13,8 @@ export const SERVER_OWNED_SITE_FIELDS = ['progressCode', 'progressEnabled', 'pro
 // - acquisition (유입 경로): /api/progress/acquisition (the customer) and /api/manager/acquisition (staff).
 // - contractAlimtalkSentAt (계약 완료 안내 알림톡, per site): /api/integrations/aligo-alimtalk/send.
 // - progressIntroAlimtalkSentAt (현장 페이지 안내 알림톡, per site): the same route.
-export const SERVER_WRITTEN_SITE_FIELDS = ['acquisition', 'contractAlimtalkSentAt', 'progressIntroAlimtalkSentAt'] as const;
+// - salesEstimateId (매출 기준 버전): /api/manager/sales-estimate.
+export const SERVER_WRITTEN_SITE_FIELDS = ['acquisition', 'contractAlimtalkSentAt', 'progressIntroAlimtalkSentAt', 'salesEstimateId'] as const;
 
 // Masked out of every office site save and dropped from every site record a browser sends.
 export const PROTECTED_SITE_FIELDS: readonly string[] = [...SERVER_OWNED_SITE_FIELDS, ...SERVER_WRITTEN_SITE_FIELDS];
