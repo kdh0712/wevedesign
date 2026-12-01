@@ -113,6 +113,12 @@ export function koreanAmount(value: unknown): string {
     .join('');
 }
 
+// The contract page puts a quarter-em gap wherever Hangul meets a digit or a Latin letter ("2026년" reads "2026 년"),
+// as Word does with its Asian/Latin spacing on; this splits a text at those places.
+export function autospaceParts(text: string): string[] {
+  return text.split(/(?<=[가-힣])(?=[0-9A-Za-z])|(?<=[0-9A-Za-z])(?=[가-힣])/);
+}
+
 // 2026-11-02 → 2026년 11월 2일; '' for anything that is not a date.
 export function formatContractDate(value: unknown): string {
   const date = dateOrBlank(value);

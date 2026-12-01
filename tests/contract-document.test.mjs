@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONTRACT_PAYMENTS,
+  autospaceParts,
   contractDays,
   contractFields,
   contractPaymentAmounts,
@@ -242,4 +243,17 @@ test('contractFields leaves blanks to write by hand when there is nothing to fil
       ['', '', ''],
     ],
   );
+});
+
+test('autospaceParts splits where Hangul meets a digit or a Latin letter, as Word spaces them apart', () => {
+  assert.deepEqual(autospaceParts('2026년 11월 2일'), ['2026', '년 11', '월 2', '일']);
+  assert.deepEqual(autospaceParts('대원칸타빌 104동 206호'), ['대원칸타빌 104', '동 206', '호']);
+  assert.deepEqual(autospaceParts('제1조'), ['제', '1', '조']);
+  assert.deepEqual(autospaceParts('호계동 e편한세상'), ['호계동 e', '편한세상']);
+});
+
+test('autospaceParts leaves text without such a meeting in one piece', () => {
+  assert.deepEqual(autospaceParts('단, 아래와 같은 경우에는'), ['단, 아래와 같은 경우에는']);
+  assert.deepEqual(autospaceParts('2026 년 (₩2,000,000)'), ['2026 년 (₩2,000,000)']);
+  assert.deepEqual(autospaceParts(''), ['']);
 });

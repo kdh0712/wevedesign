@@ -73,6 +73,7 @@ import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
+import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
 
 type Site = {
   _id: string;
@@ -4743,7 +4744,18 @@ export default function EstimateWorkspacePage() {
                   today={contractToday}
                 />
               )}
-              <button type="button" onClick={() => window.print()} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white">
+              <button
+                type="button"
+                onClick={() => {
+                  // Saved as a PDF, the file is named 현장이름_서류명 (app/lib/print-file-name.ts).
+                  const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서' };
+                  const documentName = documentPurchaseOrder
+                    ? `발주서 - ${documentPurchaseOrder.title || documentPurchaseOrder.vendorName || '무제'}`
+                    : names[documentView] || '서류';
+                  printWithFileName(printFileTitle(printSiteName(selectedSite), documentName));
+                }}
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white"
+              >
                 <Printer size={17} />
                 현재 서류 인쇄
               </button>
@@ -5732,6 +5744,11 @@ function DocumentBatchPrintModal({
   const orientationOfKey = (key: string): 'portrait' | 'landscape' =>
     key === 'extras' || key === 'contract' || key.startsWith('purchase:') ? 'portrait' : 'landscape';
   const firstOrientation = selectedKeys.length > 0 ? orientationOfKey(selectedKeys[0]) : 'landscape';
+  // Saved as a PDF, the file is named 현장이름_서류명: the 공정표, or the documents chosen (app/lib/print-file-name.ts).
+  const printSelected = () => {
+    const labels = selectedKeys.map((key) => documentOptions.find((option) => option.key === key)?.label || '').filter(Boolean);
+    printWithFileName(printFileTitle(printSiteName(site), scheduleOnly ? '공정표' : batchDocumentName(labels)));
+  };
 
   return (
     <div className="fixed inset-0 z-[100] flex bg-[#e6eef2] text-[#171512]">
@@ -5799,7 +5816,7 @@ function DocumentBatchPrintModal({
             ))}
           </div>
         )}
-        <button type="button" onClick={() => window.print()} disabled={selectedKeys.length === 0} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
+        <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
           <Printer size={17} />
           {scheduleOnly ? `인쇄 (${scheduleSheets.length}장)` : '선택 서류 한 번에 출력'}
         </button>
@@ -5807,7 +5824,7 @@ function DocumentBatchPrintModal({
       <section className="flex-1 overflow-auto p-6">
         <div className="no-print mb-4 flex items-center justify-between rounded-lg border border-[#c7d3da] bg-white px-4 py-3 shadow-sm">
           <span className="text-sm font-semibold text-[#60717d]">{scheduleOnly ? `공정표 ${scheduleSheets.length}장` : `선택 ${selectedKeys.length}개`}</span>
-          <button type="button" onClick={() => window.print()} disabled={selectedKeys.length === 0} className="rounded-md bg-[#f1c76a] px-4 py-2 text-sm font-bold disabled:opacity-50">
+          <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="rounded-md bg-[#f1c76a] px-4 py-2 text-sm font-bold disabled:opacity-50">
             전체 인쇄
           </button>
         </div>

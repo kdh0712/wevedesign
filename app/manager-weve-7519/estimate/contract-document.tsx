@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   CONTRACT_PAYMENTS,
+  autospaceParts,
   contractDateOf,
   contractPaymentAmounts,
   contractPaymentDates,
@@ -74,18 +75,20 @@ const pageStyle = `
     overflow: hidden;
   }
   .contract-page p { margin: 0; white-space: pre-wrap; text-align: justify; }
-  .contract-gulim { font-family: ${GULIM}; font-size: 10pt; line-height: 1.3; }
-  /* Word thickens these fonts for bold (they have no bold face); Chrome's own thickening is lost when printing, so a
-     thin outline does it, the same on screen and on paper. */
-  .contract-page .contract-bold { font-weight: 700; -webkit-text-stroke: 0.03em currentColor; }
-  .contract-batang { font-family: ${BATANG}; font-size: 10.5pt; line-height: 18pt; }
+  .contract-page .contract-gap { display: inline-block; width: 0.25em; }
+  .contract-gulim { font-family: ${GULIM}; line-height: 1.3; }
+  /* Word thickens these fonts for bold (they have no bold face) without widening them; Chrome's bold would add a pixel
+     to every letter and is lost when printing, so a thin outline does it, the same on screen and on paper. */
+  .contract-page .contract-bold { font-weight: 400; -webkit-text-stroke: 0.035em currentColor; }
+  .contract-batang { font-family: ${BATANG}; line-height: 18pt; }
   @media print {
-    /* The @page margins (10mm 12mm) already hold the page in, so the box is the printable area and the rest of the
-       Word margin is its padding. */
+    /* The @page margins (10mm 12mm) already hold the page in, so the box is the printable area less a little slack
+       (a box as tall as the page is pushed onto the next one, leaving a blank page) and the rest of the Word margin is
+       its padding. */
     #estimate-print > section.contract-page {
       page: portraitPage;
       width: 186mm !important;
-      height: 276mm !important;
+      height: 270mm !important;
       padding: 12.5mm 5.5mm 0 !important;
       break-inside: avoid !important;
       page-break-inside: avoid !important;
@@ -99,30 +102,56 @@ const pageStyle = `
   }
 `;
 
-const bold11: CSSProperties = { fontSize: '11pt' };
+// Chrome draws 새굴림 and 바탕 at a whole number of pixels (10pt, 13.3px, is drawn 13px wide), while Word sets every
+// letter exactly 1em and every space half an em. This spaces the letters back to Word's width and widens the space
+// (the fonts' own is a third of an em), so lines, wraps and labels padded with spaces (잔  금, 공    사    명) come out
+// as in the Word file.
+function wordMetrics(pt: number): CSSProperties {
+  const px = (pt * 4) / 3;
+  const drawn = Math.round(px);
+  const letter = px - drawn;
+  const space = px / 2 - (drawn / 3 + letter);
+  return { fontSize: `${pt}pt`, letterSpacing: `${letter.toFixed(3)}px`, wordSpacing: `${space.toFixed(3)}px` };
+}
+
+const text10 = wordMetrics(10);
+const bold11 = wordMetrics(11);
+
+// Text of the contract page with Word's Asian/Latin spacing: a quarter-em gap where Hangul meets a digit or a Latin
+// letter (autospaceParts).
+function sp(text: string): ReactNode {
+  const parts = autospaceParts(text);
+  if (parts.length === 1) return text;
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <span className="contract-gap" />}
+      {part}
+    </Fragment>
+  ));
+}
 
 // An empty Word paragraph at the given size: one line of space.
 function Gap({ size = 10 }: { size?: number }) {
-  return <p style={{ fontSize: `${size}pt` }}>{' '}</p>;
+  return <p style={wordMetrics(size)}>{' '}</p>;
 }
 
 // 제N조: the bold 11pt label, then the text hanging under its first word (Word: left 881, hanging 881 twips).
-function Article({ no, children, hanging = true }: { no: string; children: ReactNode; hanging?: boolean }) {
+function Article({ no, children, hanging = true }: { no: string; children: string; hanging?: boolean }) {
   return (
     <p style={hanging ? { paddingLeft: '15.5mm', textIndent: '-15.5mm' } : undefined}>
-      <span className="contract-bold" style={bold11}>{`제${no}조`}</span>
+      <span className="contract-bold" style={bold11}>{sp(`제${no}조`)}</span>
       {'  '}
-      {children}
+      {sp(children)}
     </p>
   );
 }
 
 // A circled-number item of 제1조·제2조 (Word numbering: number at 900, text at 1260 twips).
-function Numbered({ mark, children }: { mark: string; children: ReactNode }) {
+function Numbered({ mark, children }: { mark: string; children: string }) {
   return (
     <p style={{ paddingLeft: '22.2mm', textIndent: '-6.3mm' }}>
       <span style={{ display: 'inline-block', width: '6.3mm', textIndent: 0 }}>{mark}</span>
-      {children}
+      {sp(children)}
     </p>
   );
 }
@@ -131,36 +160,32 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
   const marks = ['①', '②', '③', '④'];
   const paymentLabel = (label: string) => (label === '잔금' ? '잔  금' : label);
   return (
-    <section className="contract-page contract-gulim">
-      {/* Word draws this line taller than the font asks for, and its spaces wider. */}
-      <p className="contract-bold" style={{ fontFamily: BATANG, fontSize: '21pt', textAlign: 'center', textDecoration: 'underline', wordSpacing: '0.2em', padding: '1.7mm 0 1.2mm' }}>
+    <section className="contract-page contract-gulim" style={text10}>
+      {/* Word draws this line taller than the font asks for. */}
+      <p className="contract-bold" style={{ ...wordMetrics(21), fontFamily: BATANG, textAlign: 'center', textDecoration: 'underline', padding: '1.7mm 0 1.2mm' }}>
         {'계     약     서'}
       </p>
-      <p className="contract-bold" style={bold11}>{'공    사    명 : 내부 인테리어공사'}</p>
-      <p className="contract-bold" style={bold11}>{`주          소 : ${fields.siteName}`}</p>
+      <p className="contract-bold" style={bold11}>{sp('공    사    명 : 내부 인테리어공사')}</p>
+      <p className="contract-bold" style={bold11}>{sp(`주          소 : ${fields.siteName}`)}</p>
       <p className="contract-bold" style={bold11}>
-        {`총 공 사 금 액 : 일금 ${fields.totalWords}원정(₩ ${fields.totalAmount || BLANK_AMOUNT} ) `}
-        <span style={{ fontSize: '10pt', WebkitTextStroke: 0 }}>※ 부가세 별도</span>
+        {sp(`총 공 사 금 액 : 일금 ${fields.totalWords}원정(₩ ${fields.totalAmount || BLANK_AMOUNT} ) `)}
+        <span style={{ ...text10, WebkitTextStroke: 0 }}>※ 부가세 별도</span>
       </p>
       <Gap />
       <p style={{ textIndent: '3.5mm' }}>
         {'위 공사를 '}
-        <span style={{ textDecoration: 'underline' }}>{fields.customerName || '          '}</span>
+        <span style={{ textDecoration: 'underline' }}>{fields.customerName ? sp(fields.customerName) : '          '}</span>
         {'(이하 “갑”이라 칭한다.)이(가) 위브디자인(이하 “을”이라 칭한다.)에게 의뢰함에 있어 다음과 같이 공사계약을 체결한다.'}
       </p>
       <Gap />
-      <Article no="1" hanging={false}>
-        {`공사기간은 공사개시일로부터 ${fields.days ? `${fields.days}` : ''}일로 한다.`}
-      </Article>
-      <p style={{ textIndent: '15.9mm' }}>{`(${fields.startDate || BLANK_DATE}부터 ${fields.endDate || BLANK_DATE}까지)`}</p>
+      <Article no="1" hanging={false}>{`공사기간은 공사개시일로부터 ${fields.days ? `${fields.days}` : '    '}일로 한다.`}</Article>
+      <p style={{ textIndent: '15.9mm' }}>{sp(`(${fields.startDate || BLANK_DATE}부터 ${fields.endDate || BLANK_DATE}까지)`)}</p>
       <p style={{ textIndent: '15.9mm' }}>{'단, 아래와 같은 경우에는 “갑”과 “을”이 협의하여 연장 및 변경할 수 있다.'}</p>
       <Numbered mark="①">{' 천재지변 또는 부득이한 사유가 발생할 경우'}</Numbered>
       <p style={{ textIndent: '15.9mm' }}>{'② “갑”이 계획을 변경 또는 수정하는 경우'}</p>
       <p style={{ textIndent: '15.9mm' }}>{'③ 공사품질 개선 및 원가절감 사유발생'}</p>
       <Gap />
-      <Article no="2" hanging={false}>
-        {'설계비 및 공사대금은 아래와 같이 지불한다.'}
-      </Article>
+      <Article no="2" hanging={false}>{'설계비 및 공사대금은 아래와 같이 지불한다.'}</Article>
       {fields.payments.map((payment, index) => (
         <Numbered key={payment.key} mark={marks[index]}>
           {`${paymentLabel(payment.label)} : 공사대금의 ${payment.rate}% 일금 ${payment.words || '  '}원정(₩${payment.amount || BLANK_AMOUNT}) ${payment.date || BLANK_DATE}`}
@@ -173,16 +198,11 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
       <Gap />
       <Article no="3">{'설계도면 및 설계도서의 저작권은 “을”에게 귀속되며, “갑”은 설계도면 및 설계도서를 “을”의 허가 없이 재사용할 수 없다.'}</Article>
       <Gap />
-      <Article no="4" hanging={false}>
-        {'계약내용은 붙임 견적서에 따른다.'}
-      </Article>
+      <Article no="4" hanging={false}>{'계약내용은 붙임 견적서에 따른다.'}</Article>
       <Gap />
       <Article no="5">{'“을”은 공사 진행 중 또는 완료 후 “갑”의 요구에 의하여 시설변경을 할 경우 “을”은 이에 응할 수 있으며 “갑”은 설계변경 사항에 해당하는 금액을 추가 지불하여야 한다.'}</Article>
       <Gap />
-      <p>
-        <span className="contract-bold" style={bold11}>{'제6조'}</span>
-        {'  하자보수기간은 준공 후부터 1년간 한다.'}
-      </p>
+      <Article no="6" hanging={false}>{'하자보수기간은 준공 후부터 1년간 한다.'}</Article>
       <Gap />
       <Article no="7">{'기타 본 계약서에 표시되지 아니한 사항은 통상적인 관례에 따르며, “갑”과 “을”이 협의하여 결정한다.'}</Article>
       <Gap />
@@ -190,28 +210,37 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
         {'“갑”과 “을”은 합의에 따라 별첨의 계약문서 및 위 사항에 의하여 계약을 체결하고 신의에 따라 성실히 계약상의 의무를 이행할 것을 확약하며 이 계약의 증거로서 2부를 작성하여 “갑”과 “을”이 각각 1부씩 보관한다.'}
       </Article>
       <Gap />
-      {/* Word squeezes the brackets so this fits on one line; a hair less letter spacing does the same. */}
-      <p className="contract-bold" style={{ fontFamily: BATANG, letterSpacing: '-0.05em', textAlign: 'left' }}>
+      {/* One line, as on the form: with a name of three letters it runs a few millimetres long, so its letters sit a
+          hair closer (13.2px instead of 13.3px apart). */}
+      <p className="contract-bold" style={{ fontFamily: BATANG, textAlign: 'left', letterSpacing: '-0.1px' }}>
         {`*기타사항* 부가세 별도로 계약하므로 세금 신고 시 모든 발생 비용을 갑(${fields.customerName || '      '})이 부담할 것을 협의합니다.`}
       </p>
       <Gap />
-      <p style={{ fontFamily: BATANG, textIndent: '70.6mm' }}>{`  ${fields.contractDate || BLANK_DATE}`}</p>
+      <p style={{ fontFamily: BATANG, textIndent: '70.6mm' }}>{sp(`  ${fields.contractDate || BLANK_DATE}`)}</p>
       <Gap />
       <p style={{ textIndent: '45.9mm' }}>
         <span style={{ fontFamily: BATANG }}>{'고  객  '}</span>
-        {`주 소: ${fields.customerAddress}`}
+        {sp(`주 소: ${fields.customerAddress}`)}
       </p>
-      <p style={{ textIndent: '67mm' }}>{`성 명: ${fields.customerName}  (인)`}</p>
+      <p style={{ textIndent: '67mm' }}>{sp(`성 명: ${fields.customerName}  (인)`)}</p>
       <Gap />
-      <div style={{ position: 'relative' }}>
-        {stampUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={stampUrl} alt="" style={{ position: 'absolute', left: '88.7mm', top: '3.9mm', width: '22.9mm', height: '19.1mm' }} />
-        )}
-        <p style={{ textIndent: '45.9mm' }}>{'시행사  주 소: 경기도  의왕시 오리나무1길 12 1층'}</p>
-        <p style={{ textIndent: '67mm' }}>{'상 호: 위 브 디 자 인'}</p>
-        <p style={{ textIndent: '67mm' }}>{'대 표: 김 현 종 (인)'}</p>
-      </div>
+      <p style={{ textIndent: '45.9mm' }}>{sp('시행사  주 소: 경기도  의왕시 오리나무1길 12 1층')}</p>
+      <p style={{ textIndent: '67mm' }}>{'상 호: 위 브 디 자 인'}</p>
+      <p style={{ textIndent: '67mm' }}>
+        {'대 표: 김 현 종 '}
+        {/* The stamp sits on 대표 (인) the way it is stamped on the Word file: centred on it, a little right and below. */}
+        <span style={{ position: 'relative', display: 'inline-block', textIndent: 0 }}>
+          (인)
+          {stampUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={stampUrl}
+              alt=""
+              style={{ position: 'absolute', left: 'calc(50% + 1mm)', top: 'calc(50% + 2mm)', width: '22.9mm', height: '19.1mm', maxWidth: 'none', transform: 'translate(-50%, -50%)', pointerEvents: 'none' }}
+            />
+          )}
+        </span>
+      </p>
     </section>
   );
 }
@@ -220,9 +249,9 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
 function ContractConditionsPage() {
   const hang = (left: string): CSSProperties => ({ paddingLeft: left, textIndent: `-${left}` });
   return (
-    <section className="contract-page contract-batang">
+    <section className="contract-page contract-batang" style={wordMetrics(10.5)}>
       <p>{' '}</p>
-      <p className="contract-bold" style={{ fontSize: '15.5pt', textAlign: 'center', lineHeight: '36pt' }}>공사 계약 일반 조건</p>
+      <p className="contract-bold" style={{ ...wordMetrics(15.5), textAlign: 'center', lineHeight: '36pt' }}>공사 계약 일반 조건</p>
       <p style={{ lineHeight: '36pt' }}>{' '}</p>
       <p>{'고객(이하 “갑”이라 한다.)과 위브 디자인(이하 “을”이라 한다.)은 대등한 입장에서 서로 협력하여 신의에 따라 아래와 같이 성실히 계약을 이행한다.'}</p>
       <p>{' '}</p>
