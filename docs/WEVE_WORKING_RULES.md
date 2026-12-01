@@ -20,6 +20,7 @@ This file records durable product and implementation decisions. Review it before
 - Manager APIs authenticate only with the signed per-user session token (`Authorization: Bearer`) issued by `/api/manager/auth`. The master password (`MANAGER_PASSWORD`) never leaves the server and is never stored in the browser.
 - Every manager API route must call `requireManager` (`app/api/manager/_session.ts`) with the permission its tab needs. Account management and data migration are admin-only.
 - Set `MANAGER_SESSION_SECRET` (32+ random bytes) in Vercel. Changing it signs everyone out.
+- The company stamp on the printed 계약서 (견적 작업 → 서류 출력 → 계약서) never goes in this public repository or `public/`. It lives only in the Vercel variable `CONTRACT_STAMP_PNG_BASE64` (the PNG as base64) and `/api/manager/contract-stamp` hands it out after `requireManager` with `estimates`. Without the variable the contract prints "(인)" alone.
 - Store manager account passwords only as scrypt hashes. Staff may not change their own role, permissions, or active state.
 - Failed manager logins are limited in server memory (`app/api/manager/_login-limit.ts`): 5 per address and login ID, 30 per address, per 15 minutes. Never limit by login ID alone, or anyone could lock the owner out.
 - Deploy `firebase-database.rules.json` to Firebase only after the code that writes profiles with server admin access is live. Merge only its `users` and `launcher_admins` rules into the live rules; another app may share the database.

@@ -29,6 +29,7 @@ import {
 } from '../firestore';
 import { commonOptionsForSave, sanitizeCommonOptions } from '../../../lib/estimate-common-options';
 import { normalizeOverheadRate, overheadAmount } from '../../../lib/estimate-overhead';
+import { normalizeContractTerms } from '../../../lib/contract-document';
 import {
   applyMaterialSettingsOp,
   changeMaterialSettingsSafely,
@@ -195,7 +196,7 @@ const sitesGroq = `*[_type == "officeSite" && !defined(deletedAt)] | order(creat
   }`;
 const estimateProjection = `{
     _id, siteId, siteTitle, customerName, versionType, versionLabel, linesJson, workLinesJson, scheduleJson, holidaysJson, constructionStartDate, overheadRate,
-    purchaseOrdersJson, purchaseOrderTemplatesJson, extraItemsJson, legacyWorkbooksJson, legacyWorkbooksCompressedJson,
+    purchaseOrdersJson, purchaseOrderTemplatesJson, extraItemsJson, contractJson, legacyWorkbooksJson, legacyWorkbooksCompressedJson,
     customerEstimateTotal, executionCostTotal, marginAmount, marginRate,
     estimateExecutionCostTotal, estimatedMarginAmount, estimatedMarginRate,
     actualExecutionCostTotal, actualMarginAmount, actualMarginRate, additionalCostTotal,
@@ -440,6 +441,8 @@ async function saveEstimate(body: Record<string, unknown>, request: Request) {
     purchaseOrdersJson: JSON.stringify(purchaseOrders),
     purchaseOrderTemplatesJson: JSON.stringify(purchaseOrderTemplatePresets),
     extraItemsJson: JSON.stringify(extraItems),
+    // 서류 출력 → 계약서's 계약 조건, in the shape app/lib/contract-document.ts reads back.
+    contractJson: JSON.stringify(normalizeContractTerms(body.contractTerms)),
     ...legacyWorkbookFields,
     customerEstimateTotal: totals.customerEstimateTotal,
     executionCostTotal: totals.executionCostTotal,
