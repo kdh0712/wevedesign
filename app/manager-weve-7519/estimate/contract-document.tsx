@@ -7,13 +7,16 @@ import {
   contractDateOf,
   contractPaymentAmounts,
   contractPaymentDates,
+  contractPaymentGap,
   contractPeriod,
-  formatContractDate,
+  contractRoundingUnit,
+  contractTotalOf,
+  normalizeContractTerms,
   type ContractFields,
   type ContractPaymentKey,
   type ContractTerms,
 } from '../../lib/contract-document';
-import { formatTypedNumber, parseTypedNumber } from '../../lib/number-input';
+import { NumberTextInput } from './number-text-input';
 
 // 서류 출력 → 계약서: the company's contract form (계약서 (1).docx) drawn as three A4 portrait pages — the contract,
 // 공사 계약 일반 조건 and the cover — with its yellow blanks filled from the site (app/lib/contract-document.ts). Sizes,
@@ -309,22 +312,25 @@ export function ContractPrintPages({ fields, stampUrl }: { fields: ContractField
 }
 
 const inputClass = 'min-w-0 rounded-md border border-[#d5dde2] px-2 py-1.5 text-sm outline-none focus:border-[#38a9bd]';
+const won = (amount: number) => `${amount.toLocaleString('en-US')}원`;
+const shortDate = (date: string) => (date ? date.replace(/-/g, '.') : '');
 
-function AutoHint({ typed, auto, onReset }: { typed: boolean; auto: string; onReset: () => void }) {
-  if (typed) {
-    return (
-      <button type="button" onClick={onReset} className="text-xs font-semibold text-[#1d6d7b] underline underline-offset-2 hover:text-[#38a9bd]">
-        자동으로 되돌리기
-      </button>
-    );
-  }
-  return <span className="text-xs text-[#8a979f]">{auto}</span>;
+const AUTO_DATE_RULE: Record<ContractPaymentKey, string> = {
+  deposit: '계약일',
+  start: '공사 시작일',
+  middle: '',
+  balance: '공사 마감일',
+};
+
+// The gap between the four payments and the 총 공사금액, in words and colour.
+function gapText(gap: number): { text: string; tone: string } {
+  if (gap === 0) return { text: '합계가 총 공사금액과 같습니다', tone: 'border-[#cde8d6] bg-[#f0fbf4] text-[#2f7d45]' };
+  if (gap < 0) return { text: `${won(-gap)} 부족합니다`, tone: 'border-red-200 bg-red-50 text-red-600' };
+  return { text: `${won(gap)} 넘칩니다`, tone: 'border-red-200 bg-red-50 text-red-600' };
 }
 
-// The 계약 조건 the contract is filled with, on the 서류 출력 tab beside the preview. Saved with the estimate version.
-// An empty field follows the rule shown under it: 계약일·계약금 on the day it is printed, 착수금 on the construction start,
-// 잔금 on its end; 중도금 is agreed with the customer and typed. Amounts start from 10·30·30% (cut to 만원) and 잔금 is
-// what is left.
+// The 계약 조건 the contract is filled with, on the 서류 출력 tab beside the preview: what will be printed, and the
+// [계약 조건 설정] popup that changes it. Saved with the estimate version.
 export function ContractTermsPanel({
   terms,
   onChange,
@@ -335,92 +341,245 @@ export function ContractTermsPanel({
 }: {
   terms: ContractTerms;
   onChange: (terms: ContractTerms) => void;
+  // The estimate amount (공과잡비 included, 부가세 별도).
   total: number;
   scheduleStart: string;
   scheduleEnd: string;
   today: string;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const contractTotal = contractTotalOf(total, terms);
+  const amounts = contractPaymentAmounts(contractTotal, terms);
+  const gap = contractPaymentGap(contractTotal, terms);
   const period = contractPeriod(terms, scheduleStart, scheduleEnd);
-  const amounts = contractPaymentAmounts(total, terms);
   const dates = contractPaymentDates(terms, { start: period.start, end: period.end, today });
-  const setPayment = (key: ContractPaymentKey, patch: Partial<ContractTerms['payments'][ContractPaymentKey]>) =>
-    onChange({ ...terms, payments: { ...terms.payments, [key]: { ...terms.payments[key], ...patch } } });
-  const dateHint = (date: string, rule: string) => (date ? `${formatContractDate(date)} (${rule})` : `${rule} — 비어 있으면 빈칸으로 인쇄`);
-  const autoDateRule: Record<ContractPaymentKey, string> = {
-    deposit: '계약일',
-    start: '공사 시작일',
-    middle: '',
-    balance: '공사 마감일',
-  };
 
   return (
-    <div className="mt-5 grid gap-3 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
+    <div className="mt-5 grid gap-2 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
       <p className="font-bold text-[#171512]">계약 조건</p>
-      <label className="grid gap-1">
-        <span className="text-xs font-semibold text-[#60717d]">계약일</span>
-        <input type="date" aria-label="계약일" value={terms.contractDate} onChange={(event) => onChange({ ...terms, contractDate: event.target.value })} className={inputClass} />
-        <AutoHint typed={Boolean(terms.contractDate)} auto={dateHint(contractDateOf(terms, today), '출력하는 날')} onReset={() => onChange({ ...terms, contractDate: '' })} />
-      </label>
-      <div className="grid gap-1">
-        <span className="text-xs font-semibold text-[#60717d]">공사 기간</span>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
-          <input type="date" aria-label="공사 시작일" value={terms.startDate} onChange={(event) => onChange({ ...terms, startDate: event.target.value })} className={inputClass} />
-          <span className="text-[#60717d]">~</span>
-          <input type="date" aria-label="공사 마감일" value={terms.endDate} onChange={(event) => onChange({ ...terms, endDate: event.target.value })} className={inputClass} />
-        </div>
-        {terms.startDate || terms.endDate ? (
-          <AutoHint typed auto="" onReset={() => onChange({ ...terms, startDate: '', endDate: '' })} />
-        ) : (
-          <span className="text-xs text-[#8a979f]">
-            {period.start || period.end ? `${formatContractDate(period.start) || '?'} ~ ${formatContractDate(period.end) || '?'} (공정표)` : '공정표에 일정이 없으면 빈칸으로 인쇄'}
-          </span>
-        )}
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-semibold text-[#60717d]">총 공사금액</span>
+        <span className="font-bold">{won(contractTotal)}</span>
       </div>
-      {CONTRACT_PAYMENTS.map(({ key, label, rate }) => {
-        const payment = terms.payments[key];
-        const isBalance = key === 'balance';
-        return (
-          <div key={key} className="grid gap-1 border-t border-[#e3e9ec] pt-2">
-            <span className="text-xs font-semibold text-[#60717d]">
-              {label} <span className="font-normal">(공사대금의 {rate}%)</span>
-            </span>
-            <div className="grid grid-cols-2 gap-1">
-              {isBalance ? (
-                <input type="text" aria-label="잔금 금액" value={formatTypedNumber(String(amounts.balance))} readOnly title="잔금은 총 공사금액에서 나머지를 뺀 금액" className={`${inputClass} bg-[#eef2f4] text-right text-[#60717d]`} />
-              ) : (
-                <input
-                  type="text"
-                  aria-label={`${label} 금액`}
-                  value={payment.amount === null ? '' : formatTypedNumber(String(payment.amount))}
-                  placeholder={formatTypedNumber(String(amounts[key]))}
-                  onChange={(event) => {
-                    const text = event.target.value.trim();
-                    setPayment(key, { amount: text ? Math.max(0, Math.round(parseTypedNumber(text) || 0)) : null });
-                  }}
-                  className={`${inputClass} text-right`}
-                />
-              )}
-              <input type="date" aria-label={`${label} 날짜`} value={payment.date} onChange={(event) => setPayment(key, { date: event.target.value })} className={inputClass} />
-            </div>
-            <div className="flex flex-wrap justify-between gap-x-2">
-              {isBalance ? <span className="text-xs text-[#8a979f]">총액에서 나머지</span> : payment.amount === null ? <span className="text-xs text-[#8a979f]">{rate}% (만원 단위)</span> : (
-                <button type="button" onClick={() => setPayment(key, { amount: null })} className="text-xs font-semibold text-[#1d6d7b] underline underline-offset-2 hover:text-[#38a9bd]">
-                  금액 자동으로
-                </button>
-              )}
-              {key === 'middle' ? (
-                <span className={`text-xs ${payment.date ? 'text-[#8a979f]' : 'font-semibold text-[#b9741c]'}`}>{payment.date ? '' : '소비자와 상의 후 입력'}</span>
-              ) : (
-                <AutoHint typed={Boolean(payment.date)} auto={dateHint(dates[key], autoDateRule[key])} onReset={() => setPayment(key, { date: '' })} />
-              )}
-            </div>
+      {terms.total !== null && terms.total !== Math.round(total) && <p className="-mt-1 text-right text-xs text-[#b9741c]">계약서만 · 견적 금액 {won(Math.round(total))}</p>}
+      <div className="grid gap-1 border-t border-[#e3e9ec] pt-2">
+        {CONTRACT_PAYMENTS.map(({ key, label }) => (
+          <div key={key} className="grid grid-cols-[3rem_1fr_auto] items-baseline gap-1 text-xs">
+            <span className="font-semibold text-[#60717d]">{label}</span>
+            <span className="text-right font-semibold text-[#171512]">{amounts[key].toLocaleString('en-US')}</span>
+            <span className={`w-[4.6rem] text-right ${dates[key] ? 'text-[#60717d]' : 'font-semibold text-[#b9741c]'}`}>{dates[key] ? shortDate(dates[key]) : '날짜 미정'}</span>
           </div>
-        );
-      })}
-      {amounts.deposit + amounts.start + amounts.middle > Math.max(0, Math.round(total)) && (
-        <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-600">계약금·착수금·중도금이 총 공사금액보다 많습니다. 잔금은 0원으로 인쇄됩니다.</p>
+        ))}
+      </div>
+      <div className="grid gap-1 border-t border-[#e3e9ec] pt-2 text-xs text-[#60717d]">
+        <span>계약일 {shortDate(contractDateOf(terms, today))}{terms.contractDate ? '' : ' (출력하는 날)'}</span>
+        <span>공사 기간 {period.start || period.end ? `${shortDate(period.start) || '?'} ~ ${shortDate(period.end) || '?'}` : '미정'}</span>
+      </div>
+      {gap !== 0 && <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-600">계약금~잔금 합계가 {gapText(gap).text.replace('합계가 ', '')}</p>}
+      <button type="button" onClick={() => setIsOpen(true)} className="mt-1 rounded-md bg-[#171512] px-3 py-2 text-sm font-semibold text-white">
+        계약 조건 설정
+      </button>
+      {isOpen && (
+        <ContractTermsDialog
+          terms={terms}
+          estimateTotal={total}
+          scheduleStart={scheduleStart}
+          scheduleEnd={scheduleEnd}
+          today={today}
+          onApply={(next) => {
+            onChange(next);
+            setIsOpen(false);
+          }}
+          onClose={() => setIsOpen(false)}
+        />
       )}
-      <p className="text-xs leading-5 text-[#8a979f]">계약 조건은 견적을 저장할 때 함께 저장됩니다.</p>
+    </div>
+  );
+}
+
+// [계약 조건 설정]: the contract's 총 공사금액 (the estimate amount unless another is typed), the four payments and the
+// dates. Amounts are split automatically (autoPaymentAmounts) until one is typed; from then on all four are the user's,
+// the popup shows live how far they are from the total, and [적용] waits until they add up.
+function ContractTermsDialog({
+  terms,
+  estimateTotal,
+  scheduleStart,
+  scheduleEnd,
+  today,
+  onApply,
+  onClose,
+}: {
+  terms: ContractTerms;
+  estimateTotal: number;
+  scheduleStart: string;
+  scheduleEnd: string;
+  today: string;
+  onApply: (terms: ContractTerms) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<ContractTerms>(() => normalizeContractTerms(terms));
+  const estimate = Math.max(0, Math.round(estimateTotal || 0));
+  const contractTotal = contractTotalOf(estimate, draft);
+  const amounts = contractPaymentAmounts(contractTotal, draft);
+  const gap = contractPaymentGap(contractTotal, draft);
+  const isManual = CONTRACT_PAYMENTS.some(({ key }) => draft.payments[key].amount !== null);
+  const period = contractPeriod(draft, scheduleStart, scheduleEnd);
+  const dates = contractPaymentDates(draft, { start: period.start, end: period.end, today });
+  const status = gapText(gap);
+
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
+
+  const setPayment = (key: ContractPaymentKey, patch: Partial<ContractTerms['payments'][ContractPaymentKey]>) =>
+    setDraft((current) => ({ ...current, payments: { ...current.payments, [key]: { ...current.payments[key], ...patch } } }));
+  // Typing one amount fixes all four as they stand, so the others no longer move and the gap shows.
+  const typeAmount = (key: ContractPaymentKey, amount: number) =>
+    setDraft((current) => {
+      const now = contractPaymentAmounts(contractTotalOf(estimate, current), current);
+      const payments = { ...current.payments };
+      for (const { key: other } of CONTRACT_PAYMENTS) payments[other] = { ...payments[other], amount: other === key ? Math.max(0, Math.round(amount)) : now[other] };
+      return { ...current, payments };
+    });
+  const autoSplit = () =>
+    setDraft((current) => {
+      const payments = { ...current.payments };
+      for (const { key } of CONTRACT_PAYMENTS) payments[key] = { ...payments[key], amount: null };
+      return { ...current, payments };
+    });
+  const settleOnBalance = () => setPayment('balance', { amount: Math.max(0, amounts.balance - gap) });
+  const canSettleOnBalance = gap !== 0 && amounts.balance - gap >= 0;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="계약 조건 설정"
+      // Closes only on a press that also started on the backdrop, so a text drag ending there keeps the popup.
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#171512]/50 p-4"
+    >
+      <section className="max-h-[92vh] w-full max-w-[640px] overflow-auto rounded-xl border border-[#d5dde2] bg-white p-6 text-[#171512] shadow-2xl">
+        <h2 className="text-xl font-semibold">계약 조건 설정</h2>
+        <p className="mt-1 text-sm text-[#60717d]">계약서에만 쓰이는 금액과 날짜입니다. 견적 금액과 다른 서류는 바뀌지 않습니다.</p>
+
+        <div className="mt-5 grid gap-2">
+          <label className="text-sm font-semibold" htmlFor="contract-total">
+            총 공사금액 <span className="font-normal text-[#60717d]">(부가세 별도)</span>
+          </label>
+          <div className="flex items-center gap-2">
+            <NumberTextInput
+              value={contractTotal}
+              ariaLabel="계약서 총 공사금액"
+              onChange={(value) => setDraft((current) => ({ ...current, total: Math.round(value) === estimate ? null : Math.max(0, Math.round(value)) }))}
+              className="w-48 text-base font-bold"
+            />
+            <span className="text-sm">원</span>
+            {draft.total !== null && (
+              <button type="button" onClick={() => setDraft((current) => ({ ...current, total: null }))} className="text-xs font-semibold text-[#1d6d7b] underline underline-offset-2 hover:text-[#38a9bd]">
+                견적 금액으로 되돌리기
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-[#8a979f]">견적 금액 {won(estimate)}{draft.total !== null ? ' · 계약서에는 위 금액이 들어갑니다' : ''}</p>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">
+            계약금 ~ 잔금 <span className={`ml-1 rounded px-1.5 py-0.5 text-xs ${isManual ? 'bg-[#fff4e0] text-[#b9741c]' : 'bg-[#e7f6f8] text-[#1d6d7b]'}`}>{isManual ? '직접 입력' : '자동 계산'}</span>
+          </p>
+          <button type="button" onClick={autoSplit} className="rounded-md border border-[#d5dde2] px-3 py-1.5 text-xs font-semibold text-[#4d5d66] hover:border-[#38a9bd]">
+            다시 자동 계산
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-[#8a979f]">
+          자동 계산: 계약금 10%·착수금 30%·중도금 30%를 {contractRoundingUnit(contractTotal).toLocaleString('en-US')}원 단위로 맞추고, 잔금은 나머지입니다.
+        </p>
+        <div className="mt-2 overflow-hidden rounded-md border border-[#d5dde2]">
+          <div className="grid grid-cols-[5.5rem_1fr_9.5rem] gap-2 bg-[#f4f7f8] px-3 py-2 text-xs font-semibold text-[#60717d]">
+            <span>구분</span>
+            <span className="text-right">금액(원)</span>
+            <span>날짜</span>
+          </div>
+          {CONTRACT_PAYMENTS.map(({ key, label, rate }) => {
+            const typedDate = draft.payments[key].date;
+            return (
+              <div key={key} className="grid grid-cols-[5.5rem_1fr_9.5rem] items-start gap-2 border-t border-[#e3e9ec] px-3 py-2">
+                <span className="pt-2 text-sm font-semibold">
+                  {label} <span className="text-xs font-normal text-[#8a979f]">{rate}%</span>
+                </span>
+                <NumberTextInput value={amounts[key]} ariaLabel={`${label} 금액`} onChange={(value) => typeAmount(key, value)} className="w-full" />
+                <div className="grid gap-0.5">
+                  <input type="date" aria-label={`${label} 날짜`} value={typedDate} onChange={(event) => setPayment(key, { date: event.target.value })} className={inputClass} />
+                  {key === 'middle' ? (
+                    !typedDate && <span className="text-xs font-semibold text-[#b9741c]">소비자와 상의 후 입력</span>
+                  ) : typedDate ? (
+                    <button type="button" onClick={() => setPayment(key, { date: '' })} className="text-left text-xs font-semibold text-[#1d6d7b] underline underline-offset-2">
+                      자동으로 ({AUTO_DATE_RULE[key]})
+                    </button>
+                  ) : (
+                    <span className="text-xs text-[#8a979f]">{dates[key] ? `${shortDate(dates[key])} (${AUTO_DATE_RULE[key]})` : `${AUTO_DATE_RULE[key]} 미정`}</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div className="grid grid-cols-[5.5rem_1fr_9.5rem] gap-2 border-t border-[#171512] bg-[#f4f7f8] px-3 py-2 text-sm font-bold">
+            <span>합계</span>
+            <span className="text-right">{(amounts.deposit + amounts.start + amounts.middle + amounts.balance).toLocaleString('en-US')}</span>
+            <span className="text-xs font-normal text-[#60717d]">총액 {contractTotal.toLocaleString('en-US')}</span>
+          </div>
+        </div>
+        <div role="status" className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm font-semibold ${status.tone}`}>
+          <span>{status.text}</span>
+          {canSettleOnBalance && (
+            <button type="button" onClick={settleOnBalance} className="rounded-md border border-current bg-white px-2 py-1 text-xs">
+              차이를 잔금에 맞추기
+            </button>
+          )}
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1">
+            <span className="text-sm font-semibold">계약일</span>
+            <input type="date" aria-label="계약일" value={draft.contractDate} onChange={(event) => setDraft((current) => ({ ...current, contractDate: event.target.value }))} className={inputClass} />
+            <span className="text-xs text-[#8a979f]">{draft.contractDate ? '계약금 날짜도 이 날로 들어갑니다' : `비우면 출력하는 날 (${shortDate(today)})`}</span>
+          </label>
+          <div className="grid gap-1">
+            <span className="text-sm font-semibold">공사 기간</span>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+              <input type="date" aria-label="공사 시작일" value={draft.startDate} onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))} className={inputClass} />
+              <span className="text-[#60717d]">~</span>
+              <input type="date" aria-label="공사 마감일" value={draft.endDate} onChange={(event) => setDraft((current) => ({ ...current, endDate: event.target.value }))} className={inputClass} />
+            </div>
+            <span className="text-xs text-[#8a979f]">
+              {draft.startDate || draft.endDate ? '착수금·잔금 날짜도 따라갑니다' : period.start || period.end ? `비우면 공정표대로 (${shortDate(period.start) || '?'} ~ ${shortDate(period.end) || '?'})` : '공정표에 일정이 없으면 빈칸으로 인쇄'}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] px-4 py-2 text-sm font-semibold text-[#4d5d66]">
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={gap !== 0}
+            title={gap !== 0 ? '계약금~잔금 합계가 총 공사금액과 같아야 적용할 수 있습니다' : undefined}
+            onClick={() => onApply(normalizeContractTerms(draft))}
+            className="rounded-md bg-[#171512] px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            적용
+          </button>
+        </div>
+        <p className="mt-2 text-right text-xs text-[#8a979f]">적용한 뒤 견적을 저장하면 함께 저장됩니다.</p>
+      </section>
     </div>
   );
 }

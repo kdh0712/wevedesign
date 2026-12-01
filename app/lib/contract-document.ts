@@ -16,6 +16,9 @@ export const CONTRACT_PAYMENTS: ReadonlyArray<{ key: ContractPaymentKey; label: 
 export type ContractPayment = { amount: number | null; date: string };
 
 export type ContractTerms = {
+  // The 총 공사금액 printed on the contract when it differs from the estimate (a rounded-off figure agreed with the
+  // customer); null prints the estimate amount. The estimate and its other documents keep their own amount.
+  total: number | null;
   contractDate: string;
   // '' follows the 공정 schedule (공사 시작일 ~ the last task's end).
   startDate: string;
@@ -25,6 +28,7 @@ export type ContractTerms = {
 
 export function emptyContractTerms(): ContractTerms {
   return {
+    total: null,
     contractDate: '',
     startDate: '',
     endDate: '',
@@ -60,33 +64,68 @@ function amountOrNull(value: unknown): number | null {
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
-// Stored or typed terms in a known shape. 잔금 has no amount of its own: it is always what is left of the total.
+// Stored or typed terms in a known shape.
 export function normalizeContractTerms(value: unknown): ContractTerms {
   const source = record(value);
   const payments = record(source.payments);
   const terms = emptyContractTerms();
+  terms.total = amountOrNull(source.total);
   terms.contractDate = dateOrBlank(source.contractDate);
   terms.startDate = dateOrBlank(source.startDate);
   terms.endDate = dateOrBlank(source.endDate);
   for (const { key } of CONTRACT_PAYMENTS) {
     const payment = record(payments[key]);
-    terms.payments[key] = { amount: key === 'balance' ? null : amountOrNull(payment.amount), date: dateOrBlank(payment.date) };
+    terms.payments[key] = { amount: amountOrNull(payment.amount), date: dateOrBlank(payment.date) };
   }
   return terms;
 }
 
-// The won amount of each payment: a typed amount, else its rate of the total cut down to 만원; 잔금 is the rest (never
-// below 0), so the four always add up to the total when they can.
-export function contractPaymentAmounts(total: number, terms: ContractTerms): Record<ContractPaymentKey, number> {
-  const base = Math.max(0, Math.round(Number(total) || 0));
-  const byRate = (rate: number) => Math.floor((base * rate) / 100 / 10_000) * 10_000;
-  const amounts = { deposit: 0, start: 0, middle: 0, balance: 0 };
-  for (const { key, rate } of CONTRACT_PAYMENTS) {
-    if (key === 'balance') continue;
-    amounts[key] = terms.payments[key].amount ?? byRate(rate);
-  }
+const wholeWon = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
+
+// The 총 공사금액 on the contract: the one typed for it, else the estimate amount.
+export function contractTotalOf(estimateTotal: number, terms: ContractTerms): number {
+  return terms.total ?? wholeWon(estimateTotal);
+}
+
+const ROUNDING_UNITS = [1_000_000, 500_000, 100_000, 10_000, 1_000];
+
+// The unit the automatic split rounds to: the largest of 100만·50만·10만·1만·1천원 that the 계약금 (10% of the total)
+// can hold, so the amounts come out as round as the total allows; 1원 for a very small total.
+export function contractRoundingUnit(total: number): number {
+  const deposit = (wholeWon(total) * 10) / 100;
+  return ROUNDING_UNITS.find((unit) => unit <= deposit) ?? 1;
+}
+
+// The automatic split of a total: 계약금 10%, 착수금 30%, 중도금 30% each rounded to contractRoundingUnit, and 잔금
+// what is left (an uneven total leaves its odd part there), so the four always add up to the total.
+export function autoPaymentAmounts(total: number): Record<ContractPaymentKey, number> {
+  const base = wholeWon(total);
+  const unit = contractRoundingUnit(base);
+  const byRate = (rate: number) => Math.round((base * rate) / 100 / unit) * unit;
+  const amounts = { deposit: byRate(10), start: byRate(30), middle: byRate(30), balance: 0 };
   amounts.balance = Math.max(0, base - amounts.deposit - amounts.start - amounts.middle);
   return amounts;
+}
+
+// The won amount of each payment for a total: a typed amount, else the automatic split's; 잔금 without a typed amount
+// is the rest (never below 0).
+export function contractPaymentAmounts(total: number, terms: ContractTerms): Record<ContractPaymentKey, number> {
+  const base = wholeWon(total);
+  const auto = autoPaymentAmounts(base);
+  const amounts = {
+    deposit: terms.payments.deposit.amount ?? auto.deposit,
+    start: terms.payments.start.amount ?? auto.start,
+    middle: terms.payments.middle.amount ?? auto.middle,
+    balance: 0,
+  };
+  amounts.balance = terms.payments.balance.amount ?? Math.max(0, base - amounts.deposit - amounts.start - amounts.middle);
+  return amounts;
+}
+
+// How far the four payments are from the total: above 0 over, below 0 short, 0 when they add up.
+export function contractPaymentGap(total: number, terms: ContractTerms): number {
+  const amounts = contractPaymentAmounts(total, terms);
+  return amounts.deposit + amounts.start + amounts.middle + amounts.balance - wholeWon(total);
 }
 
 const DIGITS = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
@@ -216,7 +255,7 @@ export function contractFields({
   today,
 }: {
   site?: { title?: string; address?: string; customerName?: string };
-  // The 견적 금액 (공과잡비 included, 부가세 별도), as on the 갑지.
+  // The 견적 금액 (공과잡비 included, 부가세 별도), as on the 갑지; a 총 공사금액 typed for the contract replaces it.
   total: number;
   scheduleStart: string;
   scheduleEnd: string;
@@ -226,7 +265,7 @@ export function contractFields({
 }): ContractFields {
   const title = (site?.title || '').trim();
   const address = (site?.address || '').trim();
-  const base = Math.max(0, Math.round(Number(total) || 0));
+  const base = contractTotalOf(total, terms);
   const amounts = contractPaymentAmounts(base, terms);
   const { start, end } = contractPeriod(terms, scheduleStart, scheduleEnd);
   const days = contractDays(start, end);
