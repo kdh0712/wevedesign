@@ -1,8 +1,9 @@
 'use client';
 
-// The 견적 작업 site picker: a button with the current site that opens the 현장 폴더 list (전체 · 진행중 · 미체결 · 완료 ·
-// 지역별) and a search, instead of one long dropdown where finished sites mix with running ones. It opens on 진행중 the
-// first time; the folder and whether 지역별 is open are remembered per browser.
+// The site picker of 견적 작업 and of the dashboard's 현장별 바로 보기: a button with the current site that opens the 현장
+// 폴더 list (전체 · 진행중 · 미체결 · 완료 · 지역별) and a search, instead of one long dropdown where finished sites mix
+// with running ones. It opens on 진행중 the first time; the folder and whether 지역별 is open are remembered per browser,
+// for each screen under its own storageKey.
 import { ChevronDown, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { siteMatchesQuery } from '../../lib/customer-match';
@@ -14,9 +15,9 @@ export type PickerSite = { _id: string; title?: string; customerName?: string; c
 
 const STORAGE_KEY = 'weve-estimate-site-picker';
 
-function readStored(): { folder: SiteFolder; regionsOpen: boolean } {
+function readStored(storageKey: string): { folder: SiteFolder; regionsOpen: boolean } {
   try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}') as { folder?: unknown; regionsOpen?: unknown };
+    const stored = JSON.parse(window.localStorage.getItem(storageKey) || '{}') as { folder?: unknown; regionsOpen?: unknown };
     return {
       folder: typeof stored.folder === 'string' ? stored.folder : '진행중',
       regionsOpen: typeof stored.regionsOpen === 'boolean' ? stored.regionsOpen : true,
@@ -31,11 +32,21 @@ export function EstimateSitePicker({
   selectedSiteId,
   disabled,
   onPick,
+  storageKey = STORAGE_KEY,
+  align = 'right',
+  ariaLabel,
+  buttonClassName = 'min-w-72',
 }: {
   sites: readonly PickerSite[];
   selectedSiteId: string;
   disabled: boolean;
   onPick: (siteId: string) => void;
+  // Where the remembered folder is kept (localStorage).
+  storageKey?: string;
+  // Which edge of the button the open list lines up with.
+  align?: 'left' | 'right';
+  ariaLabel?: string;
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [folder, setFolder] = useState<SiteFolder>('진행중');
@@ -58,7 +69,7 @@ export function EstimateSitePicker({
     if (!open) return;
     if (!loadedRef.current) {
       loadedRef.current = true;
-      const stored = readStored();
+      const stored = readStored(storageKey);
       setFolder(stored.folder);
       setRegionsOpen(stored.regionsOpen);
     }
@@ -75,16 +86,18 @@ export function EstimateSitePicker({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onPointer);
     };
+    // storageKey is fixed for a screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
     if (!loadedRef.current) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ folder: activeFolder, regionsOpen }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ folder: activeFolder, regionsOpen }));
     } catch {
       // Storage may be blocked; the folder is just not remembered.
     }
-  }, [activeFolder, regionsOpen]);
+  }, [activeFolder, regionsOpen, storageKey]);
 
   return (
     <div ref={rootRef} className="relative">
@@ -94,7 +107,8 @@ export function EstimateSitePicker({
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="flex min-w-72 items-center justify-between gap-3 rounded-md border border-[#d5dde2] bg-white px-4 py-2.5 text-left font-semibold outline-none hover:bg-[#f7fafb] focus:border-[#38a9bd] disabled:opacity-60"
+        aria-label={ariaLabel}
+        className={`${buttonClassName} flex items-center justify-between gap-3 rounded-md border border-[#d5dde2] bg-white px-4 py-2.5 text-left font-semibold outline-none hover:bg-[#f7fafb] focus:border-[#38a9bd] disabled:opacity-60`}
       >
         <span className="min-w-0 truncate">
           {selected ? `${selected.title || '현장명 없음'} · ${selected.customerName || '고객명 없음'}` : sites.length === 0 ? '등록 현장 없음' : '현장을 골라 주세요'}
@@ -108,7 +122,7 @@ export function EstimateSitePicker({
         <div
           role="dialog"
           aria-label="현장 고르기"
-          className="absolute right-0 top-full z-50 mt-2 grid w-[min(760px,calc(100vw-32px))] gap-3 rounded-lg border border-[#d5dde2] bg-white p-3 text-left shadow-xl"
+          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} top-full z-50 mt-2 grid w-[min(760px,calc(100vw-32px))] gap-3 rounded-lg border border-[#d5dde2] bg-white p-3 text-left shadow-xl`}
         >
           <label className="flex items-center gap-2 rounded-md border border-[#d5dde2] px-3 py-2 focus-within:border-[#38a9bd]">
             <Search size={15} className="text-[#60717d]" />

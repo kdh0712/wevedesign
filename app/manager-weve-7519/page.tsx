@@ -22,6 +22,7 @@ import {
   Newspaper,
   PackagePlus,
   Phone,
+  Search,
   ShieldCheck,
   Trash2,
   UploadCloud,
@@ -56,6 +57,8 @@ import { CustomerSiteTab, type ConsultationDraft } from './customer-site-tab';
 import type { CategoryOption, ManagedProject, ManagedProjectImage } from './project-types';
 import { ProjectUploadPanel } from './project-upload';
 import { ProjectWorkspace } from './project-workspace';
+import { EstimateSitePicker } from './estimate/site-picker';
+import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList } from '../lib/site-list-filter';
 import { isTrashedProject } from '../lib/project-trash';
 
 type ManagerApiResponse = {
@@ -3042,6 +3045,11 @@ function EstimateSitesPanel({
   onCreateSite: () => void;
 }) {
   const [selectedSiteId, setSelectedSiteId] = useState(sites[0]?._id || '');
+  // The list's search and 전체 · 진행중 · 미체결 · 완료 · 상담중 filter (app/lib/site-list-filter.ts).
+  const [listFilter, setListFilter] = useState<string>('전체');
+  const [listQuery, setListQuery] = useState('');
+  const listCounts = useMemo(() => countSiteListFilters(sites), [sites]);
+  const shownSites = useMemo(() => filterSiteList(sites, listFilter, listQuery), [sites, listFilter, listQuery]);
   const selectedSite = sites.find((site) => site._id === selectedSiteId) || sites[0];
   const selectedSiteEstimates = selectedSite ? sortEstimateSummaries(estimates.filter((estimate) => estimate.siteId === selectedSite._id)) : [];
   const selectedEstimate = selectedSiteEstimates[0];
@@ -3082,8 +3090,39 @@ function EstimateSitesPanel({
             </button>
           </div>
         ) : (
+          <>
+          <div className="mb-3 grid gap-2">
+            <label className="flex items-center gap-2 rounded-md border border-[#d5dde2] bg-white px-3 py-2 focus-within:border-[#38a9bd]">
+              <Search size={15} className="text-[#60717d]" />
+              <input
+                value={listQuery}
+                onChange={(event) => setListQuery(event.target.value)}
+                placeholder="현장명·고객명·연락처·주소로 찾기"
+                aria-label="견적 현장 찾기"
+                className="min-w-0 flex-1 text-sm outline-none"
+              />
+            </label>
+            <div role="group" aria-label="현장 상태" className="flex flex-wrap gap-1.5">
+              {SITE_LIST_FILTERS.map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setListFilter(filter)}
+                  aria-pressed={listFilter === filter}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                    listFilter === filter ? 'border-[#273541] bg-[#273541] text-white' : 'border-[#d5dde2] bg-white text-[#4d5d66] hover:border-[#9fcbd4]'
+                  }`}
+                >
+                  {filter} <span className={listFilter === filter ? 'text-white/80' : 'text-[#8a979f]'}>{listCounts[filter as keyof typeof listCounts]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="grid max-h-[680px] gap-3 overflow-y-auto pr-1">
-            {sites.map((site) => {
+            {shownSites.length === 0 && (
+              <p className="rounded-lg border border-dashed border-[#cfd9df] bg-[#f7fafb] px-4 py-8 text-center text-sm text-[#60717d]">조건에 맞는 현장이 없습니다.</p>
+            )}
+            {shownSites.map((site) => {
               const siteEstimates = sortEstimateSummaries(estimates.filter((item) => item.siteId === site._id));
               const estimate = siteEstimates[0];
               const isActive = selectedSite?._id === site._id;
@@ -3115,6 +3154,7 @@ function EstimateSitesPanel({
               );
             })}
           </div>
+          </>
         )}
       </Panel>
 
@@ -3310,21 +3350,20 @@ function DashboardOverview({
         <Panel title="현장별 바로 보기">
           <div className="grid gap-3">
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
-              <label className="grid gap-1 text-sm font-semibold text-[#4d473f]">
+              <div className="grid gap-1 text-sm font-semibold text-[#4d473f]">
                 현장 선택
-                <select
-                  value={selectedSiteId}
-                  onChange={(event) => onSelectSite(event.target.value)}
-                  className="rounded-md border border-[#d8d1c5] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#8f6f43]"
-                >
-                  {officeData.sites.length === 0 && <option value="">등록 현장 없음</option>}
-                  {officeData.sites.map((site) => (
-                    <option key={site._id} value={site._id}>
-                      {site.title || '현장명 없음'} · {site.customerName || '고객명 없음'}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                {/* The same 현장 폴더 picker as 견적 작업 (진행중 · 미체결 · 완료 · 지역별 and a search). */}
+                <EstimateSitePicker
+                  sites={officeData.sites}
+                  selectedSiteId={selectedSiteId}
+                  disabled={officeData.sites.length === 0}
+                  onPick={onSelectSite}
+                  storageKey="weve-dashboard-site-picker"
+                  align="left"
+                  ariaLabel="현장 선택"
+                  buttonClassName="w-full min-w-0 text-sm"
+                />
+              </div>
               {access.estimateWorkspace && (
                 <button type="button" onClick={() => selectedSite?._id && onOpenEstimate(selectedSite._id)} disabled={!selectedSite?._id} className="rounded-md bg-[#171512] px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-40">
                   견적 작업
