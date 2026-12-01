@@ -53,7 +53,7 @@ test('stripServerOwnedSiteFields does not touch similarly named fields', () => {
 
 const answer = { status: 'skipped', by: 'customer', at: '2026-10-23T05:00:00.000Z' };
 
-test('the protected site fields are the four progress fields, the 유입 경로 answer and the contract alimtalk time', () => {
+test('the protected site fields are the four progress fields, the 유입 경로 answer and the two alimtalk times', () => {
   assert.deepEqual([...PROTECTED_SITE_FIELDS].sort(), [
     'acquisition',
     'contractAlimtalkSentAt',
@@ -61,7 +61,13 @@ test('the protected site fields are the four progress fields, the 유입 경로 
     'progressCode',
     'progressCodeCreatedAt',
     'progressEnabled',
+    'progressIntroAlimtalkSentAt',
   ]);
+});
+
+test('a site form cannot write the 현장 페이지 안내 time, but a browser may read it', () => {
+  assert.deepEqual(dropBrowserSiteFields({ _id: 's', progressIntroAlimtalkSentAt: '2026-12-01T00:00:00.000Z', memo: 'm' }), { _id: 's', memo: 'm' });
+  assert.equal(stripServerOwnedSiteFields({ _id: 's', progressIntroAlimtalkSentAt: '2026-12-01T00:00:00.000Z' }).progressIntroAlimtalkSentAt, '2026-12-01T00:00:00.000Z');
 });
 
 test('a site form cannot write the contract alimtalk time, but a browser may read it', () => {

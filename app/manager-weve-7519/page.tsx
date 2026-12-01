@@ -40,7 +40,7 @@ import { salesTotals, shouldAutoSyncKakao } from '../lib/dashboard-rules';
 import { findSiteCustomer } from '../lib/site-customer';
 import type { Customer, Site } from './office-types';
 import { Panel, SITE_STATUSES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
-import { contractSendConfirmText } from '../lib/office-format';
+import { contractSendConfirmText, progressIntroSendConfirmText } from '../lib/office-format';
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { MobileDevicesPanel } from './mobile-devices-panel';
@@ -1421,6 +1421,43 @@ export default function ManagerPage() {
       }));
       setAlimtalkSite(null);
       setStatus(`${site.customerName || '고객'}님에게 계약 완료 안내 알림톡을 발송했습니다.`);
+      if (data.trackingWarning) setError(data.trackingWarning);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '알림톡 발송 중 오류가 발생했습니다.');
+    } finally {
+      setSendingAlimtalk(false);
+    }
+  };
+
+  // 현장 페이지 안내: the link to the site's progress page, with its own template. The server switches the link on (or
+  // makes one) before it sends, and records the time on the site.
+  const sendProgressIntroAlimtalk = async (site: Site, resend: boolean) => {
+    setError('');
+    setStatus('');
+    if (!requirePassword()) return;
+
+    setSendingAlimtalk(true);
+    try {
+      const response = await fetch('/api/integrations/aligo-alimtalk/send', {
+        method: 'POST',
+        headers: {
+          ...authHeaders(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'progress-intro', siteId: site._id, resend }),
+      });
+      const data = await readJsonResponse<{ error?: string; sentAt?: string; trackingWarning?: string; linkTurnedOn?: boolean }>(response);
+      if (!response.ok) throw new Error(data.error || '알림톡 발송에 실패했습니다.');
+
+      const sentAt = data.sentAt || new Date().toISOString();
+      setOfficeData((current) => ({
+        ...current,
+        sites: current.sites.map((item) => (item._id === site._id ? { ...item, progressIntroAlimtalkSentAt: sentAt } : item)),
+      }));
+      setAlimtalkSite(null);
+      setStatus(
+        `${site.customerName || '고객'}님에게 현장 페이지 안내 알림톡을 발송했습니다.${data.linkTurnedOn ? ' 고객 현장 페이지 링크도 켰습니다.' : ''}`,
+      );
       if (data.trackingWarning) setError(data.trackingWarning);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '알림톡 발송 중 오류가 발생했습니다.');
@@ -3019,6 +3056,7 @@ export default function ManagerPage() {
             kakaoManagerUrl={homepageSettings.kakaoChannelManagerUrl || homepageSettings.kakaoUrl}
             onClose={() => setAlimtalkSite(null)}
             onSendContract={(resend) => sendContractAlimtalk(alimtalkSite, resend)}
+            onSendProgressIntro={(resend) => sendProgressIntroAlimtalk(alimtalkSite, resend)}
             onOpenChat={(url) => {
               if (url) {
                 window.open(url, '_blank', 'noreferrer');
@@ -4491,6 +4529,7 @@ function AlimtalkActionModal({
   kakaoManagerUrl,
   onClose,
   onSendContract,
+  onSendProgressIntro,
   onOpenChat,
 }: {
   site: Site;
@@ -4499,8 +4538,12 @@ function AlimtalkActionModal({
   kakaoManagerUrl?: string;
   onClose: () => void;
   onSendContract: (resend: boolean) => void;
+  onSendProgressIntro: (resend: boolean) => void;
   onOpenChat: (url?: string) => void;
 }) {
+  // Which send the spinner belongs to.
+  const [pendingSend, setPendingSend] = useState<'contract' | 'intro' | ''>('');
+  const introSentAt = site.progressIntroAlimtalkSentAt || '';
   const chatUrl = customer?.chatRoomUrl || kakaoManagerUrl || '';
   const contractSentAt = site.contractAlimtalkSentAt || '';
   const legacySentAt = !contractSentAt ? customer?.contractAlimtalkSentAt || '' : '';
@@ -4509,7 +4552,16 @@ function AlimtalkActionModal({
   const sendContract = () => {
     const question = contractSendConfirmText(contractSentAt, legacySentAt);
     if (question && !window.confirm(question)) return;
+    setPendingSend('contract');
     onSendContract(Boolean(contractSentAt));
+  };
+
+  // 현장 페이지 안내 goes once per site; a resend asks first.
+  const sendProgressIntro = () => {
+    const question = progressIntroSendConfirmText(introSentAt);
+    if (question && !window.confirm(question)) return;
+    setPendingSend('intro');
+    onSendProgressIntro(Boolean(introSentAt));
   };
 
   return (
@@ -4540,7 +4592,23 @@ function AlimtalkActionModal({
               </span>
               {legacySentAt && <span className="mt-1 block text-xs font-medium text-[#60717d]">이전 기록: 고객 단위로 {shortDate(legacySentAt)} 발송</span>}
             </span>
-            {sending ? <Loader2 className="animate-spin" size={20} /> : contractSentAt ? <Check size={20} /> : <MessageCircle size={20} />}
+            {sending && pendingSend === 'contract' ? <Loader2 className="animate-spin" size={20} /> : contractSentAt ? <Check size={20} /> : <MessageCircle size={20} />}
+          </button>
+          <button
+            type="button"
+            onClick={sendProgressIntro}
+            disabled={sending}
+            className="flex items-center justify-between gap-4 rounded-lg border border-[#9fd3dd] bg-[#e7f6f8] px-5 py-4 text-left font-semibold text-[#171512] transition hover:bg-[#d6eff3] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            <span>
+              <span className="block text-base">{introSentAt ? '현장 페이지 안내 · 다시 보내기' : '현장 페이지 안내'}</span>
+              <span className="mt-1 block text-xs font-medium text-[#1d6d7b]">
+                {introSentAt
+                  ? `${shortDate(introSentAt)} 전송 완료`
+                  : '공사 진행을 볼 수 있는 현장 페이지 링크를 보냅니다. 링크가 없으면 만들어 켭니다.'}
+              </span>
+            </span>
+            {sending && pendingSend === 'intro' ? <Loader2 className="animate-spin" size={20} /> : introSentAt ? <Check size={20} /> : <Link2 size={20} />}
           </button>
           <button
             type="button"
