@@ -30,6 +30,7 @@ import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
+import { contactBarVisible, siteLabel } from '@/app/lib/home-design-rules';
 
 type Category = {
   title: string;
@@ -257,13 +258,13 @@ const defaultSettings: Required<SiteSettings> = {
   heroTitle: '오래 보아도 편안한 공간을 만듭니다.',
   heroDescription: '상담, 설계, 시공, 마감 확인까지 한 흐름으로 관리하며 오래 쓰기 편한 공간을 제안합니다.',
   primaryButtonLabel: '상담 신청',
-  secondaryButtonLabel: 'Project 보기',
+  secondaryButtonLabel: '시공 사례 보기',
   statementLabel: 'WEVE STANDARD',
   statementTitle: '보여주기 위한 디자인보다, 매일의 생활이 편해지는 완성도를 먼저 생각합니다.',
   statementBody: '공간의 분위기, 동선, 수납, 빛의 방향을 함께 검토해 시간이 지나도 부담스럽지 않은 균형을 제안합니다.',
-  projectSectionTitle: 'PROJECT',
-  projectButtonLabel: '전체 Project',
-  portfolioTitle: 'Project를 둘러보세요.',
+  projectSectionTitle: '시공 사례',
+  projectButtonLabel: '시공 사례 전체 보기',
+  portfolioTitle: '시공 사례를 둘러보세요.',
   aboutLabel: 'About WEVE',
   aboutTitle: '현장의 조건과 생활 방식을 함께 읽습니다.',
   aboutBody:
@@ -688,7 +689,7 @@ const sectionPaths: Record<LandingSection, string> = {
 const sectionBreadcrumbNames: Record<LandingSection, string> = {
   home: '위브디자인',
   statement: '위브디자인 소개',
-  'portfolio-preview': '프로젝트',
+  'portfolio-preview': '시공 사례',
   about: '회사 소개',
   'work-method': '공사 방식',
   process: '진행 절차',
@@ -737,6 +738,9 @@ export default function WeveDesignLanding({
     formOpenedAtRef.current = Date.now();
   }, []);
   const methodSectionRef = useRef<HTMLElement | null>(null);
+  // The hero's 상담 신청 / 시공 사례 buttons: while they are on screen the phone contact bar stays hidden.
+  const heroButtonsRef = useRef<HTMLDivElement | null>(null);
+  const [heroButtonsOnScreen, setHeroButtonsOnScreen] = useState(initialViewMode === 'main');
   const heroSlides = useMemo(
     () => [
       {
@@ -799,7 +803,7 @@ export default function WeveDesignLanding({
   );
   const breadcrumbJsonLd = useMemo(() => {
     if (initialProject) return null;
-    const routeName = initialViewMode === 'portfolio' ? '포트폴리오' : sectionBreadcrumbNames[initialSection];
+    const routeName = initialViewMode === 'portfolio' ? '시공 사례' : sectionBreadcrumbNames[initialSection];
     const routePath = initialViewMode === 'portfolio' ? '/portfolio' : sectionPaths[initialSection];
     const itemListElement = [
       { '@type': 'ListItem', position: 1, name: '위브디자인', item: siteUrl },
@@ -873,6 +877,18 @@ export default function WeveDesignLanding({
 
     return () => window.removeEventListener('scroll', updateHeaderTone);
   }, []);
+
+  useEffect(() => {
+    const buttons = heroButtonsRef.current;
+    if (viewMode !== 'main' || !buttons) {
+      setHeroButtonsOnScreen(false);
+      return;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => setHeroButtonsOnScreen(entry.isIntersecting));
+    observer.observe(buttons);
+    return () => observer.disconnect();
+  }, [viewMode]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -1461,6 +1477,7 @@ export default function WeveDesignLanding({
           mobileNavOpen={mobileNavOpen}
           activeSection={activeSection}
           phone={safePhone}
+          socialLinks={socialLinks}
           overlay={false}
           scrolled={isHeaderScrolled}
           onLogoClick={handleLogoClick}
@@ -1483,9 +1500,9 @@ export default function WeveDesignLanding({
             <div className="absolute inset-0 bg-[#171512]/60" />
             <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-[#171512]/65 to-transparent" />
             <div className="relative z-10 fade-up">
-              <p className="mb-4 text-sm font-bold uppercase tracking-[0.35em] text-[#f1c76a]">WEVE PROJECT</p>
+              <p className="mb-4 text-sm font-bold uppercase tracking-[0.35em] text-[#f1c76a]">WEVE DESIGN</p>
               <PageHeading data-preview-target="portfolioTitle" className="text-5xl font-semibold leading-tight tracking-normal md:text-7xl">
-                {settings.portfolioTitle || defaultSettings.portfolioTitle}
+                {siteLabel(settings.portfolioTitle, defaultSettings.portfolioTitle)}
               </PageHeading>
               <button
                 onClick={handleLogoClick}
@@ -1498,7 +1515,7 @@ export default function WeveDesignLanding({
           </section>
 
           <div className="mx-auto max-w-7xl px-5 md:px-8">
-            <div className="fade-up -mt-8 relative z-10 mx-auto flex max-w-5xl flex-wrap justify-center gap-2 rounded-lg border border-[#eadfcd] bg-[#fffdf8]/96 px-4 py-4 shadow-[0_18px_55px_rgba(57,46,31,0.11)] backdrop-blur">
+            <div className="fade-up -mt-8 relative z-10 mx-auto flex max-w-5xl flex-wrap justify-center gap-2 rounded-[10px] border border-[#eadfcd] bg-[#fffdf8]/96 px-4 py-4 shadow-[0_18px_55px_rgba(57,46,31,0.11)] backdrop-blur">
               <FilterButton active={filter === 'all'} count={projects.length} onClick={() => setFilter('all')}>
                 전체
               </FilterButton>
@@ -1520,13 +1537,19 @@ export default function WeveDesignLanding({
               ))}
               {filteredProjects.length === 0 && (
                 <div className="col-span-full border border-dashed border-[#cfc6b8] bg-white p-10 text-center text-[#625d54]">
-                  준비 중인 Project가 없습니다.
+                  준비 중인 시공 사례가 없습니다.
                 </div>
               )}
             </section>
           </div>
         </main>
 
+        <MobileContactBar
+          phone={safePhone}
+          kakaoUrl={settings.kakaoUrl}
+          visible={contactBarVisible({ heroButtonsOnScreen: false, inConsultation: false, projectOpen: Boolean(selectedProject) })}
+          onContactClick={() => scrollToSection('contact')}
+        />
         {selectedProject && <ProjectModal project={selectedProject} onClose={closeProject} />}
       </div>
     );
@@ -1548,7 +1571,8 @@ export default function WeveDesignLanding({
         <Script strategy="afterInteractive" src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" />
       )}
 
-      <div className={`fixed bottom-5 right-5 z-40 flex-col items-end gap-2 ${isDirectConsultation || activeSection === 'contact' ? 'hidden md:flex' : 'flex'}`}>
+      {/* Floating SNS and back-to-top buttons: desktop only. On phones they covered the text; MobileContactBar replaces them. */}
+      <div className="fixed bottom-5 right-5 z-40 hidden flex-col items-end gap-2 md:flex">
         {socialLinks.length > 0 && socialMenuOpen && (
           <div className="grid gap-2 rounded-2xl border border-[#eadfcd] bg-white/95 p-2 shadow-[0_18px_48px_rgba(23,21,18,0.18)] backdrop-blur">
             {socialLinks.map((link) => {
@@ -1600,6 +1624,7 @@ export default function WeveDesignLanding({
           mobileNavOpen={mobileNavOpen}
           activeSection={activeSection}
           phone={safePhone}
+          socialLinks={socialLinks}
           overlay={viewMode === 'main'}
           scrolled={isHeaderScrolled}
           onLogoClick={handleLogoClick}
@@ -1610,6 +1635,16 @@ export default function WeveDesignLanding({
       {initialSection === 'home' && !selectedProject && (
         <HomepagePopupWindows popups={visibleHomepagePopups} onClose={closeHomepagePopup} onCloseAll={closeAllHomepagePopups} onPortfolioClick={showPortfolio} onContactClick={() => scrollToSection('contact')} />
       )}
+      <MobileContactBar
+        phone={safePhone}
+        kakaoUrl={settings.kakaoUrl}
+        visible={contactBarVisible({
+          heroButtonsOnScreen,
+          inConsultation: isDirectConsultation || activeSection === 'contact',
+          projectOpen: Boolean(selectedProject),
+        })}
+        onContactClick={() => scrollToSection('contact')}
+      />
 
       <main>
         <section id="home" className="relative min-h-screen overflow-hidden">
@@ -1660,11 +1695,11 @@ export default function WeveDesignLanding({
                   </span>
                 ))}
               </div>
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              <div ref={heroButtonsRef} className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <a
                   href="#contact"
                   data-preview-target="primaryButtonLabel"
-                  className="hover-shine inline-flex items-center justify-center gap-2 rounded-md bg-[#e7ba63] px-5 py-3 text-sm font-semibold text-[#171512] shadow-[0_14px_34px_rgba(191,143,51,0.25)] transition hover:bg-[#f4cf85]"
+                  className="btn btn-primary hover-shine px-5 py-3 text-sm shadow-[0_14px_34px_rgba(191,143,51,0.25)]"
                 >
                   {settings.primaryButtonLabel || defaultSettings.primaryButtonLabel}
                   <ChevronRight size={18} />
@@ -1672,9 +1707,9 @@ export default function WeveDesignLanding({
                 <button
                   onClick={showPortfolio}
                   data-preview-target="secondaryButtonLabel"
-                  className="hover-shine inline-flex items-center justify-center gap-2 rounded-md bg-white px-5 py-3 text-sm font-semibold text-[#171512] shadow-[0_14px_34px_rgba(0,0,0,0.14)] transition hover:bg-[#fff7df]"
+                  className="btn btn-secondary hover-shine border-white px-5 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)]"
                 >
-                  {settings.secondaryButtonLabel || defaultSettings.secondaryButtonLabel}
+                  {siteLabel(settings.secondaryButtonLabel, defaultSettings.secondaryButtonLabel)}
                   <ArrowUpRight size={18} />
                 </button>
               </div>
@@ -1702,14 +1737,14 @@ export default function WeveDesignLanding({
 
         <section id="statement" className="scroll-reveal bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12">
-            <div className="image-reveal aspect-[16/10] overflow-hidden rounded-lg bg-[#eadfcd] lg:aspect-[16/11]">
+            <div className="image-reveal aspect-[16/10] overflow-hidden rounded-[10px] bg-[#eadfcd] lg:aspect-[16/11]">
               <img src="/hero-kitchen-bright.webp" width={1600} height={1000} alt="WEVE DESIGN 밝은 주방 인테리어" className="h-full w-full object-cover" loading="lazy" />
             </div>
             <div>
               <p data-preview-target="statementLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.26em] text-[#8f6f43]">
                 {settings.statementLabel || defaultSettings.statementLabel}
               </p>
-              <h2 data-preview-target="statementTitle" className="max-w-5xl text-3xl font-semibold leading-tight text-[#171512] md:text-6xl">
+              <h2 data-preview-target="statementTitle" className="max-w-5xl text-3xl font-semibold leading-tight text-[#171512] md:text-[44px]">
                 {settings.statementTitle || defaultSettings.statementTitle}
               </h2>
               <p data-preview-target="statementBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
@@ -1722,15 +1757,15 @@ export default function WeveDesignLanding({
         <section id="portfolio-preview" className="scroll-reveal bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="mb-7 flex flex-col justify-between gap-4 md:mb-10 md:flex-row md:items-end md:gap-6">
-              <h2 data-preview-target="projectSectionTitle" className="text-3xl font-semibold tracking-normal md:text-6xl">
-                {settings.projectSectionTitle || defaultSettings.projectSectionTitle}
+              <h2 data-preview-target="projectSectionTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
+                {siteLabel(settings.projectSectionTitle, defaultSettings.projectSectionTitle)}
               </h2>
               <button
                 onClick={showPortfolio}
                 data-preview-target="projectButtonLabel"
-                className="hover-shine inline-flex items-center gap-2 self-start rounded-md border border-[#e3bf68] bg-[#fff7df] px-5 py-3 font-semibold text-[#171512] transition hover:bg-[#f1c76a] md:self-auto"
+                className="btn btn-secondary hover-shine self-start px-5 py-3 md:self-auto"
               >
-                {settings.projectButtonLabel || defaultSettings.projectButtonLabel}
+                {siteLabel(settings.projectButtonLabel, defaultSettings.projectButtonLabel)}
                 <ArrowUpRight size={18} />
               </button>
             </div>
@@ -1751,7 +1786,7 @@ export default function WeveDesignLanding({
               </div>
               {featuredProjects.length === 0 && (
                 <div className="border border-dashed border-[#cfc6b8] bg-white p-10 text-[#625d54]">
-                  준비 중인 Project가 없습니다.
+                  준비 중인 시공 사례가 없습니다.
                 </div>
               )}
             </div>
@@ -1769,13 +1804,13 @@ export default function WeveDesignLanding({
                   <p data-preview-target="aboutLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                     {settings.aboutLabel || defaultSettings.aboutLabel}
                   </p>
-                  <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal md:text-6xl">
+                  <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal md:text-[44px]">
                     {settings.aboutTitle || defaultSettings.aboutTitle}
                   </h2>
                   <p data-preview-target="aboutBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
                     {settings.aboutBody || defaultSettings.aboutBody}
                   </p>
-                  <p className="mt-4 rounded-md border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-5 md:p-5 md:text-base md:leading-8">
+                  <p className="mt-4 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-5 md:p-5 md:text-base md:leading-8">
                     위브디자인은 의왕과 안양 생활권을 중심으로 아파트, 주거 공간, 상업 공간 인테리어 리모델링을 상담하고 현장 중심으로 관리합니다.
                   </p>
                 </>
@@ -1791,8 +1826,8 @@ export default function WeveDesignLanding({
         >
           <div className="method-container mx-auto max-w-7xl">
             <div className="grid min-w-0 gap-5 lg:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)]">
-              <div className="method-sticky-panel min-w-0 max-w-full rounded-lg border border-[#eadfcd] bg-white/86 p-5 backdrop-blur lg:self-start">
-                <p className="mb-3 text-sm font-bold tracking-[0.24em] text-[#8f6f43]">진행 방식</p>
+              <div className="method-sticky-panel min-w-0 max-w-full rounded-[10px] border border-[#eadfcd] bg-white/86 p-5 backdrop-blur lg:self-start">
+                <p className="mb-3 text-sm font-bold tracking-[0.02em] text-[#8f6f43]">진행 방식</p>
                 <h2 className="text-2xl font-semibold leading-tight tracking-normal sm:text-3xl lg:text-[2rem]">
                   공사 범위와 결정 방식에 맞춰 진행 흐름을 정합니다.
                 </h2>
@@ -1807,7 +1842,7 @@ export default function WeveDesignLanding({
                       key={model.id}
                       type="button"
                       onClick={() => setActiveConstructionModel(model.id)}
-                      className={`method-mode-button group w-full max-w-full rounded-lg border p-4 text-left transition ${
+                      className={`method-mode-button group w-full max-w-full rounded-[10px] border p-4 text-left transition ${
                         selectedConstructionModel.id === model.id
                           ? 'border-[#d7a941] bg-[#f1c76a] text-[#171512] shadow-[0_16px_40px_rgba(191,143,51,0.20)]'
                           : 'border-[#eadfcd] bg-white text-[#171512] shadow-sm hover:border-[#d7a941] hover:bg-[#fffdf8]'
@@ -1823,8 +1858,8 @@ export default function WeveDesignLanding({
                   ))}
                 </div>
 
-                <div className="mt-5 hidden rounded-lg border border-[#eadfcd] bg-[#fffaf0] p-4 md:block">
-                  <p className="text-sm font-bold tracking-[0.18em] text-[#8f6f43]">상담에서 보는 기준</p>
+                <div className="mt-5 hidden rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4 md:block">
+                  <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">상담에서 보는 기준</p>
                   <div className="mt-4 grid gap-3 text-sm leading-6 text-[#625d54]">
                     {['공간의 현재 상태', '예산과 일정의 우선순위', '직접 결정할 범위'].map((item, index) => (
                       <div key={item} className="flex items-center gap-3">
@@ -1839,7 +1874,7 @@ export default function WeveDesignLanding({
               </div>
 
               <div className="grid min-w-0 max-w-full gap-5 overflow-hidden">
-                <div className="method-focus-card min-w-0 overflow-hidden rounded-lg border border-[#eadfcd] bg-white text-[#171512] shadow-[0_24px_70px_rgba(57,46,31,0.10)]">
+                <div className="method-focus-card min-w-0 overflow-hidden rounded-[10px] border border-[#eadfcd] bg-white text-[#171512] shadow-[0_24px_70px_rgba(57,46,31,0.10)]">
                   <div className="grid min-w-0 gap-5 p-5 md:p-6 lg:grid-cols-[minmax(0,1fr)_210px] lg:items-start xl:grid-cols-[minmax(0,1fr)_230px]">
                     <div className="min-w-0">
                       <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#8f6f43]">{selectedConstructionModel.eyebrow}</p>
@@ -1854,12 +1889,12 @@ export default function WeveDesignLanding({
                       </p>
                     </div>
                     <aside className="grid min-w-0 max-w-full content-start gap-3 self-start">
-                      <div className="min-w-0 rounded-lg border border-[#eadfcd] bg-[#fffaf0] p-4">
-                        <p className="text-sm font-bold tracking-[0.18em] text-[#8f6f43]">추천 대상</p>
+                      <div className="min-w-0 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4">
+                        <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">추천 대상</p>
                         <p className="mt-2 text-base font-semibold leading-7">{selectedConstructionModel.bestFor}</p>
                       </div>
-                      <div className="min-w-0 rounded-lg border border-[#f1c76a] bg-[#fff7df] p-4">
-                        <p className="text-sm font-bold tracking-[0.18em] text-[#8f6f43]">{methodSupportNote.title}</p>
+                      <div className="min-w-0 rounded-[10px] border border-[#f1c76a] bg-[#fff7df] p-4">
+                        <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">{methodSupportNote.title}</p>
                         <p className="mt-3 text-sm leading-6 text-[#625d54]">{methodSupportNote.body}</p>
                       </div>
                     </aside>
@@ -1867,9 +1902,9 @@ export default function WeveDesignLanding({
 
                   <div className="grid gap-2 border-t border-[#eadfcd] bg-[#fffdf8] p-4 md:hidden">
                     {methodMobileInfoSections.map(({ title, items, Icon, iconClass }) => (
-                      <details key={title} className="group rounded-md border border-[#eadfcd] bg-white">
+                      <details key={title} className="group rounded-[10px] border border-[#eadfcd] bg-white">
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 marker:content-none">
-                          <span className="text-sm font-bold tracking-[0.12em] text-[#8f6f43]">{title}</span>
+                          <span className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">{title}</span>
                           <span className="text-lg leading-none text-[#8f6f43] transition group-open:rotate-45">+</span>
                         </summary>
                         <ul className="grid gap-2 px-4 pb-4 text-sm leading-6 text-[#625d54]">
@@ -1885,8 +1920,8 @@ export default function WeveDesignLanding({
                   </div>
 
                   <div className="hidden gap-3 border-t border-[#eadfcd] bg-[#fffdf8] p-5 md:grid md:grid-cols-3">
-                    <div className="rounded-lg border border-[#eadfcd] bg-white p-5">
-                      <p className="text-sm font-bold tracking-[0.18em] text-[#8f6f43]">고객 준비사항</p>
+                    <div className="rounded-[10px] border border-[#eadfcd] bg-white p-5">
+                      <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">고객 준비사항</p>
                       <ul className="mt-4 grid gap-3 text-sm leading-6 text-[#625d54]">
                         {selectedConstructionModel.customerRole.slice(0, 3).map((item) => (
                           <li key={item} className="flex gap-2">
@@ -1896,8 +1931,8 @@ export default function WeveDesignLanding({
                         ))}
                       </ul>
                     </div>
-                    <div className="rounded-lg border border-[#dcebdd] bg-[#fbfffb] p-5">
-                      <p className="text-sm font-bold tracking-[0.18em] text-[#2f7d45]">장점</p>
+                    <div className="rounded-[10px] border border-[#dcebdd] bg-[#fbfffb] p-5">
+                      <p className="text-sm font-bold tracking-[0.02em] text-[#2f7d45]">장점</p>
                       <ul className="mt-4 grid gap-3 text-sm leading-6 text-[#405044]">
                         {selectedConstructionModel.pros.slice(0, 3).map((item) => (
                           <li key={item} className="flex gap-2">
@@ -1907,8 +1942,8 @@ export default function WeveDesignLanding({
                         ))}
                       </ul>
                     </div>
-                    <div className="rounded-lg border border-[#eadfcd] bg-[#fffaf0] p-5">
-                      <p className="text-sm font-bold tracking-[0.18em] text-[#8f6f43]">확인할 점</p>
+                    <div className="rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-5">
+                      <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">확인할 점</p>
                       <ul className="mt-4 grid gap-3 text-sm leading-6 text-[#625d54]">
                         {selectedConstructionModel.cons.map((item) => (
                           <li key={item} className="flex gap-2">
@@ -1921,10 +1956,10 @@ export default function WeveDesignLanding({
                   </div>
                 </div>
 
-                <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-[#eadfcd] bg-white p-4 shadow-[0_18px_55px_rgba(57,46,31,0.07)] md:p-6">
+                <div className="min-w-0 max-w-full overflow-hidden rounded-[10px] border border-[#eadfcd] bg-white p-4 shadow-[0_18px_55px_rgba(57,46,31,0.07)] md:p-6">
                   <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
                     <div>
-                      <p className="text-sm font-bold tracking-[0.2em] text-[#8f6f43]">진행 흐름</p>
+                      <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">진행 흐름</p>
                       <h4 className="mt-2 text-2xl font-semibold">단계별 흐름</h4>
                     </div>
                     <p className="hidden max-w-md text-sm leading-6 text-[#625d54] md:block">
@@ -1934,7 +1969,7 @@ export default function WeveDesignLanding({
                   <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5 xl:gap-3">
                     {selectedConstructionModel.workflow.map((step, index) => (
                       <div key={step.title} className={`relative min-w-0 ${index === selectedConstructionModel.workflow.length - 1 ? 'col-span-2 sm:col-span-1' : ''}`}>
-                        <div className="workflow-step method-flow-card h-full rounded-lg border border-[#eadfcd] bg-[#fffdf8] p-3.5 sm:p-4">
+                        <div className="workflow-step method-flow-card h-full rounded-[10px] border border-[#eadfcd] bg-[#fffdf8] p-3.5 sm:p-4">
                           <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#f1c76a] text-sm font-bold text-[#171512]">
                             {String(index + 1).padStart(2, '0')}
                           </span>
@@ -1961,7 +1996,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="processLabel" className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                 {settings.processLabel || defaultSettings.processLabel}
               </p>
-              <h2 data-preview-target="processTitle" className="text-3xl font-semibold tracking-normal md:text-6xl">
+              <h2 data-preview-target="processTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
                 {settings.processTitle || defaultSettings.processTitle}
               </h2>
             </div>
@@ -1969,7 +2004,7 @@ export default function WeveDesignLanding({
               {processSteps.map((step) => (
                 <li key={step.number} className="motion-card border border-[#eadfcd] bg-white p-4 md:p-6">
                   <span className="text-sm font-bold text-[#8f6f43]">{step.number}</span>
-                  <h3 className="mt-4 text-lg font-semibold md:mt-8 md:text-2xl">{step.title}</h3>
+                  <h3 className="mt-4 text-[19px] font-semibold md:mt-8 md:text-[22px]">{step.title}</h3>
                   <p className="mt-2 text-sm leading-6 text-[#625d54] md:mt-4 md:text-base md:leading-7">{step.body}</p>
                 </li>
               ))}
@@ -1983,7 +2018,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="locationLabel" className="mb-3 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                 {settings.locationLabel || defaultSettings.locationLabel}
               </p>
-              <h2 data-preview-target="locationTitle" className="text-3xl font-semibold tracking-normal md:text-5xl">
+              <h2 data-preview-target="locationTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
                 {locationTitleText(settings.locationTitle || defaultSettings.locationTitle)}
               </h2>
               <div className="mt-6 space-y-4 text-sm text-[#625d54] md:mt-8 md:space-y-5 md:text-base">
@@ -1999,14 +2034,14 @@ export default function WeveDesignLanding({
                   <span data-preview-target="safePhone">{safePhone}</span>
                 </p>
               </div>
-              <p className="mt-6 rounded-md border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-10 md:p-5 md:text-base md:leading-7">
+              <p className="mt-6 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-10 md:p-5 md:text-base md:leading-7">
                 방문 상담은 일정 확인이 필요하니 오시기 전에 연락 부탁드립니다.
               </p>
             </div>
             <div className="relative">
-              <div id="map" className="motion-card h-[300px] overflow-hidden rounded-lg border border-[#eadfcd] bg-[#f3ecdf] md:h-[440px]" />
+              <div id="map" className="motion-card h-[300px] overflow-hidden rounded-[10px] border border-[#eadfcd] bg-[#f3ecdf] md:h-[440px]" />
               {mapStatus && (
-                <div className="absolute bottom-4 left-4 right-4 rounded-md bg-white/92 px-4 py-3 text-sm font-semibold text-[#625d54] shadow-lg backdrop-blur">
+                <div className="absolute bottom-4 left-4 right-4 rounded-[10px] bg-white/92 px-4 py-3 text-sm font-semibold text-[#625d54] shadow-lg backdrop-blur">
                   {mapStatus}
                 </div>
               )}
@@ -2019,7 +2054,7 @@ export default function WeveDesignLanding({
             <div className="grid gap-4 md:grid-cols-[0.48fr_1fr] md:items-end md:gap-10">
               <div>
                 <p className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">FAQ</p>
-                <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-normal md:text-5xl">
+                <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-normal md:text-[44px]">
                   상담 전에 자주 묻는 질문을 정리했습니다.
                 </h2>
               </div>
@@ -2028,7 +2063,7 @@ export default function WeveDesignLanding({
                 상세 조건은 현장 상황을 확인한 뒤 더 정확하게 안내드립니다.
               </p>
             </div>
-            <div className="mt-8 overflow-hidden rounded-lg border border-[#eadfcd] bg-white shadow-[0_18px_45px_rgba(57,46,31,0.06)] md:mt-12">
+            <div className="mt-8 overflow-hidden rounded-[10px] border border-[#eadfcd] bg-white shadow-[0_18px_45px_rgba(57,46,31,0.06)] md:mt-12">
               {homepageFaqItems.map((item, index) => (
                 <details key={item.question} className="group border-b border-[#eadfcd] last:border-b-0">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-5 marker:content-none md:px-7 md:py-6">
@@ -2060,7 +2095,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="contactLabel" className="mb-3 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                 {settings.contactLabel || defaultSettings.contactLabel}
               </p>
-              <h2 data-preview-target="contactTitle" className="text-3xl font-semibold tracking-normal md:text-6xl">
+              <h2 data-preview-target="contactTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
                 {settings.contactTitle || defaultSettings.contactTitle}
               </h2>
               <p data-preview-target="contactBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-6 md:text-lg md:leading-8">
@@ -2074,7 +2109,7 @@ export default function WeveDesignLanding({
                     ['02', '공간 상태', '현재 거주 여부와 공사 희망 시기를 알려주세요.'],
                     ['03', '예산 방향', '대략적인 예산만 선택해도 상담 중 조정할 수 있습니다.'],
                   ].map(([number, title, body]) => (
-                    <div key={number} className="group grid gap-2 rounded-md bg-[#fffaf0] p-3 md:grid-cols-[42px_1fr] md:gap-4 md:rounded-none md:border-b md:border-[#eee6da] md:bg-transparent md:px-0 md:py-4">
+                    <div key={number} className="group grid gap-2 rounded-[10px] bg-[#fffaf0] p-3 md:grid-cols-[42px_1fr] md:gap-4 md:rounded-none md:border-b md:border-[#eee6da] md:bg-transparent md:px-0 md:py-4">
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f8efd9] text-xs font-bold text-[#9a7335] transition group-hover:bg-[#171512] group-hover:text-white md:h-10 md:w-10 md:text-sm">
                         {number}
                       </span>
@@ -2101,7 +2136,7 @@ export default function WeveDesignLanding({
                       setIsSubmitted(false);
                       setConsultationStep(0);
                     }}
-                    className="hover-shine mt-8 rounded-md bg-[#f1c76a] px-6 py-3 font-semibold text-[#171512] transition hover:bg-[#ffd879]"
+                    className="btn btn-primary hover-shine mt-8 px-6 py-3"
                   >
                     새 상담 작성
                   </button>
@@ -2330,7 +2365,7 @@ export default function WeveDesignLanding({
 
       {showPrivacyPolicy && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#171512]/55 px-4 py-6 backdrop-blur-sm" onClick={() => setShowPrivacyPolicy(false)}>
-          <div className="max-h-[82vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white p-6 shadow-2xl md:p-8" onClick={(event) => event.stopPropagation()}>
+          <div className="max-h-[82vh] w-full max-w-xl overflow-y-auto rounded-[10px] bg-white p-6 shadow-2xl md:p-8" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#8f6f43]">Privacy</p>
@@ -2339,19 +2374,19 @@ export default function WeveDesignLanding({
               <button
                 type="button"
                 onClick={() => setShowPrivacyPolicy(false)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-[#f3efe7] text-xl"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#f3efe7] text-xl"
                 aria-label="개인정보 동의 내용 닫기"
               >
                 ×
               </button>
             </div>
-            <div className="mt-6 whitespace-pre-wrap rounded-md border border-[#eadfcd] bg-[#fffdf8] p-5 text-sm leading-7 text-[#625d54]">
+            <div className="mt-6 whitespace-pre-wrap rounded-[10px] border border-[#eadfcd] bg-[#fffdf8] p-5 text-sm leading-7 text-[#625d54]">
               {settings.consultationPrivacyText || defaultSettings.consultationPrivacyText}
             </div>
             <button
               type="button"
               onClick={() => setShowPrivacyPolicy(false)}
-              className="mt-6 w-full rounded-md bg-[#171512] px-5 py-3 font-semibold text-white transition hover:bg-[#2f2a23]"
+              className="btn btn-primary mt-6 w-full px-5 py-3"
             >
               확인
             </button>
@@ -2366,13 +2401,22 @@ export default function WeveDesignLanding({
               <img src="/weve-mark.webp" width={176} height={145} alt="WEVE DESIGN" className="brand-mark-on-dark h-16 w-auto" />
             </button>
             <p data-preview-target="heroDescription" className="mt-4 max-w-xl leading-7">{settings.heroDescription || defaultSettings.heroDescription}</p>
+            {socialLinks.length > 0 && (
+              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-[#d9d1c4]">
+                {socialLinks.map((link) => (
+                  <a key={link.key} href={link.href} target="_blank" rel="noreferrer" className="btn-link decoration-white/30 transition hover:text-white">
+                    {link.label}
+                  </a>
+                ))}
+              </div>
+            )}
             <p data-preview-target="companyStartYear" className="mt-6 text-xs uppercase tracking-[0.2em] text-[#81796d]">
               © {settings.companyStartYear || defaultSettings.companyStartYear} WEVE DESIGN. All rights reserved.
             </p>
           </div>
           <div className="grid gap-6 text-sm sm:grid-cols-2 lg:justify-self-end">
             <div className="space-y-2">
-              <p className="pb-1 text-xs font-bold tracking-[0.16em] text-[#d4bd91]">사업자 정보</p>
+              <p className="pb-1 text-xs font-bold tracking-[0.02em] text-[#d4bd91]">사업자 정보</p>
               <p>
                 <span>상호 위브디자인</span>
                 {' | '}
@@ -2384,7 +2428,7 @@ export default function WeveDesignLanding({
               )}
             </div>
             <div className="space-y-2">
-              <p className="pb-1 text-xs font-bold tracking-[0.16em] text-[#d4bd91]">오시는 길</p>
+              <p className="pb-1 text-xs font-bold tracking-[0.02em] text-[#d4bd91]">오시는 길</p>
               <p data-preview-target="address">도로명 {roadAddress}</p>
               <p data-preview-target="lotAddress">지번 {lotAddress}</p>
               <div className="flex flex-wrap gap-x-4 gap-y-2 pt-3 text-xs">
@@ -2578,13 +2622,13 @@ function HomepagePopupWindow({
   return (
     <div className={`pointer-events-auto max-w-[calc(100vw-24px)] md:max-w-[calc(100vw-32px)] ${isMobileLayout ? 'relative mx-auto' : 'fixed'}`} style={popupWindowStyle(popup.position, index, sharedWidth, total, isMobileLayout)}>
       <div
-        className="relative flex max-h-[calc(100vh-36px)] w-full flex-col overflow-hidden rounded-lg bg-[#fffdf8] shadow-[0_18px_60px_rgba(23,21,18,0.28)] ring-1 ring-[#eadfcd]"
+        className="relative flex max-h-[calc(100vh-36px)] w-full flex-col overflow-hidden rounded-[10px] bg-[#fffdf8] shadow-[0_18px_60px_rgba(23,21,18,0.28)] ring-1 ring-[#eadfcd]"
         style={{ height: sharedHeight ? `min(${sharedHeight}px, calc(100vh - 36px))` : undefined }}
       >
         <button
           type="button"
           onClick={() => onClose(popup._key, hideToday)}
-          className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-md bg-transparent text-[#171512] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] transition hover:text-[#8f6f43]"
+          className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-transparent text-[#171512] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] transition hover:text-[#8f6f43]"
           aria-label="팝업 닫기"
         >
           <X size={20} />
@@ -2726,11 +2770,11 @@ function HomepagePopup({
 
   return (
     <div className={`fixed inset-0 z-[90] bg-[#171512]/58 px-4 py-6 backdrop-blur-sm ${positionClass}`}>
-      <div className="relative max-h-[calc(100vh-48px)] w-full overflow-y-auto rounded-lg bg-[#fffdf8] shadow-2xl" style={{ maxWidth: `${layout === 'split' ? Math.max(width, 720) : width}px` }}>
+      <div className="relative max-h-[calc(100vh-48px)] w-full overflow-y-auto rounded-[10px] bg-[#fffdf8] shadow-2xl" style={{ maxWidth: `${layout === 'split' ? Math.max(width, 720) : width}px` }}>
         <button
           type="button"
           onClick={() => onClose(hideToday)}
-          className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-md bg-transparent text-[#171512] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] transition hover:text-[#8f6f43]"
+          className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-transparent text-[#171512] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)] transition hover:text-[#8f6f43]"
           aria-label="팝업 닫기"
         >
           <X size={20} />
@@ -2804,7 +2848,7 @@ function PopupContent({
         <button
           type="button"
           onClick={onButtonClick}
-          className={`hover-shine mt-1 inline-flex items-center justify-center gap-2 rounded-md bg-[#f1c76a] px-5 py-3 text-sm font-bold text-[#171512] shadow-[0_12px_26px_rgba(191,143,51,0.2)] transition hover:-translate-y-0.5 ${centered ? 'mx-auto' : 'self-start'}`}
+          className={`btn btn-primary hover-shine mt-1 px-5 py-3 text-sm font-bold shadow-[0_12px_26px_rgba(191,143,51,0.2)] ${centered ? 'mx-auto' : 'self-start'}`}
         >
           {buttonLabel}
           <ArrowUpRight size={16} />
@@ -2818,6 +2862,7 @@ function Header({
   mobileNavOpen,
   activeSection,
   phone,
+  socialLinks,
   overlay,
   scrolled,
   onLogoClick,
@@ -2828,6 +2873,7 @@ function Header({
   mobileNavOpen: boolean;
   activeSection: 'home' | 'about' | 'portfolio' | 'location' | 'contact';
   phone: string;
+  socialLinks: { key: string; label: string; href?: string }[];
   overlay: boolean;
   scrolled: boolean;
   onLogoClick: () => void;
@@ -2872,7 +2918,7 @@ function Header({
               <ChevronDown size={15} className="transition group-hover:rotate-180 group-focus-within:rotate-180" />
             </button>
             <div
-              className={`pointer-events-none absolute left-1/2 top-full z-50 mt-4 w-44 -translate-x-1/2 rounded-md border p-2 opacity-0 shadow-[0_18px_45px_rgba(23,21,18,0.16)] transition group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${
+              className={`pointer-events-none absolute left-1/2 top-full z-50 mt-4 w-44 -translate-x-1/2 rounded-[10px] border p-2 opacity-0 shadow-[0_18px_45px_rgba(23,21,18,0.16)] transition group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${
                 onDarkHeader ? 'border-white/16 bg-[#171512]/94 backdrop-blur-xl' : 'border-[#eadfcd] bg-white'
               }`}
             >
@@ -2888,14 +2934,14 @@ function Header({
             </div>
           </div>
           <button onClick={onPortfolioClick} className={navClass('portfolio')}>
-            포트폴리오
+            시공 사례
           </button>
           <button onClick={() => onSectionClick('location')} className={navClass('location')}>
             오시는 길
           </button>
           <button
             onClick={() => onSectionClick('contact')}
-            className={`hover-shine rounded-md px-4 py-2.5 shadow-[0_10px_24px_rgba(191,143,51,0.16)] transition lg:px-5 lg:py-3 ${
+            className={`hover-shine rounded-[10px] px-4 py-2.5 shadow-[0_10px_24px_rgba(191,143,51,0.16)] transition lg:px-5 lg:py-3 ${
               activeContact
                 ? 'bg-[#ffd879] text-[#171512]'
                 : onDarkHeader
@@ -2912,7 +2958,7 @@ function Header({
         </nav>
         <button
           onClick={onMenuClick}
-          className={`inline-flex h-11 w-11 items-center justify-center rounded-md border md:hidden ${
+          className={`inline-flex h-11 w-11 items-center justify-center rounded-[10px] border md:hidden ${
             overlay ? 'border-white/34 text-white' : 'border-[#d8d1c5] text-[#171512]'
           }`}
           aria-label="메뉴 열기"
@@ -2944,7 +2990,7 @@ function Header({
             </button>
           </div>
           <button onClick={onPortfolioClick} className="py-2 text-left">
-            포트폴리오
+            시공 사례
           </button>
           <button onClick={() => onSectionClick('location')} className="py-2 text-left">
             오시는 길
@@ -2952,9 +2998,66 @@ function Header({
           <button onClick={() => onSectionClick('contact')} className="py-2 text-left">
             상담 문의
           </button>
+          <div className={`mt-2 grid gap-3 border-t pt-4 text-sm font-medium ${onDarkHeader ? 'border-white/18' : 'border-[#eadfcd]'}`}>
+            <a href={`tel:${phone}`} className="inline-flex items-center gap-2 py-1 text-base font-semibold">
+              <Phone size={17} />
+              {phone}
+            </a>
+            {socialLinks.length > 0 && (
+              <div className="flex flex-wrap gap-x-5 gap-y-2 opacity-85">
+                {socialLinks.map((link) => (
+                  <a key={link.key} href={link.href} target="_blank" rel="noreferrer" className="py-1">
+                    {link.label}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
         </nav>
       )}
     </header>
+  );
+}
+
+// Phones only: 전화 · 카톡 · 상담 신청 fixed at the bottom of the screen (contactBarVisible decides when it shows).
+function MobileContactBar({
+  phone,
+  kakaoUrl,
+  visible,
+  onContactClick,
+}: {
+  phone: string;
+  kakaoUrl?: string;
+  visible: boolean;
+  onContactClick: () => void;
+}) {
+  return (
+    <nav
+      aria-label="빠른 상담 연결"
+      inert={!visible}
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#eadfcd] bg-[#fffdf8]/96 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_30px_rgba(23,21,18,0.08)] backdrop-blur transition duration-300 motion-reduce:transition-none md:hidden ${
+        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-full opacity-0'
+      }`}
+    >
+      <div className={`grid gap-2 ${kakaoUrl ? 'grid-cols-[1fr_1fr_1.35fr]' : 'grid-cols-[1fr_1.35fr]'}`}>
+        <a href={`tel:${phone}`} aria-label={`전화 ${phone}`} className="btn btn-secondary h-[50px] border-[#d8d1c5] text-[15px] font-bold">
+          <Phone size={18} />
+          전화
+        </a>
+        {kakaoUrl && (
+          <a href={kakaoUrl} target="_blank" rel="noreferrer" className="btn btn-secondary h-[50px] border-[#d8d1c5] text-[15px] font-bold">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FEE500] text-[#3c1e1e]" aria-hidden="true">
+              <MessageCircle size={14} fill="currentColor" />
+            </span>
+            카톡
+          </a>
+        )}
+        <button type="button" onClick={onContactClick} className="btn btn-primary h-[50px] text-[15px] font-bold">
+          상담 신청
+          <ArrowRight size={18} />
+        </button>
+      </div>
+    </nav>
   );
 }
 
@@ -3018,8 +3121,8 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
         </div>
       </div>
       <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-1 py-5 transition group-hover:border-[#8f6f43]">
-        <p className="text-sm font-semibold text-[#8f6f43]">{project.categoryTitle || 'Project'}</p>
-        <h3 className="mt-2 text-xl font-semibold tracking-normal text-[#171512]">{project.title}</h3>
+        <p className="text-sm font-semibold text-[#8f6f43]">{project.categoryTitle || '시공 사례'}</p>
+        <h3 className="mt-2 text-[19px] font-semibold tracking-normal text-[#171512] md:text-[22px]">{project.title}</h3>
         <div className="mt-3 flex flex-wrap gap-3 text-sm text-[#625d54]">
           {Number(project.area) > 0 && (
             <span className="inline-flex items-center gap-1">
@@ -3050,7 +3153,7 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
     <a
       href={projectPath(project)}
       onClick={handleClick}
-      className="project-card-3d motion-card fade-up group flex h-full w-full flex-col overflow-hidden rounded-lg bg-white text-left transition"
+      className="project-card-3d motion-card fade-up group flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-white text-left transition"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-[#ded7cc]">
         {project.mainImage ? (
@@ -3071,11 +3174,11 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
           </div>
         )}
         <div className="absolute left-4 top-4 rounded-full bg-white/88 px-3 py-1 text-xs font-bold text-[#171512] backdrop-blur">
-          {project.categoryTitle || 'Portfolio'}
+          {project.categoryTitle || '시공 사례'}
         </div>
       </div>
       <div className="flex min-h-32 flex-1 flex-col justify-between p-5">
-        <h3 className="text-xl font-semibold tracking-normal">{project.title}</h3>
+        <h3 className="text-[19px] font-semibold tracking-normal md:text-[22px]">{project.title}</h3>
         <div className="mt-4 flex flex-wrap gap-3 text-sm text-[#625d54]">
           {Number(project.area) > 0 && (
             <span className="inline-flex items-center gap-1">
@@ -3135,14 +3238,14 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
       <div className="mx-auto w-full max-w-6xl overflow-hidden bg-[#fffdf8] shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#d8d1c5] bg-[#fffdf8]/95 p-5 backdrop-blur">
           <div>
-            <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#8f6f43]">
-              {project.categoryTitle || 'Portfolio'}
+            <p className="text-sm font-bold uppercase tracking-[0.02em] text-[#8f6f43]">
+              {project.categoryTitle || '시공 사례'}
             </p>
             <h1 className="mt-1 text-2xl font-semibold">{project.title}</h1>
           </div>
           <button
             onClick={onClose}
-            className="hover-shine inline-flex h-11 w-11 items-center justify-center rounded-md bg-[#f1c76a] text-[#171512]"
+            className="btn btn-secondary h-11 w-11 border-[#d8d1c5]"
             aria-label="상세 보기 닫기"
           >
             <X size={22} />
@@ -3151,7 +3254,7 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
 
         <div className="grid gap-8 p-5 md:p-8">
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-            <div className="min-w-0 overflow-hidden rounded-lg bg-[#ded7cc]">
+            <div className="min-w-0 overflow-hidden rounded-[10px] bg-[#ded7cc]">
               {project.mainImage ? (
                 <img
                   src={optimizedImage(project.mainImage, 1200, 84)}
@@ -3188,13 +3291,10 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
                     href={project.blogUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="hover-shine inline-flex items-center gap-2.5 self-start rounded-md border border-[#d8b461]/70 bg-[#f1c76a] px-3.5 py-2.5 text-sm font-bold text-[#171512] shadow-[0_14px_30px_rgba(191,143,51,0.22)] transition duration-300 hover:-translate-y-0.5 hover:bg-[#ffd879]"
+                    className="btn btn-primary hover-shine self-start px-5 py-3 text-sm font-bold"
                   >
-                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/75 text-[#8f6f43] shadow-sm">
-                      <ArrowUpRight size={14} />
-                    </span>
                     블로그에서 자세히 보기
-                    <ArrowUpRight size={15} className="shrink-0" />
+                    <ArrowUpRight size={16} className="shrink-0" />
                   </a>
                 </div>
               )}
@@ -3209,7 +3309,7 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
           {project.beforeImage && (
             <section>
               <h3 className="mb-4 text-xl font-semibold">시공 전 사진</h3>
-              <div className="overflow-hidden rounded-lg bg-[#ded7cc]">
+              <div className="overflow-hidden rounded-[10px] bg-[#ded7cc]">
                 <img src={optimizedImage(project.beforeImage, 1200, 84)} width={1500} height={1000} alt={`${project.title} 시공 전`} className="max-h-[72vh] w-full object-contain" loading="lazy" />
               </div>
             </section>
@@ -3267,7 +3367,7 @@ function ProjectImageSlider({
   };
 
   return (
-    <figure className="overflow-hidden rounded-lg bg-white shadow-sm">
+    <figure className="overflow-hidden rounded-[10px] bg-white shadow-sm">
       <div className="relative flex aspect-[4/3] items-center justify-center bg-[#f6f1e8]">
         <img
           src={optimizedImage(activeImage.url, 1200, 84)}

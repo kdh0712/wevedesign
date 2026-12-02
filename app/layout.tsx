@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { SiteAnalytics } from '@/app/lib/site-analytics';
 import { siteModifiedDate, siteUrl } from '@/app/lib/site-content';
+// Pretendard, served from this site. The dynamic subset splits the Korean glyphs into small woff2 files by unicode-range,
+// so a page downloads only the pieces its text uses. Without it visitors saw whatever Korean font their device had.
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './globals.css';
 
 const naverVerification = process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION || 'e036b6d500ea7274d9f7163e322558fbc2addb26';

@@ -11,8 +11,8 @@ const sectionCopy: Record<SectionKey, { path: string; title: string; description
   },
   'portfolio-preview': {
     path: '/projects',
-    title: '위브디자인 프로젝트',
-    description: '위브디자인의 대표 인테리어 리모델링 프로젝트를 확인하세요.',
+    title: '위브디자인 시공 사례',
+    description: '위브디자인이 직접 시공한 대표 인테리어 리모델링 시공 사례를 확인하세요.',
   },
   about: {
     path: '/about',
