@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const project = await getProjectBySlug(decodeSlug(slug));
   if (!project) return {};
 
-  const title = `${project.title} | ${project.location || '위브디자인'} 인테리어 포트폴리오`;
+  const title = `${project.title} | ${project.location || '위브디자인'} 인테리어 시공 사례`;
   const description = projectDetailText(project);
   const url = absoluteUrl(projectPath(project));
 
@@ -76,7 +76,7 @@ export default async function PortfolioDetailPage({ params }: PageProps) {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: '홈', item: siteUrl },
-      { '@type': 'ListItem', position: 2, name: '포트폴리오', item: `${siteUrl}/portfolio` },
+      { '@type': 'ListItem', position: 2, name: '시공 사례', item: `${siteUrl}/portfolio` },
       { '@type': 'ListItem', position: 3, name: project.title, item: url },
     ],
   };
