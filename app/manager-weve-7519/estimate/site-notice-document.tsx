@@ -31,7 +31,6 @@ const pageStyle = `
     /* The @page margins (10mm 12mm) already hold the page in: the box is the printable area, and the sheet inside is
        moved back by the margins so the page positions hold. */
     #estimate-print > section.notice-page {
-      page: portraitPage;
       width: 186mm !important;
       height: 270mm !important;
       padding: 0 !important;
@@ -40,6 +39,11 @@ const pageStyle = `
       page-break-inside: avoid !important;
       box-shadow: none !important;
       border: 0 !important;
+    }
+    /* Named only after the first printed sheet (a batch with landscape documents before it): a named page on the first
+       sheet makes Chrome print a blank page before it. */
+    #estimate-print.batch-print > section.notice-page:not(:first-of-type) {
+      page: portraitPage;
     }
     /* Only as wide and tall as the page less its right and bottom margins, or Chrome would shrink the page to fit. */
     #estimate-print > section.notice-page .notice-sheet { left: -12mm; top: -10mm; width: 198mm; height: 277mm; }
