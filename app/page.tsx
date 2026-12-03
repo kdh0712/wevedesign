@@ -1744,7 +1744,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="statementLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.26em] text-[#8f6f43]">
                 {settings.statementLabel || defaultSettings.statementLabel}
               </p>
-              <h2 data-preview-target="statementTitle" className="max-w-5xl text-3xl font-semibold leading-tight text-[#171512] md:text-[44px]">
+              <h2 data-preview-target="statementTitle" className="max-w-5xl text-3xl font-semibold leading-tight text-[#171512] text-balance md:text-[44px]">
                 {settings.statementTitle || defaultSettings.statementTitle}
               </h2>
               <p data-preview-target="statementBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
@@ -1757,7 +1757,7 @@ export default function WeveDesignLanding({
         <section id="portfolio-preview" className="scroll-reveal bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="mb-7 flex flex-col justify-between gap-4 md:mb-10 md:flex-row md:items-end md:gap-6">
-              <h2 data-preview-target="projectSectionTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
+              <h2 data-preview-target="projectSectionTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
                 {siteLabel(settings.projectSectionTitle, defaultSettings.projectSectionTitle)}
               </h2>
               <button
@@ -1804,7 +1804,7 @@ export default function WeveDesignLanding({
                   <p data-preview-target="aboutLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                     {settings.aboutLabel || defaultSettings.aboutLabel}
                   </p>
-                  <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal md:text-[44px]">
+                  <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
                     {settings.aboutTitle || defaultSettings.aboutTitle}
                   </h2>
                   <p data-preview-target="aboutBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
@@ -1996,7 +1996,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="processLabel" className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                 {settings.processLabel || defaultSettings.processLabel}
               </p>
-              <h2 data-preview-target="processTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
+              <h2 data-preview-target="processTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
                 {settings.processTitle || defaultSettings.processTitle}
               </h2>
             </div>
@@ -2018,7 +2018,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="locationLabel" className="mb-3 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                 {settings.locationLabel || defaultSettings.locationLabel}
               </p>
-              <h2 data-preview-target="locationTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
+              <h2 data-preview-target="locationTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
                 {locationTitleText(settings.locationTitle || defaultSettings.locationTitle)}
               </h2>
               <div className="mt-6 space-y-4 text-sm text-[#625d54] md:mt-8 md:space-y-5 md:text-base">
@@ -2051,10 +2051,10 @@ export default function WeveDesignLanding({
 
         <section id="faq" className="scroll-reveal bg-[#fffdf8] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-6xl">
-            <div className="grid gap-4 md:grid-cols-[0.48fr_1fr] md:items-end md:gap-10">
+            <div className="grid gap-4 lg:grid-cols-[0.48fr_1fr] lg:items-end lg:gap-10">
               <div>
                 <p className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">FAQ</p>
-                <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-normal md:text-[44px]">
+                <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
                   상담 전에 자주 묻는 질문을 정리했습니다.
                 </h2>
               </div>
@@ -2095,7 +2095,7 @@ export default function WeveDesignLanding({
               <p data-preview-target="contactLabel" className="mb-3 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
                 {settings.contactLabel || defaultSettings.contactLabel}
               </p>
-              <h2 data-preview-target="contactTitle" className="text-3xl font-semibold tracking-normal md:text-[44px] md:leading-tight">
+              <h2 data-preview-target="contactTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
                 {settings.contactTitle || defaultSettings.contactTitle}
               </h2>
               <p data-preview-target="contactBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-6 md:text-lg md:leading-8">
