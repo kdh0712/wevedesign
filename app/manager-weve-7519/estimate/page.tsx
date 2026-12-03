@@ -2782,7 +2782,8 @@ export default function EstimateWorkspacePage() {
             min-height: 0 !important;
             max-width: none !important;
           }
-          #estimate-print.batch-print > section:first-child {
+          /* first-of-type, not first-child: a document's own <style> can come before its first section. */
+          #estimate-print.batch-print > section:first-of-type {
             page: auto;
           }
           #estimate-print:not(.batch-print) > .print-portrait,
