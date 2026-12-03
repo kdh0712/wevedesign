@@ -31,7 +31,7 @@ import { commonOptionsForSave, sanitizeCommonOptions } from '../../../lib/estima
 import { normalizeOverheadRate, overheadAmount } from '../../../lib/estimate-overhead';
 import { normalizeContractTerms } from '../../../lib/contract-document';
 import { normalizeNoticeTerms } from '../../../lib/site-notice';
-import { isPurchaseFormKind, normalizePurchaseForm } from '../../../lib/purchase-forms';
+import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm } from '../../../lib/purchase-forms';
 import { estimateLineAmount } from '../../../lib/estimate-reference';
 import {
   applyMaterialSettingsOp,
@@ -933,7 +933,8 @@ function normalizePurchaseOrders(orders: PurchaseOrder[]) {
           : {}),
       };
     })
-    .filter((order) => order.title || order.vendorName || order.memo || order.items.length > 0 || 'formKind' in order);
+    // The untouched '새 발주서' the tab used to start with is not kept.
+    .filter((order) => (order.title || order.vendorName || order.memo || order.items.length > 0 || 'formKind' in order) && !isBlankDefaultPurchaseOrder(order));
 }
 
 function normalizePurchaseOrderTemplatePresets(presets: PurchaseOrderTemplatePreset[]) {
