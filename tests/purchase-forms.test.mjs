@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyDoorCalc,
   bathArrivalText,
+  purchaseDocumentTitle,
   bathSpans,
   defaultBathForm,
   defaultDoorForm,
@@ -198,4 +199,10 @@ test('normalizePurchaseForm: keeps what was typed, fills what is missing, drops 
   assert.equal(bath.siteLine, '호계 105동');
   assert.equal(bath.arrival, null);
   assert.deepEqual({ ...bath.rows[0], id: '' }, { id: '', group: '부자재', item: '유가', kind: '', qty: '2', unit: 'EA', shareQty: false, fixedKind: false });
+});
+
+test('purchaseDocumentTitle: title, else vendor, else 무제 (서류 출력 발주서 묶음)', () => {
+  assert.equal(purchaseDocumentTitle({ title: ' 도어 발주서 ', vendorName: '영림' }), '도어 발주서');
+  assert.equal(purchaseDocumentTitle({ title: '', vendorName: '영림' }), '영림');
+  assert.equal(purchaseDocumentTitle({}), '무제');
 });

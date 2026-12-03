@@ -74,7 +74,8 @@ import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
 import { PurchaseFormEditor, PurchaseFormPrintPage, makePurchaseFormId } from './purchase-forms';
-import { isPurchaseFormKind, normalizePurchaseForm, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
+import { DocumentGroup } from './document-group';
+import { isPurchaseFormKind, normalizePurchaseForm, purchaseDocumentTitle, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
 import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, normalizeNoticeTerms, noticeFields, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
@@ -754,6 +755,8 @@ export default function EstimateWorkspacePage() {
   const [taskToDelete, setTaskToDelete] = useState<ScheduleTask | null>(null);
   const [isSchedulePrintOpen, setIsSchedulePrintOpen] = useState(false);
   const [documentView, setDocumentView] = useState<string>('detail');
+  // 서류 출력: the 발주서 sit in one folding group, closed until opened.
+  const [isPurchaseDocsOpen, setIsPurchaseDocsOpen] = useState(false);
   const [documentDetailPageIndex, setDocumentDetailPageIndex] = useState(0);
   const [isDocumentBatchOpen, setIsDocumentBatchOpen] = useState(false);
   // 견적서 tab (spec 2026-10-23 §3): 공간 보기 filter, the two side panels, and a 'DB에 저장' request from a line menu.
@@ -4770,7 +4773,6 @@ export default function EstimateWorkspacePage() {
                   ['detail', '세부내역서'],
                   ['contract', '계약서'],
                   ['notice', '공사안내문'],
-                  ...purchaseOrders.map((order) => [`purchase:${order.id}`, `발주서 - ${order.title || order.vendorName || '무제'}`]),
                 ] as [string, string][]).map(([key, label]) => (
                   <button
                     key={key}
@@ -4784,6 +4786,34 @@ export default function EstimateWorkspacePage() {
                     {label}
                   </button>
                 ))}
+                {purchaseOrders.length > 0 && (
+                  <DocumentGroup
+                    title="발주서"
+                    count={purchaseOrders.length}
+                    open={isPurchaseDocsOpen}
+                    active={Boolean(documentPurchaseOrder)}
+                    note={!isPurchaseDocsOpen && documentPurchaseOrder ? purchaseDocumentTitle(documentPurchaseOrder) : undefined}
+                    onToggle={() => setIsPurchaseDocsOpen((open) => !open)}
+                  >
+                    {purchaseOrders.map((order) => {
+                      const key = `purchase:${order.id}`;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-label={`발주서 - ${purchaseDocumentTitle(order)}`}
+                          onClick={() => {
+                            setDocumentView(key);
+                            setDocumentDetailPageIndex(0);
+                          }}
+                          className={`truncate rounded-md border px-3 py-2.5 text-left text-sm font-semibold ${documentView === key ? 'border-[#171512] bg-[#171512] text-white' : 'border-[#d5dde2] bg-white text-[#4d5d66]'}`}
+                        >
+                          {purchaseDocumentTitle(order)}
+                        </button>
+                      );
+                    })}
+                  </DocumentGroup>
+                )}
               </div>
               {isNoticeView && (
                 <SiteNoticePanel
@@ -4809,7 +4839,7 @@ export default function EstimateWorkspacePage() {
                   // Saved as a PDF, the file is named 현장이름_서류명 (app/lib/print-file-name.ts).
                   const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서', notice: '공사안내문' };
                   const documentName = documentPurchaseOrder
-                    ? `발주서 - ${documentPurchaseOrder.title || documentPurchaseOrder.vendorName || '무제'}`
+                    ? `발주서 - ${purchaseDocumentTitle(documentPurchaseOrder)}`
                     : names[documentView] || '서류';
                   printWithFileName(printFileTitle(printSiteName(selectedSite), documentName));
                 }}
@@ -5779,6 +5809,7 @@ function DocumentBatchPrintModal({
   onClose: () => void;
 }) {
   const [selectedKeys, setSelectedKeys] = useState<string[]>(scheduleOnly ? ['schedule'] : ['cover', 'summary', 'detail']);
+  const [isPurchaseGroupOpen, setIsPurchaseGroupOpen] = useState(false);
   const holidaySet = useMemo(() => new Set(holidays), [holidays]);
   const scheduleTasks = useMemo(() => scheduleBarTasks(schedule, holidaySet), [holidaySet, schedule]);
   const span = scheduleSpan(scheduleTasks);
@@ -5802,8 +5833,17 @@ function DocumentBatchPrintModal({
     ...(notice ? [{ key: 'notice', label: '공사안내문' }] : []),
     { key: 'schedule', label: scheduleLabel },
     { key: 'extras', label: '추가 사항' },
-    ...purchaseOrders.map((order) => ({ key: `purchase:${order.id}`, label: `발주서 - ${order.title || order.vendorName || '무제'}` })),
+    ...purchaseOrders.map((order) => ({ key: `purchase:${order.id}`, label: `발주서 - ${purchaseDocumentTitle(order)}` })),
   ];
+  const purchaseKeys = purchaseOrders.map((order) => `purchase:${order.id}`);
+  const selectedPurchaseCount = selectedKeys.filter((key) => key.startsWith('purchase:')).length;
+  // 모두 선택 / 모두 해제 for the 발주서 group (added in list order, after what is already chosen).
+  const toggleAllPurchases = () =>
+    setSelectedKeys((current) =>
+      purchaseKeys.every((key) => current.includes(key))
+        ? current.filter((key) => !key.startsWith('purchase:'))
+        : [...current, ...purchaseKeys.filter((key) => !current.includes(key))],
+    );
 
   const toggleKey = (key: string) => {
     setSelectedKeys((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
@@ -5876,12 +5916,35 @@ function DocumentBatchPrintModal({
         )}
         {!scheduleOnly && (
           <div className="mt-5 grid gap-2">
-            {documentOptions.map((option) => (
+            {documentOptions.filter((option) => !option.key.startsWith('purchase:')).map((option) => (
               <label key={option.key} className="flex cursor-pointer items-center gap-3 rounded-md border border-[#d5dde2] bg-[#f8fbfc] px-3 py-3 text-sm font-semibold">
                 <input type="checkbox" checked={selectedKeys.includes(option.key)} onChange={() => toggleKey(option.key)} />
                 <span>{option.label}</span>
               </label>
             ))}
+            {purchaseOrders.length > 0 && (
+              <DocumentGroup
+                title="발주서"
+                count={purchaseOrders.length}
+                note={selectedPurchaseCount > 0 ? `${selectedPurchaseCount}개 선택` : undefined}
+                open={isPurchaseGroupOpen}
+                active={selectedPurchaseCount > 0}
+                onToggle={() => setIsPurchaseGroupOpen((open) => !open)}
+              >
+                <button type="button" onClick={toggleAllPurchases} className="justify-self-end px-1 text-xs font-bold text-[#38a9bd] hover:underline">
+                  {selectedPurchaseCount === purchaseOrders.length ? '모두 해제' : '모두 선택'}
+                </button>
+                {purchaseOrders.map((order) => {
+                  const key = `purchase:${order.id}`;
+                  return (
+                    <label key={key} className="flex cursor-pointer items-center gap-3 rounded-md border border-[#d5dde2] bg-white px-3 py-2.5 text-sm font-semibold">
+                      <input type="checkbox" aria-label={`발주서 - ${purchaseDocumentTitle(order)}`} checked={selectedKeys.includes(key)} onChange={() => toggleKey(key)} />
+                      <span className="truncate">{purchaseDocumentTitle(order)}</span>
+                    </label>
+                  );
+                })}
+              </DocumentGroup>
+            )}
           </div>
         )}
         <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
