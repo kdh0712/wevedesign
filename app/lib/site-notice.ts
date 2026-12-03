@@ -1,6 +1,7 @@
 // 공사안내문 (서류 출력 → 공사안내문): the notice put up for the neighbours, made from the company's form (공사안내문.docx)
-// with its yellow blanks filled from the site and the 공정표. 공사 내용 and 소음이 심한 날 start from the 공정표 and can be
-// typed over on the 서류 출력 tab (saved on the estimate version as noticeJson). Pure, so the tests load it directly.
+// with its yellow blanks filled from the site and the 공정표. 공사 내용 is picked from the 견적서's 공사 (and typed on after
+// them) and 소음이 심한 날 starts from the 공정표 and can be typed over, on the 서류 출력 tab (saved on the estimate version
+// as noticeJson). Pure, so the tests load it directly.
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -35,13 +36,34 @@ export type NoticeTask = { name?: unknown; startDate?: unknown; endDate?: unknow
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-// 공사 내용: the 공정표 task names in the order they start, each once.
-export function noticeWorkNames(tasks: readonly NoticeTask[]): string {
-  const named = tasks
-    .map((task, index) => ({ name: text(task.name), start: text(task.startDate), index }))
-    .filter((task) => task.name)
-    .sort((a, b) => (a.start === b.start ? a.index - b.index : a.start < b.start ? -1 : 1));
-  return [...new Set(named.map((task) => task.name))].join(',');
+// A 견적서 공사 as the notice names it: 철거공사 → 철거. One letter left is the trade (목공사 → 목공).
+export function noticeWorkName(category: unknown): string {
+  const name = text(category);
+  const stripped = name.replace(/\s*공사$/, '').trim();
+  if (!stripped) return name;
+  return stripped.length === 1 ? `${stripped}공` : stripped;
+}
+
+export type NoticeEstimateLine = { category?: unknown; process?: unknown; name?: unknown };
+
+// The 공사 to pick 공사 내용 from: those of the 견적서 갑지 (lines with a 품명, by 카테고리 or else 공정), in order, each once.
+export function estimateWorkNames(lines: readonly NoticeEstimateLine[]): string[] {
+  const names = lines
+    .filter((line) => text(line.name))
+    .map((line) => noticeWorkName(text(line.category) || text(line.process) || '기타 공사'))
+    .filter(Boolean);
+  return [...new Set(names)];
+}
+
+// A click on a 공사 in the picker: added at the end, or taken out when it is in.
+export function toggleWorkPick(picks: readonly string[], name: string): string[] {
+  return picks.includes(name) ? picks.filter((pick) => pick !== name) : [...picks, name];
+}
+
+// 공사 내용 as printed: the picked 공사, then what was typed after them, a comma and a space between.
+export function noticeWorksText({ workPicks, workExtra }: { workPicks: readonly string[]; workExtra: string }): string {
+  const extra = workExtra.replace(/^[\s,]+/, '').trim();
+  return [...workPicks, extra].filter(Boolean).join(', ');
 }
 
 const nextDay = (key: string) => {
@@ -106,17 +128,23 @@ export function noisyDaysParts(value: string): Array<{ text: string; bold: boole
   }, []);
 }
 
-// What was typed over the 공정표 on the 서류 출력 tab; null follows the 공정표.
-export type NoticeTerms = { works: string | null; noisyDays: string | null };
+// Set on the 서류 출력 tab: the 공사 picked for 공사 내용 (in the order picked) and what was typed after them, and the
+// 소음이 심한 날 typed over the 공정표 (null follows the 공정표).
+export type NoticeTerms = { workPicks: string[]; workExtra: string; noisyDays: string | null };
 
 export function emptyNoticeTerms(): NoticeTerms {
-  return { works: null, noisyDays: null };
+  return { workPicks: [], workExtra: '', noisyDays: null };
 }
 
 export function normalizeNoticeTerms(value: unknown): NoticeTerms {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const typed = (field: unknown) => (typeof field === 'string' && field.trim() ? field.trim().slice(0, 200) : null);
-  return { works: typed(source.works), noisyDays: typed(source.noisyDays) };
+  const picks = Array.isArray(source.workPicks)
+    ? [...new Set(source.workPicks.map((pick) => text(pick).slice(0, 40)).filter(Boolean))].slice(0, 40)
+    : [];
+  // Saved before the picks (a typed 공사 내용 as works): kept as the typed part.
+  const extra = typed(source.workExtra) ?? (Array.isArray(source.workPicks) ? null : typed(source.works));
+  return { workPicks: picks, workExtra: extra ?? '', noisyDays: typed(source.noisyDays) };
 }
 
 export type NoticeFields = { unit: string; ho: string; period: string; works: string; noisyDays: string };
@@ -142,7 +170,7 @@ export function noticeFields({
     unit,
     ho,
     period: noticePeriodText(scheduleStart, scheduleEnd),
-    works: terms.works ?? noticeWorkNames(tasks),
+    works: noticeWorksText(terms),
     noisyDays: terms.noisyDays ?? formatNoticeDays(demolitionDays(tasks, holidays)),
   };
 }

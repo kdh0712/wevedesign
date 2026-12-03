@@ -73,7 +73,7 @@ import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
-import { demolitionDays, emptyNoticeTerms, formatNoticeDays, normalizeNoticeTerms, noticeFields, noticeWorkNames, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
+import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, normalizeNoticeTerms, noticeFields, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
 import { REFERENCE_NOTE, documentNote, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
@@ -4761,7 +4761,7 @@ export default function EstimateWorkspacePage() {
                 <SiteNoticePanel
                   terms={noticeTerms}
                   onChange={setNoticeTerms}
-                  autoWorks={noticeWorkNames(noticeTasks)}
+                  estimateWorks={estimateWorkNames(lines)}
                   autoNoisyDays={formatNoticeDays(demolitionDays(noticeTasks, holidays))}
                 />
               )}
