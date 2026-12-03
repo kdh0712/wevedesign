@@ -389,3 +389,8 @@ export function normalizePurchaseForm(kind: unknown, value: unknown, makeId: Mak
   if (kind === 'bath') return normalizeBathForm(value, makeId);
   return null;
 }
+
+// The name an order goes by in 서류 출력 (the 발주서 group there, and the PDF file name).
+export function purchaseDocumentTitle(order: { title?: string; vendorName?: string }): string {
+  return (order.title || '').trim() || (order.vendorName || '').trim() || '무제';
+}
