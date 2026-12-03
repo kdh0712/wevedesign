@@ -2050,7 +2050,7 @@ export default function WeveDesignLanding({
         </section>
 
         <section id="faq" className="scroll-reveal bg-[#fffdf8] px-4 py-16 md:px-8 md:py-24">
-          <div className="mx-auto max-w-6xl">
+          <div className="mx-auto max-w-7xl">
             <div className="grid gap-4 lg:grid-cols-[0.48fr_1fr] lg:items-end lg:gap-10">
               <div>
                 <p className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">FAQ</p>
