@@ -31,6 +31,7 @@ import { commonOptionsForSave, sanitizeCommonOptions } from '../../../lib/estima
 import { normalizeOverheadRate, overheadAmount } from '../../../lib/estimate-overhead';
 import { normalizeContractTerms } from '../../../lib/contract-document';
 import { normalizeNoticeTerms } from '../../../lib/site-notice';
+import { isPurchaseFormKind, normalizePurchaseForm } from '../../../lib/purchase-forms';
 import { estimateLineAmount } from '../../../lib/estimate-reference';
 import {
   applyMaterialSettingsOp,
@@ -134,6 +135,8 @@ type PurchaseOrder = {
   headerMergeLabel?: string;
   headerMergeColumns?: string[];
   items?: PurchaseOrderItem[];
+  formKind?: string;
+  form?: unknown;
 };
 
 type PurchaseOrderTemplatePreset = {
@@ -924,9 +927,13 @@ function normalizePurchaseOrders(orders: PurchaseOrder[]) {
           ? order.headerMergeColumns.map((column) => String(column || '')).filter((column) => columnKeys.includes(column))
           : [],
         items,
+        // 도어 발주서 / 마감 리스트 / 욕실 설비 발주서 (app/lib/purchase-forms.ts).
+        ...(isPurchaseFormKind(order.formKind)
+          ? { formKind: order.formKind, form: normalizePurchaseForm(order.formKind, order.form, () => `${id}-${Math.random().toString(36).slice(2, 10)}`) }
+          : {}),
       };
     })
-    .filter((order) => order.title || order.vendorName || order.memo || order.items.length > 0);
+    .filter((order) => order.title || order.vendorName || order.memo || order.items.length > 0 || 'formKind' in order);
 }
 
 function normalizePurchaseOrderTemplatePresets(presets: PurchaseOrderTemplatePreset[]) {

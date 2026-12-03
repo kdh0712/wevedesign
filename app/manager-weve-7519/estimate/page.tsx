@@ -73,6 +73,8 @@ import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
+import { PurchaseFormEditor, PurchaseFormPrintPage, makePurchaseFormId } from './purchase-forms';
+import { isPurchaseFormKind, normalizePurchaseForm, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
 import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, normalizeNoticeTerms, noticeFields, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
@@ -204,6 +206,9 @@ type PurchaseOrder = {
   headerMergeLabel?: string;
   headerMergeColumns?: PurchaseOrderTableColumn[];
   items: PurchaseOrderItem[];
+  // 도어 발주서 / 마감 리스트 / 욕실 설비 발주서 (app/lib/purchase-forms.ts); missing on a 기타 발주서 (the table above).
+  formKind?: PurchaseFormKind;
+  form?: PurchaseFormData | null;
 };
 
 type PurchaseOrderTableColumn = 'category' | 'modelName' | 'spec' | 'quantity' | 'unit' | 'amount' | 'note';
@@ -603,18 +608,6 @@ const defaultPurchaseOrderTemplatePresets: PurchaseOrderTemplatePreset[] = [
     headerMergeLabel: '구분',
     headerMergeColumns: ['category', 'modelName'],
   },
-  {
-    id: 'preset-door-set',
-    name: '도어 발주 템플릿',
-    templateKey: 'doorSet',
-    columnLabels: purchaseOrderTemplates.doorSet,
-    visibleColumns: defaultPurchaseOrderVisibleColumns.doorSet,
-    columnWidths: { ...purchaseOrderColumnWidthValues, category: '16', modelName: '24', spec: '24', unit: '16', quantity: '12', note: '20' },
-    cellAlignments: { ...purchaseOrderDefaultCellAlignments, category: 'left', modelName: 'center', spec: 'center', unit: 'center', quantity: 'center', note: 'center' },
-    mergeSameCategory: false,
-    headerMergeLabel: '',
-    headerMergeColumns: [],
-  },
 ];
 
 const emptyPurchaseOrder = (title = '새 발주서'): PurchaseOrder => ({
@@ -701,6 +694,7 @@ export default function EstimateWorkspacePage() {
   const [editingPurchaseItemId, setEditingPurchaseItemId] = useState('');
   const [isPurchaseTemplateEditorOpen, setIsPurchaseTemplateEditorOpen] = useState(false);
   const [purchaseOrderTemplatePresets, setPurchaseOrderTemplatePresets] = useState<PurchaseOrderTemplatePreset[]>(defaultPurchaseOrderTemplatePresets);
+  const [isPurchaseAddMenuOpen, setIsPurchaseAddMenuOpen] = useState(false);
   const [selectedPurchaseTemplatePresetId, setSelectedPurchaseTemplatePresetId] = useState(defaultPurchaseOrderTemplatePresets[0].id);
   const [purchaseTemplateNameDraft, setPurchaseTemplateNameDraft] = useState('');
   const [extraItems, setExtraItems] = useState<ExtraItem[]>([emptyExtraItem()]);
@@ -2272,10 +2266,13 @@ export default function EstimateWorkspacePage() {
     }
   };
 
-  const addPurchaseOrder = () => {
-    const nextOrder = emptyPurchaseOrder(`발주서 ${purchaseOrders.length + 1}`);
+  // [+ 추가]: one of the three forms, or (no kind) a 기타 발주서 on the free table.
+  const addPurchaseOrder = (kind?: PurchaseFormKind) => {
+    const base = emptyPurchaseOrder(kind ? purchaseFormTitle(kind) : `발주서 ${purchaseOrders.length + 1}`);
+    const nextOrder: PurchaseOrder = kind ? { ...base, formKind: kind, form: normalizePurchaseForm(kind, null, makePurchaseFormId) } : base;
     setPurchaseOrders((current) => [...current, nextOrder]);
     setSelectedPurchaseOrderId(nextOrder.id);
+    setIsPurchaseAddMenuOpen(false);
     setActiveTab('purchase');
   };
 
@@ -4332,10 +4329,24 @@ export default function EstimateWorkspacePage() {
                   <h2 className="text-xl font-semibold">발주서 리스트</h2>
                   <p className="mt-1 text-sm leading-6 text-[#60717d]">업체별 발주 내용을 저장하고 관리합니다.</p>
                 </div>
-                <button type="button" onClick={addPurchaseOrder} className="inline-flex items-center gap-2 rounded-md bg-[#171512] px-3 py-2 text-sm font-semibold text-white">
-                  <Plus size={15} />
-                  추가
-                </button>
+                <div className="relative">
+                  <button type="button" onClick={() => setIsPurchaseAddMenuOpen((open) => !open)} aria-expanded={isPurchaseAddMenuOpen} className="inline-flex items-center gap-2 rounded-md bg-[#171512] px-3 py-2 text-sm font-semibold text-white">
+                    <Plus size={15} />
+                    추가
+                  </button>
+                  {isPurchaseAddMenuOpen && (
+                    <div role="menu" className="absolute right-0 z-20 mt-1 grid w-48 gap-0.5 rounded-md border border-[#d5dde2] bg-white p-1 text-sm shadow-lg">
+                      {(['door', 'finish', 'bath'] as const).map((kind) => (
+                        <button key={kind} type="button" role="menuitem" onClick={() => addPurchaseOrder(kind)} className="rounded px-3 py-2 text-left font-semibold hover:bg-[#edf8fb]">
+                          {purchaseFormTitle(kind)}
+                        </button>
+                      ))}
+                      <button type="button" role="menuitem" onClick={() => addPurchaseOrder()} className="rounded px-3 py-2 text-left text-[#4d5d66] hover:bg-[#edf8fb]">
+                        기타 발주서 <span className="text-xs text-[#8a979f]">(자유 표)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="mt-4 grid max-h-[calc(100vh-340px)] gap-2 overflow-y-auto pr-1">
                 {purchaseOrders.map((order) => {
@@ -4370,13 +4381,24 @@ export default function EstimateWorkspacePage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-semibold">발주서 작성</h2>
-                      <p className="mt-1 text-sm leading-6 text-[#60717d]">모델명, 업체명, 규격, 개수, 날짜를 입력하면 아래 발주 틀에 정리됩니다.</p>
+                      <p className="mt-1 text-sm leading-6 text-[#60717d]">
+                        {selectedPurchaseOrder.formKind
+                          ? `${purchaseFormTitle(selectedPurchaseOrder.formKind)} 양식의 노란 칸을 채우면 그대로 인쇄됩니다.`
+                          : '모델명, 업체명, 규격, 개수, 날짜를 입력하면 아래 발주 틀에 정리됩니다.'}
+                      </p>
                     </div>
                   </div>
 
                   <div className="mt-4 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="min-w-0">
-
+                  {selectedPurchaseOrder.formKind ? (
+                    <PurchaseFormEditor
+                      order={selectedPurchaseOrder}
+                      siteName={selectedSite?.title || ''}
+                      onChange={(form) => updatePurchaseOrder(selectedPurchaseOrder.id, { form })}
+                    />
+                  ) : (
+                  <>
                   <div className="mt-4 rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
@@ -4518,6 +4540,8 @@ export default function EstimateWorkspacePage() {
                       </table>
                     )}
                   </div>
+                  </>
+                  )}
                     </div>
 
                     <aside className="h-fit rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-4 shadow-sm 2xl:sticky 2xl:top-24">
@@ -4552,13 +4576,14 @@ export default function EstimateWorkspacePage() {
                           메모
                           <textarea value={selectedPurchaseOrder.memo} onChange={(event) => updatePurchaseOrder(selectedPurchaseOrder.id, { memo: event.target.value })} rows={5} className="min-w-0 resize-none rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm text-[#171512] outline-none focus:border-[#38a9bd]" />
                         </label>
+                        {!selectedPurchaseOrder.formKind && (
                         <div className="border-t border-[#d5dde2] pt-3">
                           <label className="grid gap-1 text-xs font-bold text-[#60717d]">
                             발주서 템플릿
                             <select value={selectedPurchaseOrder.templateKey} onChange={(event) => updatePurchaseOrderTemplate(selectedPurchaseOrder.id, event.target.value as PurchaseOrder['templateKey'])} className="min-w-0 rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm text-[#171512] outline-none focus:border-[#38a9bd]">
                               <option value="modelSpec">템플릿1 · 구분/모델명/규격</option>
                               <option value="subType">템플릿2 · 구분 통합/종류</option>
-                              <option value="doorSet">도어 템플릿 · 프레임/도어 세트</option>
+                              {selectedPurchaseOrder.templateKey === 'doorSet' && <option value="doorSet">도어 템플릿 · 프레임/도어 세트 (예전 양식)</option>}
                               <option value="custom">사용자 지정</option>
                             </select>
                           </label>
@@ -4599,13 +4624,16 @@ export default function EstimateWorkspacePage() {
                             </p>
                           </div>
                         </div>
+                        )}
                       </div>
+                      {!selectedPurchaseOrder.formKind && (
                       <div className="mt-4 rounded-lg border border-[#edf2f5] bg-white p-3">
                         <p className="text-[11px] font-bold text-[#60717d]">현재 발주 금액</p>
                         <p title={formatMoney(selectedPurchaseOrder.items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0))} className="mt-1 text-xl font-bold text-[#171512]">
                           {formatCompactMoney(selectedPurchaseOrder.items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0))}
                         </p>
                       </div>
+                      )}
                     </aside>
                   </div>
                 </>
@@ -5407,7 +5435,7 @@ export default function EstimateWorkspacePage() {
                     >
                       <option value="modelSpec">템플릿1 · 구분/모델명/규격</option>
                       <option value="subType">템플릿2 · 구분 머리글 병합/종류</option>
-                      <option value="doorSet">도어 템플릿 · 프레임/도어 세트</option>
+                      {selectedPurchaseOrder.templateKey === 'doorSet' && <option value="doorSet">도어 템플릿 · 프레임/도어 세트 (예전 양식)</option>}
                       <option value="custom">사용자 지정</option>
                     </select>
                   </label>
@@ -6230,7 +6258,8 @@ function formatQuantityWithUnit(quantity: number, unit: string) {
   return [hasQuantity ? formatNumber(quantity) : '', unit || ''].filter(Boolean).join('');
 }
 
-function PurchaseOrderPrintPage({ order }: { order: PurchaseOrder; site?: Site }) {
+function PurchaseOrderPrintPage({ order, site }: { order: PurchaseOrder; site?: Site }) {
+  if (order.formKind) return <PurchaseFormPrintPage order={order} siteName={site?.title || ''} />;
   const labels = getPurchaseOrderLabels(order);
   const visibleColumns = getPurchaseOrderVisibleColumns(order);
   const total = order.items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
@@ -8276,6 +8305,8 @@ function hydratePurchaseOrders(orders: Partial<PurchaseOrder>[]) {
       doorModelName: String(order.doorModelName || ''),
       doorFinish: String(order.doorFinish || (templateKey === 'doorSet' ? '필름' : '')),
       doorBrand: String(order.doorBrand || ''),
+      formKind: isPurchaseFormKind(order.formKind) ? order.formKind : undefined,
+      form: isPurchaseFormKind(order.formKind) ? normalizePurchaseForm(order.formKind, order.form, makePurchaseFormId) : undefined,
       items: Array.isArray(order.items) && order.items.length
         ? order.items
             .filter((item) => item.category || item.modelName || item.spec || item.note || Number(item.quantity || 0) || Number(item.unitPrice || 0))
