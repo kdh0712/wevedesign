@@ -72,6 +72,8 @@ import { ReceiptPanel, type ReceiptLineDraft } from './receipt-panel';
 import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
+import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
+import { demolitionDays, emptyNoticeTerms, formatNoticeDays, normalizeNoticeTerms, noticeFields, noticeWorkNames, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
 import { REFERENCE_NOTE, documentNote, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
@@ -278,6 +280,8 @@ type SiteEstimate = {
   extraItemsJson?: string;
   // 서류 출력 → 계약서's 계약 조건 (app/lib/contract-document.ts); missing on versions saved before it existed.
   contractJson?: string;
+  // 서류 출력 → 공사안내문's typed 공사 내용 and 소음이 심한 날 (app/lib/site-notice.ts); missing on older versions.
+  noticeJson?: string;
   legacyWorkbooksJson?: string;
   customerEstimateTotal?: number;
   executionCostTotal?: number;
@@ -703,6 +707,8 @@ export default function EstimateWorkspacePage() {
   const [extraItemDraft, setExtraItemDraft] = useState<ExtraItem>(() => emptyExtraItem());
   // 계약 조건 of this version for the printed 계약서 (서류 출력 → 계약서).
   const [contractTerms, setContractTerms] = useState<ContractTerms>(emptyContractTerms);
+  // 공사안내문's 공사 내용 and 소음이 심한 날 when typed over the 공정표 (서류 출력 → 공사안내문).
+  const [noticeTerms, setNoticeTerms] = useState<NoticeTerms>(emptyNoticeTerms);
   const [editingExtraItemId, setEditingExtraItemId] = useState('');
   const [legacyWorkSites, setLegacyWorkSites] = useState<LegacyWorkSite[]>([]);
   const [selectedLegacyWorkSiteId, setSelectedLegacyWorkSiteId] = useState('');
@@ -843,7 +849,8 @@ export default function EstimateWorkspacePage() {
   const estimateDocumentView: 'cover' | 'summary' | 'detail' =
     documentView === 'cover' || documentView === 'summary' ? documentView : 'detail';
   const isContractView = documentView === 'contract';
-  const printPageOrientation: 'portrait' | 'landscape' = documentPurchaseOrder || isContractView ? 'portrait' : 'landscape';
+  const isNoticeView = documentView === 'notice';
+  const printPageOrientation: 'portrait' | 'landscape' = documentPurchaseOrder || isContractView || isNoticeView ? 'portrait' : 'landscape';
   // The company stamp for the 계약서, fetched with the session once a contract is shown (alone or in 여러 서류 출력).
   const contractStampUrl = useContractStamp(activeTab === 'documents' && (isContractView || isDocumentBatchOpen), () => managerFetch('/api/manager/contract-stamp'));
   // The 공정 작업 list: one card per 공사 with its 공정 under it (schedule-process-pool.ts).
@@ -867,6 +874,16 @@ export default function EstimateWorkspacePage() {
     scheduleEnd: contractScheduleEnd,
     terms: contractTerms,
     today: contractToday,
+  });
+  // The 공사안내문's values: 동·호 from the site name, the 공정표 period, task names and 철거 days (site-notice.ts).
+  const noticeTasks = calendarTasks.map((item) => ({ name: item.task.name, startDate: item.startDate, endDate: item.endDate }));
+  const noticeDocumentFields = noticeFields({
+    siteName: selectedSite?.title || selectedSite?.address || '',
+    scheduleStart: effectiveStartDate,
+    scheduleEnd: contractScheduleEnd,
+    tasks: noticeTasks,
+    holidays,
+    terms: noticeTerms,
   });
   const calendarWeeks = useMemo(
     () => Array.from({ length: Math.ceil(calendarDays.length / 7) }, (_, index) => calendarDays.slice(index * 7, index * 7 + 7)),
@@ -1000,8 +1017,8 @@ export default function EstimateWorkspacePage() {
   // Unsaved-change tracking: the load effects bump snapshotRequest after filling the editor from a saved version,
   // and the snapshot taken on that render becomes the "saved" state to compare against.
   const editorSnapshot = useMemo(
-    () => JSON.stringify({ versionType, versionLabel, memo, lines, workLines, schedule, purchaseOrders, purchaseOrderTemplatePresets, extraItems, contractTerms, holidays, constructionStartDate, overheadRate }),
-    [constructionStartDate, contractTerms, extraItems, holidays, lines, memo, overheadRate, purchaseOrderTemplatePresets, purchaseOrders, schedule, versionLabel, versionType, workLines],
+    () => JSON.stringify({ versionType, versionLabel, memo, lines, workLines, schedule, purchaseOrders, purchaseOrderTemplatePresets, extraItems, contractTerms, noticeTerms, holidays, constructionStartDate, overheadRate }),
+    [constructionStartDate, contractTerms, noticeTerms, extraItems, holidays, lines, memo, overheadRate, purchaseOrderTemplatePresets, purchaseOrders, schedule, versionLabel, versionType, workLines],
   );
   const legacySnapshot = useMemo(() => JSON.stringify(legacyWorkSites), [legacyWorkSites]);
   const hasUnsavedChanges = Boolean(savedSnapshot && (savedSnapshot.editor !== editorSnapshot || savedSnapshot.legacy !== legacySnapshot));
@@ -1200,6 +1217,7 @@ export default function EstimateWorkspacePage() {
     setPurchaseTemplateNameDraft('');
     setExtraItems(hydrateExtraItems(parseJson<Partial<ExtraItem>[]>(estimate?.extraItemsJson, [])));
     setContractTerms(normalizeContractTerms(parseJson<unknown>(estimate?.contractJson, null)));
+    setNoticeTerms(normalizeNoticeTerms(parseJson<unknown>(estimate?.noticeJson, null)));
     setPurchaseItemDraft(emptyPurchaseOrderItem());
     setEditingPurchaseItemId('');
     setExtraItemDraft(emptyExtraItem());
@@ -1561,6 +1579,7 @@ export default function EstimateWorkspacePage() {
           purchaseOrderTemplatePresets,
           extraItems,
           contractTerms,
+          noticeTerms,
           legacyWorkSites,
           holidays,
           constructionStartDate,
@@ -2084,6 +2103,7 @@ export default function EstimateWorkspacePage() {
     setSelectedPurchaseOrderId(nextPurchaseOrders[0]?.id || '');
     setExtraItems(copyCurrent && extraItems.some((item) => item.name || item.spec || item.vendorName) ? cloneExtraItems(extraItems) : []);
     setContractTerms(copyCurrent ? normalizeContractTerms(contractTerms) : emptyContractTerms());
+    setNoticeTerms(copyCurrent ? normalizeNoticeTerms(noticeTerms) : emptyNoticeTerms());
     const nextLegacyWorkSites = copyCurrent ? cloneLegacyWorkSites(legacyWorkSites) : [];
     setLegacyWorkSites(nextLegacyWorkSites);
     setSelectedLegacyWorkSiteId(nextLegacyWorkSites[0]?.id || '');
@@ -4720,6 +4740,7 @@ export default function EstimateWorkspacePage() {
                   ['summary', '갑지'],
                   ['detail', '세부내역서'],
                   ['contract', '계약서'],
+                  ['notice', '공사안내문'],
                   ...purchaseOrders.map((order) => [`purchase:${order.id}`, `발주서 - ${order.title || order.vendorName || '무제'}`]),
                 ] as [string, string][]).map(([key, label]) => (
                   <button
@@ -4735,6 +4756,14 @@ export default function EstimateWorkspacePage() {
                   </button>
                 ))}
               </div>
+              {isNoticeView && (
+                <SiteNoticePanel
+                  terms={noticeTerms}
+                  onChange={setNoticeTerms}
+                  autoWorks={noticeWorkNames(noticeTasks)}
+                  autoNoisyDays={formatNoticeDays(demolitionDays(noticeTasks, holidays))}
+                />
+              )}
               {isContractView && (
                 <ContractTermsPanel
                   terms={contractTerms}
@@ -4749,7 +4778,7 @@ export default function EstimateWorkspacePage() {
                 type="button"
                 onClick={() => {
                   // Saved as a PDF, the file is named 현장이름_서류명 (app/lib/print-file-name.ts).
-                  const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서' };
+                  const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서', notice: '공사안내문' };
                   const documentName = documentPurchaseOrder
                     ? `발주서 - ${documentPurchaseOrder.title || documentPurchaseOrder.vendorName || '무제'}`
                     : names[documentView] || '서류';
@@ -4778,7 +4807,11 @@ export default function EstimateWorkspacePage() {
             {!isDocumentBatchOpen && (
               <div className="min-w-0">
                 <div className="relative">
-                  {isContractView ? (
+                  {isNoticeView ? (
+                    <article id="estimate-print" className="grid gap-6 overflow-x-auto rounded-lg border border-[#d5dde2] bg-[#e6eef2] p-6 shadow-sm print:block print:rounded-none print:border-0 print:p-0 print:shadow-none">
+                      <SiteNoticePrintPage fields={noticeDocumentFields} />
+                    </article>
+                  ) : isContractView ? (
                     <article id="estimate-print" className="grid gap-6 overflow-x-auto rounded-lg border border-[#d5dde2] bg-[#e6eef2] p-6 shadow-sm print:block print:rounded-none print:border-0 print:p-0 print:shadow-none">
                       <ContractPrintPages fields={contractDocumentFields} stampUrl={contractStampUrl} />
                     </article>
@@ -5515,6 +5548,7 @@ export default function EstimateWorkspacePage() {
           purchaseOrders={purchaseOrders}
           extraItems={extraItems}
           contract={{ fields: contractDocumentFields, stampUrl: contractStampUrl }}
+          notice={noticeDocumentFields}
           onClose={() => setIsDocumentBatchOpen(false)}
         />
       )}
@@ -5692,6 +5726,7 @@ function DocumentBatchPrintModal({
   purchaseOrders,
   extraItems,
   contract,
+  notice,
   onClose,
 }: {
   // scheduleOnly: the 공정 달력 tab's '달력 출력' window (only the 공정표 and its options).
@@ -5710,6 +5745,8 @@ function DocumentBatchPrintModal({
   extraItems: ExtraItem[];
   // The filled 계약서 (서류 출력 → 계약서); the 공정 달력 print leaves it out.
   contract?: { fields: ContractFields; stampUrl: string };
+  // The filled 공사안내문 (서류 출력 → 공사안내문); the 공정 달력 print leaves it out.
+  notice?: NoticeFields;
   onClose: () => void;
 }) {
   const [selectedKeys, setSelectedKeys] = useState<string[]>(scheduleOnly ? ['schedule'] : ['cover', 'summary', 'detail']);
@@ -5733,6 +5770,7 @@ function DocumentBatchPrintModal({
     { key: 'summary', label: '견적 갑지' },
     { key: 'detail', label: '세부내역서' },
     ...(contract ? [{ key: 'contract', label: '계약서' }] : []),
+    ...(notice ? [{ key: 'notice', label: '공사안내문' }] : []),
     { key: 'schedule', label: scheduleLabel },
     { key: 'extras', label: '추가 사항' },
     ...purchaseOrders.map((order) => ({ key: `purchase:${order.id}`, label: `발주서 - ${order.title || order.vendorName || '무제'}` })),
@@ -5743,7 +5781,7 @@ function DocumentBatchPrintModal({
   };
 
   const orientationOfKey = (key: string): 'portrait' | 'landscape' =>
-    key === 'extras' || key === 'contract' || key.startsWith('purchase:') ? 'portrait' : 'landscape';
+    key === 'extras' || key === 'contract' || key === 'notice' || key.startsWith('purchase:') ? 'portrait' : 'landscape';
   const firstOrientation = selectedKeys.length > 0 ? orientationOfKey(selectedKeys[0]) : 'landscape';
   // Saved as a PDF, the file is named 현장이름_서류명: the 공정표, or the documents chosen (app/lib/print-file-name.ts).
   const printSelected = () => {
@@ -5840,6 +5878,7 @@ function DocumentBatchPrintModal({
             if (key === 'schedule') return <SchedulePrintPages key={key} sheets={scheduleSheets} tasks={scheduleTasks} holidays={holidaySet} startDate={startDate} site={site} />;
             if (key === 'extras') return <ExtraItemsPrintPage key={key} items={extraItems} site={site} />;
             if (key === 'contract') return contract ? <ContractPrintPages key={key} fields={contract.fields} stampUrl={contract.stampUrl} /> : null;
+            if (key === 'notice') return notice ? <SiteNoticePrintPage key={key} fields={notice} /> : null;
             if (key.startsWith('purchase:')) {
               const order = purchaseOrders.find((item) => item.id === key.replace('purchase:', ''));
               return order ? <PurchaseOrderPrintPage key={key} order={order} site={site} /> : null;
