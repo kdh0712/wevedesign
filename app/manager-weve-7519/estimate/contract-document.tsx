@@ -89,7 +89,6 @@ const pageStyle = `
        (a box as tall as the page is pushed onto the next one, leaving a blank page) and the rest of the Word margin is
        its padding. */
     #estimate-print > section.contract-page {
-      page: portraitPage;
       width: 186mm !important;
       height: 270mm !important;
       padding: 12.5mm 5.5mm 0 !important;
@@ -97,6 +96,12 @@ const pageStyle = `
       page-break-inside: avoid !important;
       box-shadow: none !important;
       border: 0 !important;
+    }
+    /* The portrait page is named only after the first printed sheet, in a batch that mixes in landscape documents: a
+       named page on the first sheet makes Chrome print a blank page before it. The first sheet takes the default
+       @page, portrait whenever the contract prints first. */
+    #estimate-print.batch-print > section.contract-page:not(:first-of-type) {
+      page: portraitPage;
     }
     #estimate-print > section.contract-page + section.contract-page {
       break-before: page;
