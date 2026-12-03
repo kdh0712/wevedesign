@@ -10,7 +10,7 @@ export type PurchaseFormKind = 'door' | 'finish' | 'bath';
 export const PURCHASE_FORM_KINDS: PurchaseFormKind[] = ['door', 'finish', 'bath'];
 
 export function purchaseFormTitle(kind: PurchaseFormKind): string {
-  return kind === 'door' ? '도어 발주서' : kind === 'finish' ? '마감 리스트' : '욕실 설비 발주서';
+  return kind === 'door' ? '도어 발주서' : kind === 'finish' ? '마감 발주서' : '욕실 설비 발주서';
 }
 
 type MakeId = () => string;
@@ -393,4 +393,23 @@ export function normalizePurchaseForm(kind: unknown, value: unknown, makeId: Mak
 // The name an order goes by in 서류 출력 (the 발주서 group there, and the PDF file name).
 export function purchaseDocumentTitle(order: { title?: string; vendorName?: string }): string {
   return (order.title || '').trim() || (order.vendorName || '').trim() || '무제';
+}
+
+// The empty '새 발주서' the 발주서 tab used to start every estimate with. The tab now starts empty (the form cards),
+// so one left untouched in a saved estimate is dropped when it is opened or saved.
+type PurchaseOrderLike = {
+  title?: string;
+  vendorName?: string;
+  memo?: string;
+  deliveryDate?: string;
+  formKind?: unknown;
+  items?: { category?: string; modelName?: string; spec?: string; note?: string; quantity?: number | string; unitPrice?: number | string }[];
+};
+export function isBlankDefaultPurchaseOrder(order: PurchaseOrderLike): boolean {
+  if (order.formKind) return false;
+  if (!['', '새 발주서'].includes((order.title || '').trim())) return false;
+  if ([order.vendorName, order.memo, order.deliveryDate].some((value) => String(value || '').trim())) return false;
+  return (order.items || []).every(
+    (item) => !item.category && !item.modelName && !item.spec && !item.note && !Number(item.quantity || 0) && !Number(item.unitPrice || 0),
+  );
 }

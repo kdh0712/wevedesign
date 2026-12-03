@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyDoorCalc,
   bathArrivalText,
+  isBlankDefaultPurchaseOrder,
   purchaseDocumentTitle,
   bathSpans,
   defaultBathForm,
@@ -27,7 +28,7 @@ const makeId = () => `id-${(next += 1)}`;
 
 test('purchaseFormTitle: the title a new order of each form gets', () => {
   assert.equal(purchaseFormTitle('door'), '도어 발주서');
-  assert.equal(purchaseFormTitle('finish'), '마감 리스트');
+  assert.equal(purchaseFormTitle('finish'), '마감 발주서');
   assert.equal(purchaseFormTitle('bath'), '욕실 설비 발주서');
 });
 
@@ -205,4 +206,17 @@ test('purchaseDocumentTitle: title, else vendor, else 무제 (서류 출력 발�
   assert.equal(purchaseDocumentTitle({ title: ' 도어 발주서 ', vendorName: '영림' }), '도어 발주서');
   assert.equal(purchaseDocumentTitle({ title: '', vendorName: '영림' }), '영림');
   assert.equal(purchaseDocumentTitle({}), '무제');
+});
+
+test('isBlankDefaultPurchaseOrder: the untouched 새 발주서 the tab used to start with, nothing else', () => {
+  const blank = { title: '새 발주서', vendorName: '', memo: '', deliveryDate: '', items: [] };
+  assert.equal(isBlankDefaultPurchaseOrder(blank), true);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, items: [{ category: '', modelName: '', spec: '', note: '', quantity: 0, unitPrice: 0 }] }), true);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, title: '타일 발주' }), false);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, vendorName: '대산' }), false);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, memo: '오전 입고' }), false);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, deliveryDate: '2026-12-16' }), false);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, items: [{ modelName: 'TA-04' }] }), false);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, items: [{ quantity: 2 }] }), false);
+  assert.equal(isBlankDefaultPurchaseOrder({ ...blank, formKind: 'door' }), false);
 });

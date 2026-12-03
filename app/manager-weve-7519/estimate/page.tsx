@@ -75,7 +75,8 @@ import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './cont
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
 import { PurchaseFormEditor, PurchaseFormPrintPage, makePurchaseFormId } from './purchase-forms';
 import { DocumentGroup } from './document-group';
-import { isPurchaseFormKind, normalizePurchaseForm, purchaseDocumentTitle, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
+import { PurchaseStartCards } from './purchase-start-cards';
+import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm, purchaseDocumentTitle, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
 import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, normalizeNoticeTerms, noticeFields, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
@@ -689,13 +690,13 @@ export default function EstimateWorkspacePage() {
   // The 공종 the 실행 내역서 table shows: null for every line, '' for lines without a 공종.
   const [workProcessFilter, setWorkProcessFilter] = useState<string | null>(null);
   const [schedule, setSchedule] = useState<ScheduleTask[]>([emptyTask()]);
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([emptyPurchaseOrder()]);
+  // Starts empty: the 발주서 tab then shows the form cards (PurchaseStartCards) to make the first one.
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [selectedPurchaseOrderId, setSelectedPurchaseOrderId] = useState('');
   const [purchaseItemDraft, setPurchaseItemDraft] = useState<PurchaseOrderItem>(() => emptyPurchaseOrderItem());
   const [editingPurchaseItemId, setEditingPurchaseItemId] = useState('');
   const [isPurchaseTemplateEditorOpen, setIsPurchaseTemplateEditorOpen] = useState(false);
   const [purchaseOrderTemplatePresets, setPurchaseOrderTemplatePresets] = useState<PurchaseOrderTemplatePreset[]>(defaultPurchaseOrderTemplatePresets);
-  const [isPurchaseAddMenuOpen, setIsPurchaseAddMenuOpen] = useState(false);
   const [selectedPurchaseTemplatePresetId, setSelectedPurchaseTemplatePresetId] = useState(defaultPurchaseOrderTemplatePresets[0].id);
   const [purchaseTemplateNameDraft, setPurchaseTemplateNameDraft] = useState('');
   const [extraItems, setExtraItems] = useState<ExtraItem[]>([emptyExtraItem()]);
@@ -811,7 +812,7 @@ export default function EstimateWorkspacePage() {
     [selectedEstimateId, selectedSiteEstimates],
   );
   const selectedPurchaseOrder = useMemo(
-    () => purchaseOrders.find((order) => order.id === selectedPurchaseOrderId) || purchaseOrders[0],
+    () => purchaseOrders.find((order) => order.id === selectedPurchaseOrderId),
     [purchaseOrders, selectedPurchaseOrderId],
   );
   const selectedPurchaseOrderLabels = selectedPurchaseOrder ? getPurchaseOrderLabels(selectedPurchaseOrder) : purchaseOrderTemplates.modelSpec;
@@ -1145,9 +1146,8 @@ export default function EstimateWorkspacePage() {
       setWorkLineDraft(emptyWorkLine());
       setEditingWorkLineId('');
       setSchedule([emptyTask()]);
-      const nextPurchaseOrders = [emptyPurchaseOrder()];
-      setPurchaseOrders(nextPurchaseOrders);
-      setSelectedPurchaseOrderId(nextPurchaseOrders[0].id);
+      setPurchaseOrders([]);
+      setSelectedPurchaseOrderId('');
       setPurchaseOrderTemplatePresets(defaultPurchaseOrderTemplatePresets);
       setSelectedPurchaseTemplatePresetId(defaultPurchaseOrderTemplatePresets[0].id);
       setPurchaseTemplateNameDraft('');
@@ -1196,7 +1196,7 @@ export default function EstimateWorkspacePage() {
     // is taken after this, so opening an estimate never counts as an unsaved change.
     const nextLines = arrangeEstimateLines(parseJson<EstimateLine[]>(estimate?.linesJson, []));
     const nextWorkLines = hydrateWorkLines(parseJson<Partial<WorkLine>[]>(estimate?.workLinesJson, []));
-    const nextPurchaseOrders = hydratePurchaseOrders(parseJson<Partial<PurchaseOrder>[]>(estimate?.purchaseOrdersJson, [emptyPurchaseOrder()]));
+    const nextPurchaseOrders = hydratePurchaseOrders(parseJson<Partial<PurchaseOrder>[]>(estimate?.purchaseOrdersJson, []));
     const nextPurchaseOrderTemplatePresets = hydratePurchaseOrderTemplatePresets(parseJson<Partial<PurchaseOrderTemplatePreset>[]>(estimate?.purchaseOrderTemplatesJson, defaultPurchaseOrderTemplatePresets));
     setLines(nextLines);
     setWorkLines(nextWorkLines.length ? nextWorkLines : deriveWorkLines(nextLines));
@@ -1239,9 +1239,8 @@ export default function EstimateWorkspacePage() {
       setLineDraft(emptyLine());
       setWorkLineDraft(emptyWorkLine());
       setEditingWorkLineId('');
-      const nextSitePurchaseOrders = [emptyPurchaseOrder()];
-      setPurchaseOrders(nextSitePurchaseOrders);
-      setSelectedPurchaseOrderId(nextSitePurchaseOrders[0].id);
+      setPurchaseOrders([]);
+      setSelectedPurchaseOrderId('');
       setPurchaseOrderTemplatePresets(defaultPurchaseOrderTemplatePresets);
       setSelectedPurchaseTemplatePresetId(defaultPurchaseOrderTemplatePresets[0].id);
       setPurchaseTemplateNameDraft('');
@@ -2095,7 +2094,7 @@ export default function EstimateWorkspacePage() {
     setSchedule(copyCurrent && schedule.some((task) => task.name) ? cloneScheduleTasks(schedule) : [emptyTask()]);
     const nextPurchaseOrders = copyCurrent && purchaseOrders.some((order) => order.title || order.vendorName || order.items.some((item) => item.modelName || item.spec))
       ? clonePurchaseOrders(purchaseOrders)
-      : [emptyPurchaseOrder()];
+      : [];
     setPurchaseOrders(nextPurchaseOrders);
     setSelectedPurchaseOrderId(nextPurchaseOrders[0]?.id || '');
     setExtraItems(copyCurrent && extraItems.some((item) => item.name || item.spec || item.vendorName) ? cloneExtraItems(extraItems) : []);
@@ -2271,11 +2270,10 @@ export default function EstimateWorkspacePage() {
 
   // [+ 추가]: one of the three forms, or (no kind) a 기타 발주서 on the free table.
   const addPurchaseOrder = (kind?: PurchaseFormKind) => {
-    const base = emptyPurchaseOrder(kind ? purchaseFormTitle(kind) : `발주서 ${purchaseOrders.length + 1}`);
+    const base = emptyPurchaseOrder(kind ? purchaseFormTitle(kind) : '기타 발주서');
     const nextOrder: PurchaseOrder = kind ? { ...base, formKind: kind, form: normalizePurchaseForm(kind, null, makePurchaseFormId) } : base;
     setPurchaseOrders((current) => [...current, nextOrder]);
     setSelectedPurchaseOrderId(nextOrder.id);
-    setIsPurchaseAddMenuOpen(false);
     setActiveTab('purchase');
   };
 
@@ -2466,12 +2464,8 @@ export default function EstimateWorkspacePage() {
   const deletePurchaseOrder = (id: string) => {
     setPurchaseOrders((current) => {
       const next = current.filter((order) => order.id !== id);
-      if (next.length === 0) {
-        const fallback = emptyPurchaseOrder();
-        setSelectedPurchaseOrderId(fallback.id);
-        return [fallback];
-      }
-      if (selectedPurchaseOrderId === id) setSelectedPurchaseOrderId(next[0].id);
+      // The last one gone, the tab is back on the form cards.
+      if (selectedPurchaseOrderId === id) setSelectedPurchaseOrderId(next[0]?.id || '');
       return next;
     });
   };
@@ -4332,26 +4326,22 @@ export default function EstimateWorkspacePage() {
                   <h2 className="text-xl font-semibold">발주서 리스트</h2>
                   <p className="mt-1 text-sm leading-6 text-[#60717d]">업체별 발주 내용을 저장하고 관리합니다.</p>
                 </div>
-                <div className="relative">
-                  <button type="button" onClick={() => setIsPurchaseAddMenuOpen((open) => !open)} aria-expanded={isPurchaseAddMenuOpen} className="inline-flex items-center gap-2 rounded-md bg-[#171512] px-3 py-2 text-sm font-semibold text-white">
+                {purchaseOrders.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPurchaseOrderId('')}
+                    aria-pressed={!selectedPurchaseOrder}
+                    className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold ${selectedPurchaseOrder ? 'bg-[#171512] text-white' : 'bg-[#38a9bd] text-white'}`}
+                  >
                     <Plus size={15} />
                     추가
                   </button>
-                  {isPurchaseAddMenuOpen && (
-                    <div role="menu" className="absolute right-0 z-20 mt-1 grid w-48 gap-0.5 rounded-md border border-[#d5dde2] bg-white p-1 text-sm shadow-lg">
-                      {(['door', 'finish', 'bath'] as const).map((kind) => (
-                        <button key={kind} type="button" role="menuitem" onClick={() => addPurchaseOrder(kind)} className="rounded px-3 py-2 text-left font-semibold hover:bg-[#edf8fb]">
-                          {purchaseFormTitle(kind)}
-                        </button>
-                      ))}
-                      <button type="button" role="menuitem" onClick={() => addPurchaseOrder()} className="rounded px-3 py-2 text-left text-[#4d5d66] hover:bg-[#edf8fb]">
-                        기타 발주서 <span className="text-xs text-[#8a979f]">(자유 표)</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
               <div className="mt-4 grid max-h-[calc(100vh-340px)] gap-2 overflow-y-auto pr-1">
+                {purchaseOrders.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-[#d5dde2] bg-[#f7fafb] p-4 text-center text-sm text-[#60717d]">아직 발주서가 없습니다. 오른쪽에서 양식을 고르세요.</p>
+                )}
                 {purchaseOrders.map((order) => {
                   const orderTotal = order.items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
                   return (
@@ -4641,7 +4631,7 @@ export default function EstimateWorkspacePage() {
                   </div>
                 </>
               ) : (
-                <div className="rounded-lg border border-dashed border-[#d5dde2] bg-[#f7fafb] p-10 text-center text-sm text-[#60717d]">발주서를 추가해주세요.</div>
+                <PurchaseStartCards hasOrders={purchaseOrders.length > 0} onCreate={addPurchaseOrder} />
               )}
             </section>
           </section>
@@ -8383,7 +8373,7 @@ function hydratePurchaseOrders(orders: Partial<PurchaseOrder>[]) {
         : [],
     };
   });
-  return next.length ? next : [emptyPurchaseOrder()];
+  return next.filter((order) => !isBlankDefaultPurchaseOrder(order));
 }
 
 function hydratePurchaseOrderTemplatePresets(presets: Partial<PurchaseOrderTemplatePreset>[]) {
