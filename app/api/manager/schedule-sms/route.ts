@@ -1,8 +1,10 @@
 import { maskPhone } from '../../../lib/alert-phones';
 import { koreaToday, parseScheduleSmsRequest } from '../../../lib/schedule-sms';
+import { maskSmsSender } from '../../../lib/sms-senders';
 import { requireManager } from '../_session';
 import { readAligoSmsConfig, sendAligoSms } from '../_aligo-sms';
 import { sendScheduleSmsBatch } from '../_schedule-sms-send';
+import { readSmsSenders } from '../_sms-senders-store';
 import {
   isScheduleSmsStoreReady,
   readScheduleSmsLog,
@@ -18,8 +20,9 @@ export const maxDuration = 60;
 const SEND_WINDOW_MS = 35_000;
 
 // 견적 작업 → 공정 일정 → 일정 문자 보내기 (spec docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md).
-// GET ?siteId=  → whether sending is set up, the saved passwords and each vendor's last send.
-// POST          → one Aligo text per vendor; receivers and the address are read from the stored records.
+// GET ?siteId=  → whether sending is set up, the saved passwords, each vendor's last send and the 담당자 list (masked).
+// POST          → one Aligo text per vendor, from the number of the vendor's 담당자; receivers, 담당자 numbers and the
+//                 address are read from the stored records.
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const fail = (error: string, status: number) => json({ error }, status);
@@ -37,8 +40,9 @@ export async function GET(request: Request) {
   const siteId = (new URL(request.url).searchParams.get('siteId') || '').trim();
   if (!siteId) return fail('현장을 먼저 선택해 주세요.', 400);
   try {
-    const log = await readScheduleSmsLog(siteId);
-    return json({ ...status, storeReady: true, ...log });
+    const [log, senders] = await Promise.all([readScheduleSmsLog(siteId), readSmsSenders()]);
+    // Each vendor's 담당자 is shown by name and masked number.
+    return json({ ...status, storeReady: true, senders: senders.map(maskSmsSender), ...log });
   } catch (error) {
     console.error('공정 일정 문자 기록 읽기 실패', error instanceof Error ? error.message : error);
     return fail('문자 발송 기록을 불러오지 못했습니다.', 500);
@@ -60,7 +64,8 @@ export async function POST(request: Request) {
   try {
     const site = await readScheduleSmsSite(body.siteId);
     if (!site) return fail('현장을 찾을 수 없습니다.', 404);
-    const previous = await readScheduleSmsLog(body.siteId);
+    // The 담당자 numbers come only from the server's list, never from the request.
+    const [previous, senders] = await Promise.all([readScheduleSmsLog(body.siteId), readSmsSenders()]);
 
     // The passwords and switch prefill the popup next time; a failed write never stops the send.
     let settingsSaved = true;
@@ -78,6 +83,7 @@ export async function POST(request: Request) {
     const { results, vendorLogs, recordFailed } = await sendScheduleSmsBatch(body, site.address, by, previous.vendors, {
       readVendor: readScheduleSmsVendor,
       sendSms: (input) => sendAligoSms(input),
+      senders,
       now: () => new Date().toISOString(),
       today: koreaToday(),
       recordVendor: (vendorId, log) => writeScheduleSmsLog(body.siteId, { vendors: { [vendorId]: log } }),

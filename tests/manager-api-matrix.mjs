@@ -200,6 +200,22 @@ for (const who of ['estimates', 'admin']) {
   await expectStatus('GET', smsPath, who, 200);
   await expectStatus('POST', '/api/manager/schedule-sms', who, (status) => status === 400 || status === 503, smsBody);
 }
+// 문자 보내는 담당자: names and masked numbers for 협력업체 and 견적 staff, full numbers and saving for the 총괄 관리자 only.
+// The admin save sends a malformed list (400 with a store, 503 locally), so it never changes the real list.
+for (const who of ['missing', 'forged', 'expired']) {
+  await expectStatus('GET', '/api/manager/sms-senders', who, 401);
+  await expectStatus('PUT', '/api/manager/sms-senders', who, 401, { senders: 'matrix' });
+}
+for (const who of ['none', 'consult', 'sites', 'sales', 'portfolio']) await expectStatus('GET', '/api/manager/sms-senders', who, 403);
+for (const who of ['estimates', 'consult', 'sites']) await expectStatus('PUT', '/api/manager/sms-senders', who, 403, { senders: 'matrix' });
+await expectStatus('GET', '/api/manager/sms-senders', 'admin', 200);
+const sendersAsStaff = await call('GET', '/api/manager/sms-senders', 'estimates');
+record(
+  'GET /api/manager/sms-senders as estimates (no full numbers)',
+  sendersAsStaff.status === 200 && (sendersAsStaff.json?.senders || []).every((sender) => !('phone' in sender)),
+  `status ${sendersAsStaff.status}`,
+);
+await expectStatus('PUT', '/api/manager/sms-senders', 'admin', (status) => status === 400 || status === 503, { senders: 'matrix' });
 
 // Each run logs in from its own test addresses so the in-memory attempt limit of earlier runs does not interfere.
 const testIp = () => `203.0.113.${Math.floor(Math.random() * 200) + 20}`;

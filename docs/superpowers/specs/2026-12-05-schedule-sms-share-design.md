@@ -103,6 +103,20 @@ KakaoTalk) with their own dates, and a way to see who has been told and which ta
   an empty recipient list, so it can never send.
 - `docs/KAKAO_BIZFORM_SETUP.md` lists the SMS settings and the fixed-IP caveat; `docs/WEVE_WORKING_RULES.md` gets the rules.
 
+## Sender per vendor (approved 2026-12-05: "업체마다 저장", "담당자를 선택하면 해당 담당자 번호로 업체에 연락이 가도록")
+
+- Vendors reply to the number a text came from, and staff split the vendors among them, so each 협력업체 saves which of our
+  담당자 texts it; that vendor's schedule texts go out from the 담당자's number.
+- The 담당자 list (name, number; at most 10) is kept by the 총괄 관리자 in 설정, stored in Firestore
+  `managerSettings/smsSenders` and served by `/api/manager/sms-senders` *(my call: a list of its own, not the staff accounts,
+  because the owner logs in without an account and not every account has a phone)*. Staff who edit 협력업체 or send
+  schedule texts see names and masked numbers only.
+- The 협력업체 form gets '문자 보낼 담당자' (`smsSenderId`, default '기본 번호'); the vendor list shows it.
+- The server resolves the number from its own list at send time (`resolveSmsSender`); a vendor with none, or with a
+  담당자 taken off the list, gets the default (`ALIGO_SCHEDULE_SENDER_PHONE`, else `ALIGO_SENDER_PHONE`). The popup shows
+  each vendor's 보내는 사람 and the confirm panel lists vendor ← 담당자; the log records `lastSent.from`.
+- Every listed number must be registered as a 발신번호 in Aligo, or Aligo refuses that vendor's text (shown as 실패).
+
 ## Not in this change
 
 - Delivery results per number (`/sms_list/`), reservations (`rdate`/`rtime`), MMS, sending to customers or staff.

@@ -58,6 +58,11 @@ test('a vendor with a landline or no phone has no mobile', () => {
   assert.equal(gone.label, '없는업체');
 });
 
+test('each vendor group carries the 담당자 saved on the vendor', () => {
+  const { groups } = groupScheduleByVendor([task(), task({ id: 't2', vendorId: 'v2' })], [{ ...vendors[0], smsSenderId: 'b' }, vendors[1]]);
+  assert.deepEqual(groups.map((group) => group.senderId), ['b', '']);
+});
+
 test('the current vendor list wins over the name and phone copied into the task', () => {
   const { groups } = groupScheduleByVendor([task({ vendorName: '옛이름', vendorPhone: '010-0000-0000' })], vendors);
   assert.equal(groups[0].label, '한결목공 · 김반장');

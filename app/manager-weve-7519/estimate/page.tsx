@@ -265,6 +265,8 @@ type Vendor = {
   phone?: string;
   service?: string;
   status?: string;
+  // Our 담당자 whose number sends this vendor the 공정 일정 texts (app/lib/sms-senders.ts).
+  smsSenderId?: string;
 };
 
 type EstimateVersionType = 'draft' | 'revision' | 'final' | 'change';

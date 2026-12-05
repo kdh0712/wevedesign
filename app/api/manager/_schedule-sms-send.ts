@@ -9,6 +9,7 @@ import {
   type ScheduleSmsRequest,
   type ScheduleSmsVendorLog,
 } from '../../lib/schedule-sms.ts';
+import { resolveSmsSender, type SmsSender } from '../../lib/sms-senders.ts';
 import type { AligoSmsInput, AligoSmsResult } from './_aligo-sms.ts';
 
 // One text per vendor (spec docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md). The receiver is the phone
@@ -16,10 +17,13 @@ import type { AligoSmsInput, AligoSmsResult } from './_aligo-sms.ts';
 // number are refused. Each vendor succeeds or fails on its own, a few at a time, and is recorded as soon as it finishes,
 // so a function cut off by its time limit still leaves a record of what went out. No new send starts after the deadline.
 
-export type StoredScheduleVendor = { name?: string; manager?: string; phone?: string; deletedAt?: unknown };
+export type StoredScheduleVendor = { name?: string; manager?: string; phone?: string; smsSenderId?: string; deletedAt?: unknown };
 export type ScheduleSmsSendDeps = {
   readVendor: (vendorId: string) => Promise<StoredScheduleVendor | null>;
   sendSms: (input: AligoSmsInput) => Promise<AligoSmsResult>;
+  // The 담당자 list (app/lib/sms-senders.ts): a vendor's text goes out from the number of the 담당자 saved on the vendor,
+  // only when that 담당자 is still on the list; otherwise from the default number.
+  senders?: SmsSender[];
   now: () => string;
   // YYYY-MM-DD in Korea, for the year shown in the dates.
   today: string;
@@ -59,10 +63,11 @@ export async function sendScheduleSmsBatch(
       return { vendorId: recipient.vendorId, ok: false, error: '문자가 2,000바이트를 넘습니다. 메모나 일정을 줄여 주세요.' };
     }
     const msgType = smsMessageType(message);
-    const sent = await deps.sendSms({ receiver, message, msgType, title: msgType === 'LMS' ? SCHEDULE_SMS_TITLE : undefined });
+    const sender = resolveSmsSender(vendor.smsSenderId, deps.senders || []);
+    const sent = await deps.sendSms({ receiver, message, msgType, title: msgType === 'LMS' ? SCHEDULE_SMS_TITLE : undefined, sender: sender?.phone });
     if (!sent.ok) return { vendorId: recipient.vendorId, ok: false, error: sent.error, ...(sent.uncertain ? { uncertain: true as const } : {}) };
     const at = deps.now();
-    const record = { at, by, tasks: recipient.tasks, testMode: sent.testMode, msgType: sent.msgType, msgId: sent.msgId };
+    const record = { at, by, tasks: recipient.tasks, testMode: sent.testMode, msgType: sent.msgType, msgId: sent.msgId, from: sender?.label || '기본 번호' };
     // A test send never replaces the last real send; a success clears the last error.
     const before = previous[recipient.vendorId];
     vendorLogs[recipient.vendorId] = sent.testMode ? { ...(before?.lastSent ? { lastSent: before.lastSent } : {}), lastTest: record } : { lastSent: record };

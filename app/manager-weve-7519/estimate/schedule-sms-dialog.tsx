@@ -23,6 +23,7 @@ import {
   type ScheduleSmsVendorInfo,
   type ScheduleSmsVendorLog,
 } from '../../lib/schedule-sms';
+import type { MaskedSmsSender } from '../../lib/sms-senders';
 
 // 공정 일정 → 일정 문자 보내기 (spec docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md). The vendors and dates
 // come from the 공정표 on screen; the server reads the phones and the address from the stored records and keeps the log.
@@ -32,8 +33,10 @@ type LoadState = {
   configured: boolean;
   testMode: boolean;
   storeReady: boolean;
-  // The sending number, masked; vendors' replies go there.
+  // The default sending number, masked; vendors without a 담당자 get texts (and reply) there.
   sender: string;
+  // Our 담당자 (name and masked number); a vendor with one saved gets its text from that number.
+  senders: MaskedSmsSender[];
   error: string;
 };
 
@@ -95,7 +98,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
   const { groups, unassigned } = useMemo(() => groupScheduleByVendor(tasks, vendors), [tasks, vendors]);
 
   const [tab, setTab] = useState<'send' | 'unassigned'>('send');
-  const [load, setLoad] = useState<LoadState>({ loading: true, configured: false, testMode: false, storeReady: false, sender: '', error: '' });
+  const [load, setLoad] = useState<LoadState>({ loading: true, configured: false, testMode: false, storeReady: false, sender: '', senders: [], error: '' });
   const [logs, setLogs] = useState<Record<string, ScheduleSmsVendorLog>>({});
   const [sitePassword, setSitePassword] = useState('');
   const [entranceEnabled, setEntranceEnabled] = useState(false);
@@ -117,7 +120,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
 
   // The saved passwords and each vendor's last send, from the server's log.
   const readLog = async (): Promise<{ state: LoadState; logs: Record<string, ScheduleSmsVendorLog>; settings: ScheduleSmsSettings | null }> => {
-    const state: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, sender: '', error: '' };
+    const state: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, sender: '', senders: [], error: '' };
     try {
       const response = await request(`/api/manager/schedule-sms?siteId=${encodeURIComponent(siteId)}`);
       const data = await readJson(response);
@@ -129,6 +132,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
           testMode: data.testMode === true,
           storeReady: data.storeReady === true,
           sender: typeof data.sender === 'string' ? data.sender : '',
+          senders: Array.isArray(data.senders) ? (data.senders as MaskedSmsSender[]) : [],
           error: typeof data.error === 'string' ? data.error : '',
         },
         logs: (data.vendors && typeof data.vendors === 'object' ? data.vendors : {}) as Record<string, ScheduleSmsVendorLog>,
@@ -172,6 +176,14 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
     setConfirming(false);
     confirmOpenedAt.current = 0;
   }, [selected, sitePassword, entranceEnabled, entrancePassword, commonMemo, memos]);
+
+  // Whose number each vendor's text goes out from: the 담당자 saved on the vendor while still on the list, else the default.
+  const senderOf = (group: ScheduleSmsVendorGroup) => load.senders.find((sender) => sender.id === group.senderId);
+  const senderName = (group: ScheduleSmsVendorGroup) => senderOf(group)?.label || '기본 번호';
+  const senderText = (group: ScheduleSmsVendorGroup) => {
+    const sender = senderOf(group);
+    return sender ? `${sender.label} (${sender.masked})` : `기본 번호${load.sender ? ` (${load.sender})` : ''}`;
+  };
 
   const shared = { address: siteAddress, sitePassword, entranceEnabled, entrancePassword, commonMemo };
   const messageFor = (group: ScheduleSmsVendorGroup) => buildScheduleSmsText(shared, group.tasks, memos[group.vendorId] || '', today);
@@ -355,7 +367,8 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                 </div>
                 {load.sender && (
                   <p className="text-xs text-[#60717d]">
-                    보내는 번호 <strong className="text-[#171512]">{load.sender}</strong> — 업체가 답장하면 이 번호로 갑니다.
+                    업체마다 협력업체에서 정한 담당자 번호로 나가고, 업체가 답장하면 그 번호로 갑니다. 담당자를 정하지 않은 업체는 기본 번호{' '}
+                    <strong className="text-[#171512]">{load.sender}</strong>로 나갑니다.
                   </p>
                 )}
                 <label className="grid gap-1">
@@ -432,6 +445,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                             <span className="min-w-0">
                               <span className="block text-sm font-semibold">{group.label}</span>
                               <span className="block text-xs text-[#60717d]">{group.mobile ? formatKoreanMobile(group.mobile) : group.phone || '번호 없음'}</span>
+                              <span className="block text-xs text-[#267d8c]">보내는 사람: {senderText(group)}</span>
                             </span>
                           </label>
                           <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[status]}`}>{STATUS_LABEL[status]}</span>
@@ -445,7 +459,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                           {!canSend && <p className="font-semibold text-red-600">협력업체에 휴대폰 번호가 없어 문자를 보낼 수 없습니다. 협력업체 탭에서 번호를 넣어 주세요.</p>}
                           {log?.lastSent && (
                             <p>
-                              {formatSentAt(log.lastSent.at)} {log.lastSent.by}님이 보냄
+                              {formatSentAt(log.lastSent.at)} {log.lastSent.by}님이 보냄{log.lastSent.from ? ` (${log.lastSent.from} 번호로)` : ''}
                               {status === 'changed' && ' — 그 뒤로 일정이 바뀌었습니다.'}
                             </p>
                           )}
@@ -521,7 +535,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                 <p id="schedule-sms-confirm" className="text-sm font-bold text-[#b42318]">
                   아래 {chosen.length}곳에 문자를 보냅니다{load.testMode ? ' (테스트 모드: 실제로는 가지 않음)' : ''}. 보낸 문자는 취소할 수 없습니다.
                 </p>
-                <p className="mt-1 text-sm text-[#2d3a42]">{chosen.map((group) => group.label).join(', ')}</p>
+                <p className="mt-1 text-sm text-[#2d3a42]">{chosen.map((group) => `${group.label} ← ${senderName(group)}`).join(', ')}</p>
                 <p className="mt-1 text-xs text-[#60717d]">
                   예상 약 {cost.won.toLocaleString()}원 ({[cost.lms ? `LMS ${cost.lms}건` : '', cost.sms ? `SMS ${cost.sms}건` : ''].filter(Boolean).join(', ')}, 부가세 별도)
                 </p>

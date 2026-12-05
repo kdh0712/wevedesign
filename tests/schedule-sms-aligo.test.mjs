@@ -60,6 +60,12 @@ test('a negative result code is a failure with Aligo’s message', async (t) => 
   assert.deepEqual(await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env), { ok: false, error: '인증오류입니다.-IP' });
 });
 
+test('a sender given for one text overrides the configured number', async (t) => {
+  const calls = stubFetch(t);
+  await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS', sender: '010-3333-4444' }, env);
+  assert.equal(calls[0].body.get('sender'), '01033334444');
+});
+
 test('a refusal from Aligo is a definite failure, a timeout or a server error is uncertain', async (t) => {
   stubFetch(t, { result_code: -101, message: '인증오류입니다.' });
   assert.equal('uncertain' in (await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env)), false);
@@ -132,8 +138,21 @@ test('each vendor gets its own message at the phone stored in 협력업체', asy
     '[위브디자인] 공정 일정 안내\n현장: 서울 성동구 아차산로 12\n일정: 12월 8일(화) ~ 12월 10일(목) 목공\n현장 비밀번호: 1234*\n추가: 오전 반입',
   );
   assert.deepEqual(vendorLogs.v1, {
-    lastSent: { at: '2026-12-05T05:00:00.000Z', by: '대표', tasks: [{ name: '목공', startDate: '2026-12-08', endDate: '2026-12-10' }], testMode: false, msgType: 'LMS', msgId: 'm1' },
+    lastSent: { at: '2026-12-05T05:00:00.000Z', by: '대표', tasks: [{ name: '목공', startDate: '2026-12-08', endDate: '2026-12-10' }], testMode: false, msgType: 'LMS', msgId: 'm1', from: '기본 번호' },
   });
+});
+
+test('each vendor’s text goes out from its 담당자’s number, and the record says whose', async () => {
+  const { sent, deps: d } = deps({
+    readVendor: async (id) => ({ v1: { ...storedVendors.v1, smsSenderId: 'b' }, v4: { name: '도배', phone: '010-2222-3333', smsSenderId: 'gone' } })[id] ?? null,
+    senders: [{ id: 'b', label: '김실장', phone: '01033334444' }],
+  });
+  const { vendorLogs } = await sendScheduleSmsBatch(request([recipient('v1'), recipient('v4')]), '주소', '대표', {}, d);
+  assert.equal(sent.find((input) => input.receiver === '01012345678').sender, '01033334444');
+  // A 담당자 taken off the list falls back to the default number.
+  assert.equal(sent.find((input) => input.receiver === '01022223333').sender, undefined);
+  assert.equal(vendorLogs.v1.lastSent.from, '김실장');
+  assert.equal(vendorLogs.v4.lastSent.from, '기본 번호');
 });
 
 test('a landline, a vendor in the 휴지통 and a missing vendor are refused without sending', async () => {

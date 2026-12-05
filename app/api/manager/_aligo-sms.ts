@@ -9,7 +9,8 @@ const ALIGO_SMS_TIMEOUT_MS = 15_000;
 type Env = Record<string, string | undefined>;
 
 export type AligoSmsConfig = { apiKey: string; userId: string; sender: string; testMode: boolean; url: string };
-export type AligoSmsInput = { receiver: string; message: string; msgType: 'SMS' | 'LMS'; title?: string };
+// sender: this text's 발신번호 (a 담당자's number from the server's list); without it the configured number is used.
+export type AligoSmsInput = { receiver: string; message: string; msgType: 'SMS' | 'LMS'; title?: string; sender?: string };
 // uncertain: no clear answer from Aligo (timeout, network error, an error page instead of its JSON), so the text may
 // have gone out and must not be offered for a plain resend.
 export type AligoSmsResult = { ok: true; msgId: string; msgType: string; testMode: boolean } | { ok: false; error: string; uncertain?: true };
@@ -35,7 +36,7 @@ export async function sendAligoSms(input: AligoSmsInput, env: Env = process.env)
   const form = new URLSearchParams();
   form.set('key', config.apiKey);
   form.set('user_id', config.userId);
-  form.set('sender', config.sender);
+  form.set('sender', input.sender?.replace(/\D/g, '') || config.sender);
   form.set('receiver', receiver);
   form.set('msg', input.message);
   form.set('msg_type', input.msgType);

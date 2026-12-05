@@ -6,7 +6,8 @@ import { normalizeKoreanMobile } from './alert-phones.ts';
 export type ScheduleSmsTask = { name: string; startDate: string; endDate: string };
 export type ScheduleSmsListedTask = ScheduleSmsTask & { id: string };
 export type ScheduleSmsSourceTask = ScheduleSmsListedTask & { vendorId: string; vendorName: string; vendorPhone: string };
-export type ScheduleSmsVendorInfo = { _id?: string; name?: string; manager?: string; phone?: string };
+// smsSenderId: our 담당자 whose number texts this vendor (app/lib/sms-senders.ts); '' = the default number.
+export type ScheduleSmsVendorInfo = { _id?: string; name?: string; manager?: string; phone?: string; smsSenderId?: string };
 
 export type ScheduleSmsVendorGroup = {
   vendorId: string;
@@ -14,6 +15,7 @@ export type ScheduleSmsVendorGroup = {
   phone: string;
   // The phone as a mobile number, or null when it cannot receive a text (landline, blank, vendor gone).
   mobile: string | null;
+  senderId: string;
   tasks: ScheduleSmsListedTask[];
 };
 
@@ -25,7 +27,8 @@ export type ScheduleSmsShared = {
   commonMemo: string;
 };
 
-export type ScheduleSmsLastSent = { at: string; by: string; tasks: ScheduleSmsTask[]; testMode?: boolean; msgType?: string; msgId?: string };
+// from: whose number it went out from (the 담당자's name, or '기본 번호').
+export type ScheduleSmsLastSent = { at: string; by: string; tasks: ScheduleSmsTask[]; testMode?: boolean; msgType?: string; msgId?: string; from?: string };
 // uncertain: Aligo gave no clear answer (timeout, error page), so the text may have gone out.
 export type ScheduleSmsLastError = { at: string; by: string; error: string; uncertain?: boolean };
 // lastSent is the last real send; a test-mode send (ALIGO_TEST_MODE) goes to lastTest, so it never counts as told.
@@ -154,7 +157,14 @@ export function groupScheduleByVendor(
       const vendor = vendors.find((item) => item._id === vendorId);
       const label = vendor ? [vendor.name, vendor.manager].map((part) => String(part || '').trim()).filter(Boolean).join(' · ') : '';
       const phone = vendor ? String(vendor.phone || '').trim() : String(task.vendorPhone || '').trim();
-      group = { vendorId, label: label || String(task.vendorName || '').trim() || '이름 없는 업체', phone, mobile: vendor ? normalizeKoreanMobile(phone) : null, tasks: [] };
+      group = {
+        vendorId,
+        label: label || String(task.vendorName || '').trim() || '이름 없는 업체',
+        phone,
+        mobile: vendor ? normalizeKoreanMobile(phone) : null,
+        senderId: String(vendor?.smsSenderId || '').trim(),
+        tasks: [],
+      };
       groups.set(vendorId, group);
     }
     group.tasks.push(listed);

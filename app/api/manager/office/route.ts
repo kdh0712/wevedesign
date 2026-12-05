@@ -94,7 +94,7 @@ const query = `{
     _id, itemName, category, quantity, unit, minQuantity, vendor, memo, createdAt
   },
   "vendors": *[_type == "officeVendor" && !defined(deletedAt)] | order(name asc)[0...100] {
-    _id, name, manager, phone, service, status, memo, createdAt
+    _id, name, manager, phone, service, status, memo, smsSenderId, createdAt
   },
   "categories": *[_type == "category"] | order(displayOrder asc, title asc) {
     _id, title, "slug": slug.current

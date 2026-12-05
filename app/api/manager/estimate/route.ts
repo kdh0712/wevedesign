@@ -215,7 +215,7 @@ const materialsGroq = `*[_type == "estimateMaterial"] | order(category asc, proc
   }`;
 const materialSettingsGroq = `*[_id == "${MATERIAL_SETTINGS_ID}"][0] ${materialSettingsProjection}`;
 const vendorsGroq = `*[_type == "officeVendor" && !defined(deletedAt)] | order(name asc)[0...300] {
-    _id, name, manager, phone, service, status, memo, createdAt
+    _id, name, manager, phone, service, status, memo, smsSenderId, createdAt
   }`;
 
 const estimateQuery = ({ siteScoped, includeMaterials }: { siteScoped: boolean; includeMaterials: boolean }) => `{
