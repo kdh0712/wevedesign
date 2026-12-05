@@ -1,0 +1,491 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Loader2, MessageSquareText, Send, UserX, X } from 'lucide-react';
+import { formatKoreanMobile } from '../../lib/alert-phones';
+import {
+  SCHEDULE_SMS_LIMITS,
+  buildScheduleSmsText,
+  estimateScheduleSmsCost,
+  formatSmsTaskLine,
+  groupScheduleByVendor,
+  koreaToday,
+  smsByteLength,
+  smsMessageType,
+  stripSmsUnsupported,
+  vendorShareStatus,
+  type ScheduleSmsSettings,
+  type ScheduleSmsSourceTask,
+  type ScheduleSmsStatus,
+  type ScheduleSmsVendorGroup,
+  type ScheduleSmsVendorInfo,
+  type ScheduleSmsVendorLog,
+} from '../../lib/schedule-sms';
+
+// 공정 일정 → 일정 문자 보내기 (spec docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md). The vendors and dates
+// come from the 공정표 on screen; the server reads the phones and the address from the stored records and keeps the log.
+
+type LoadState = {
+  loading: boolean;
+  configured: boolean;
+  testMode: boolean;
+  storeReady: boolean;
+  error: string;
+};
+
+type SendResult = { vendorId: string; ok: boolean; error?: string; sentAt?: string; testMode?: boolean };
+
+type Props = {
+  siteId: string;
+  siteAddress: string;
+  tasks: ScheduleSmsSourceTask[];
+  vendors: ScheduleSmsVendorInfo[];
+  request: (url: string, init?: RequestInit) => Promise<Response>;
+  hasUnsavedChanges: boolean;
+  isSaving: boolean;
+  onSave: () => void;
+  onEditTask: (taskId: string) => void;
+  onClose: () => void;
+};
+
+const STATUS_LABEL: Record<ScheduleSmsStatus, string> = { none: '안 보냄', sent: '보냄', changed: '보낸 뒤 일정 바뀜', failed: '실패' };
+const STATUS_STYLE: Record<ScheduleSmsStatus, string> = {
+  none: 'bg-[#edf2f5] text-[#4d5d66]',
+  sent: 'bg-[#e7f6ec] text-[#1f7a3d]',
+  changed: 'bg-[#fff3c7] text-[#8b6420]',
+  failed: 'bg-red-50 text-red-600',
+};
+
+const inputClass = 'w-full rounded-md border border-[#d5dde2] px-3 py-2 text-sm outline-none focus:border-[#38a9bd] disabled:bg-[#f7fafb] disabled:text-[#9aa8b1]';
+
+function formatSentAt(at: string) {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+const hasUnsupported = (value: string) => stripSmsUnsupported(value) !== value;
+
+async function readJson(response: Response): Promise<Record<string, unknown>> {
+  return ((await response.json().catch(() => ({}))) || {}) as Record<string, unknown>;
+}
+
+export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request, hasUnsavedChanges, isSaving, onSave, onEditTask, onClose }: Props) {
+  const today = koreaToday();
+  const { groups, unassigned } = useMemo(() => groupScheduleByVendor(tasks, vendors), [tasks, vendors]);
+
+  const [tab, setTab] = useState<'send' | 'unassigned'>('send');
+  const [load, setLoad] = useState<LoadState>({ loading: true, configured: false, testMode: false, storeReady: false, error: '' });
+  const [logs, setLogs] = useState<Record<string, ScheduleSmsVendorLog>>({});
+  const [sitePassword, setSitePassword] = useState('');
+  const [entranceEnabled, setEntranceEnabled] = useState(false);
+  const [entrancePassword, setEntrancePassword] = useState('');
+  const [commonMemo, setCommonMemo] = useState('');
+  const [memos, setMemos] = useState<Record<string, string>>({});
+  const [openMemo, setOpenMemo] = useState<Record<string, boolean>>({});
+  const [openPreview, setOpenPreview] = useState<Record<string, boolean>>({});
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [lastResults, setLastResults] = useState<SendResult[] | null>(null);
+  const [trackingWarning, setTrackingWarning] = useState('');
+  const selectionStarted = useRef(false);
+
+  // The saved passwords and each vendor's last send. The selection starts once they are known: every vendor that can
+  // receive a text and has not been sent these same dates.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let next: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, error: '' };
+      let nextLogs: Record<string, ScheduleSmsVendorLog> = {};
+      let settings: ScheduleSmsSettings | null = null;
+      try {
+        const response = await request(`/api/manager/schedule-sms?siteId=${encodeURIComponent(siteId)}`);
+        const data = await readJson(response);
+        if (!response.ok) next.error = typeof data.error === 'string' && data.error ? data.error : '발송 기록을 불러오지 못했습니다.';
+        else {
+          next = {
+            loading: false,
+            configured: data.configured === true,
+            testMode: data.testMode === true,
+            storeReady: data.storeReady === true,
+            error: typeof data.error === 'string' ? data.error : '',
+          };
+          nextLogs = (data.vendors && typeof data.vendors === 'object' ? data.vendors : {}) as Record<string, ScheduleSmsVendorLog>;
+          settings = (data.settings && typeof data.settings === 'object' ? data.settings : null) as ScheduleSmsSettings | null;
+        }
+      } catch {
+        next.error = '연결이 불안정해 발송 기록을 불러오지 못했습니다.';
+      }
+      if (cancelled) return;
+      setLoad(next);
+      setLogs(nextLogs);
+      if (settings) {
+        setSitePassword(settings.sitePassword || '');
+        setEntrancePassword(settings.entrancePassword || '');
+        setEntranceEnabled(settings.entranceEnabled === true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Read once per site; request changes identity on every page render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteId]);
+
+  useEffect(() => {
+    if (load.loading || selectionStarted.current) return;
+    selectionStarted.current = true;
+    setSelected(new Set(groups.filter((group) => group.mobile && vendorShareStatus(group.tasks, logs[group.vendorId]) !== 'sent').map((group) => group.vendorId)));
+  }, [load.loading, groups, logs]);
+
+  const shared = { address: siteAddress, sitePassword, entranceEnabled, entrancePassword, commonMemo };
+  const messageFor = (group: ScheduleSmsVendorGroup) => buildScheduleSmsText(shared, group.tasks, memos[group.vendorId] || '', today);
+
+  const sendable = groups.filter((group) => group.mobile);
+  const chosen = sendable.filter((group) => selected.has(group.vendorId));
+  const cost = estimateScheduleSmsCost(chosen.map((group) => smsMessageType(messageFor(group))));
+  const tooLong = chosen.filter((group) => smsByteLength(messageFor(group)) > SCHEDULE_SMS_LIMITS.messageBytes);
+  const typedEmoji = [sitePassword, entrancePassword, commonMemo, ...Object.values(memos)].some(hasUnsupported);
+
+  // A setup problem is shown as a banner at the top; the other reasons under the send button.
+  const setupProblem = load.loading
+    ? ''
+    : !load.storeReady
+      ? load.error || '문자 발송 기록 저장소(Firestore)가 설정되지 않아 보낼 수 없습니다.'
+      : !load.configured
+        ? '알리고 문자 설정(ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_SENDER_PHONE)이 없어 보낼 수 없습니다.'
+        : '';
+  const selectionProblem =
+    chosen.length === 0
+      ? '문자를 보낼 업체를 골라 주세요.'
+      : tooLong.length > 0
+        ? `${tooLong.map((group) => group.label).join(', ')} 문자가 2,000바이트를 넘습니다. 메모를 줄여 주세요.`
+        : '';
+  const blockReason = setupProblem || (hasUnsavedChanges ? '저장 안 된 변경이 있습니다. 먼저 저장해 주세요.' : selectionProblem);
+
+  const toggle = (vendorId: string) => {
+    setConfirming(false);
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(vendorId)) next.delete(vendorId);
+      else next.add(vendorId);
+      return next;
+    });
+  };
+
+  const send = async () => {
+    setSending(true);
+    setSendError('');
+    setTrackingWarning('');
+    try {
+      const response = await request('/api/manager/schedule-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          siteId,
+          sitePassword,
+          entranceEnabled,
+          entrancePassword,
+          commonMemo,
+          recipients: chosen.map((group) => ({
+            vendorId: group.vendorId,
+            memo: memos[group.vendorId] || '',
+            tasks: group.tasks.map(({ name, startDate, endDate }) => ({ name, startDate, endDate })),
+          })),
+        }),
+      });
+      const data = await readJson(response);
+      if (!response.ok) {
+        setSendError(typeof data.error === 'string' && data.error ? data.error : '문자를 보내지 못했습니다.');
+        return;
+      }
+      const results = (Array.isArray(data.results) ? data.results : []) as SendResult[];
+      setLastResults(results);
+      if (data.vendors && typeof data.vendors === 'object') setLogs(data.vendors as Record<string, ScheduleSmsVendorLog>);
+      if (typeof data.trackingWarning === 'string') setTrackingWarning(data.trackingWarning);
+      // The ones that went out are unchecked, so pressing send again only retries the failures.
+      const failed = new Set(results.filter((result) => !result.ok).map((result) => result.vendorId));
+      setSelected((current) => new Set(Array.from(current).filter((vendorId) => failed.has(vendorId))));
+    } catch {
+      setSendError('연결이 불안정합니다. 보냈는지 확인한 뒤 다시 시도해 주세요.');
+    } finally {
+      setSending(false);
+      setConfirming(false);
+    }
+  };
+
+  const sentCount = lastResults?.filter((result) => result.ok).length ?? 0;
+  const failedCount = lastResults ? lastResults.length - sentCount : 0;
+
+  return (
+    <div className="no-print fixed inset-0 z-40 flex items-center justify-center bg-[#171512]/45 px-4 py-6 backdrop-blur-sm">
+      <section role="dialog" aria-modal="true" aria-labelledby="schedule-sms-title" className="flex max-h-full w-full max-w-3xl flex-col rounded-xl border border-[#d5dde2] bg-white shadow-2xl">
+        <header className="flex items-start justify-between gap-4 border-b border-[#edf2f5] p-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd]">SMS</p>
+            <h2 id="schedule-sms-title" className="mt-1 text-2xl font-semibold">일정 문자 보내기</h2>
+            <p className="mt-1 text-sm text-[#60717d]">공정표에 담당자로 지정된 협력업체에 각자의 일정을 문자(SMS/LMS)로 보냅니다.</p>
+          </div>
+          <button type="button" onClick={onClose} disabled={sending} aria-label="닫기" className="rounded-full border border-[#d5dde2] p-2 text-[#60717d] hover:bg-[#f7fafb] disabled:opacity-40">
+            <X size={18} />
+          </button>
+        </header>
+
+        <div className="flex gap-1 border-b border-[#edf2f5] px-5 pt-3" role="tablist">
+          {([
+            ['send', `업체에 보내기 (${groups.length})`],
+            ['unassigned', `담당자 미정 일정 (${unassigned.length})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`-mb-px rounded-t-md border px-4 py-2 text-sm font-semibold ${tab === key ? 'border-[#edf2f5] border-b-white bg-white text-[#171512]' : 'border-transparent text-[#60717d] hover:text-[#171512]'} ${key === 'unassigned' && unassigned.length > 0 && tab !== key ? 'text-[#b25e09]' : ''}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {tab === 'unassigned' ? (
+            <div className="grid gap-2">
+              <p className="text-sm text-[#60717d]">날짜가 정해졌지만 담당 업체가 없는 일정입니다. 눌러서 담당 작업자를 지정하면 '업체에 보내기'에 나타납니다.</p>
+              {unassigned.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[#d5dde2] bg-[#f7fafb] p-5 text-sm text-[#60717d]">담당자가 정해지지 않은 일정이 없습니다.</div>
+              ) : (
+                unassigned.map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => onEditTask(task.id)}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-[#ead9b9] bg-[#fffdf8] px-4 py-3 text-left hover:border-[#c6a25d]"
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <UserX size={16} className="text-[#b25e09]" />
+                      {formatSmsTaskLine(task, today)}
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold text-[#8b6420]">담당자 지정</span>
+                  </button>
+                ))
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-5">
+              {setupProblem ? (
+                <div className="flex items-start gap-2 rounded-lg border border-[#f2c9b5] bg-[#fff6f1] px-3 py-2 text-sm text-[#a24b1c]">
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                  <span>{setupProblem}</span>
+                </div>
+              ) : (
+                !load.loading &&
+                load.testMode && (
+                  <div className="flex items-start gap-2 rounded-lg border border-[#bfe3ea] bg-[#edf8fb] px-3 py-2 text-sm text-[#267d8c]">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                    <span>테스트 모드입니다. 알리고가 요청만 확인하고 실제로 보내거나 요금을 받지 않습니다.</span>
+                  </div>
+                )
+              )}
+
+              <section className="grid gap-3 rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-4">
+                <h3 className="text-sm font-bold">모든 업체에 같이 들어가는 내용</h3>
+                <div className="grid gap-1">
+                  <span className="text-xs font-semibold text-[#60717d]">현장 주소</span>
+                  <p className="rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm">{siteAddress.trim() || <span className="text-[#b25e09]">현장 주소가 없습니다. '현장 정보 수정'에서 입력해 주세요.</span>}</p>
+                </div>
+                <label className="grid gap-1">
+                  <span className="text-xs font-semibold text-[#60717d]">현장 비밀번호</span>
+                  <input value={sitePassword} maxLength={SCHEDULE_SMS_LIMITS.password} onChange={(event) => setSitePassword(event.target.value)} placeholder="예: 1234*" className={inputClass} />
+                  {!sitePassword.trim() && <span className="text-xs font-semibold text-[#b25e09]">비밀번호 없음 — 비워 두면 문자에 '현장 비밀번호: 비밀번호 없음'으로 나갑니다.</span>}
+                </label>
+                <div className="grid gap-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-[#60717d]">1층 공동현관 비밀번호</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={entranceEnabled}
+                      aria-label="1층 공동현관 비밀번호 넣기"
+                      onClick={() => setEntranceEnabled((current) => !current)}
+                      className={`relative h-6 w-11 rounded-full transition ${entranceEnabled ? 'bg-[#38a9bd]' : 'bg-[#c9d3d9]'}`}
+                    >
+                      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${entranceEnabled ? 'left-[22px]' : 'left-0.5'}`} />
+                    </button>
+                  </div>
+                  <input
+                    value={entrancePassword}
+                    maxLength={SCHEDULE_SMS_LIMITS.password}
+                    disabled={!entranceEnabled}
+                    onChange={(event) => setEntrancePassword(event.target.value)}
+                    placeholder={entranceEnabled ? '예: #5678' : '꺼져 있으면 문자에 넣지 않습니다'}
+                    className={inputClass}
+                  />
+                  {entranceEnabled && !entrancePassword.trim() && <span className="text-xs font-semibold text-[#b25e09]">비밀번호 없음 — 비워 두면 '공동현관 비밀번호: 비밀번호 없음'으로 나갑니다.</span>}
+                </div>
+                <label className="grid gap-1">
+                  <span className="flex justify-between text-xs font-semibold text-[#60717d]">
+                    추가 안내 (모든 업체)
+                    <span>{commonMemo.length}/{SCHEDULE_SMS_LIMITS.commonMemo}</span>
+                  </span>
+                  <textarea value={commonMemo} maxLength={SCHEDULE_SMS_LIMITS.commonMemo} onChange={(event) => setCommonMemo(event.target.value)} rows={2} placeholder="예: 주차는 지하 2층만 가능합니다." className={inputClass} />
+                </label>
+                {typedEmoji && <p className="text-xs text-[#a24b1c]">이모지는 문자에서 깨지므로 빼고 보냅니다.</p>}
+              </section>
+
+              <section className="grid gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-bold">업체 {groups.length}곳</h3>
+                  {sendable.length > 0 && (
+                    <div className="flex gap-2 text-xs font-semibold">
+                      <button type="button" onClick={() => setSelected(new Set(sendable.map((group) => group.vendorId)))} className="text-[#267d8c] hover:underline">전체 선택</button>
+                      <button type="button" onClick={() => setSelected(new Set())} className="text-[#60717d] hover:underline">전체 해제</button>
+                    </div>
+                  )}
+                </div>
+                {load.loading && (
+                  <p className="flex items-center gap-2 text-sm text-[#60717d]">
+                    <Loader2 size={14} className="animate-spin text-[#38a9bd]" />
+                    발송 기록을 불러오는 중
+                  </p>
+                )}
+                {groups.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-[#d5dde2] bg-[#f7fafb] p-5 text-sm text-[#60717d]">
+                    담당 작업자가 지정된 일정이 없습니다. 일정을 눌러 '담당 작업자'를 고르면 이곳에 업체별로 나타납니다.
+                  </div>
+                ) : (
+                  groups.map((group) => {
+                    const log = logs[group.vendorId];
+                    const status = vendorShareStatus(group.tasks, log);
+                    const message = messageFor(group);
+                    const memo = memos[group.vendorId] || '';
+                    const canSend = Boolean(group.mobile);
+                    return (
+                      <article key={group.vendorId} className={`rounded-lg border p-3 ${selected.has(group.vendorId) && canSend ? 'border-[#38a9bd] bg-[#f7fdfe]' : 'border-[#d5dde2] bg-white'}`}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <label className={`flex min-w-0 items-start gap-2 ${canSend ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                            <input type="checkbox" checked={canSend && selected.has(group.vendorId)} disabled={!canSend || load.loading || sending} onChange={() => toggle(group.vendorId)} className="mt-1 h-4 w-4 accent-[#38a9bd]" />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold">{group.label}</span>
+                              <span className="block text-xs text-[#60717d]">{group.mobile ? formatKoreanMobile(group.mobile) : group.phone || '번호 없음'}</span>
+                            </span>
+                          </label>
+                          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[status]}`}>{STATUS_LABEL[status]}</span>
+                        </div>
+                        <ul className="mt-2 grid gap-0.5 pl-6 text-sm text-[#2d3a42]">
+                          {group.tasks.map((task) => (
+                            <li key={task.id}>{formatSmsTaskLine(task, today)}</li>
+                          ))}
+                        </ul>
+                        <div className="mt-1 pl-6 text-xs text-[#60717d]">
+                          {!canSend && <p className="font-semibold text-red-600">협력업체에 휴대폰 번호가 없어 문자를 보낼 수 없습니다. 협력업체 탭에서 번호를 넣어 주세요.</p>}
+                          {log?.lastSent && (
+                            <p>
+                              {formatSentAt(log.lastSent.at)} {log.lastSent.by}님이 보냄{log.lastSent.testMode ? ' (테스트)' : ''}
+                              {status === 'changed' && ' — 그 뒤로 일정이 바뀌었습니다.'}
+                            </p>
+                          )}
+                          {status === 'failed' && log?.lastError && <p className="font-semibold text-red-600">{formatSentAt(log.lastError.at)} 실패: {log.lastError.error}</p>}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2 pl-6">
+                          <button type="button" onClick={() => setOpenMemo((current) => ({ ...current, [group.vendorId]: !current[group.vendorId] }))} className="rounded-md border border-[#d5dde2] bg-white px-2.5 py-1 text-xs font-semibold text-[#4d5d66] hover:bg-[#f7fafb]">
+                            {memo.trim() ? '이 업체만 메모 (작성함)' : '이 업체만 메모'}
+                          </button>
+                          <button type="button" onClick={() => setOpenPreview((current) => ({ ...current, [group.vendorId]: !current[group.vendorId] }))} className="rounded-md border border-[#d5dde2] bg-white px-2.5 py-1 text-xs font-semibold text-[#4d5d66] hover:bg-[#f7fafb]">
+                            {openPreview[group.vendorId] ? '미리보기 닫기' : '문자 미리보기'}
+                          </button>
+                        </div>
+                        {openMemo[group.vendorId] && (
+                          <label className="mt-2 grid gap-1 pl-6">
+                            <span className="flex justify-between text-xs font-semibold text-[#60717d]">
+                              {group.label}에만 붙는 메모
+                              <span>{memo.length}/{SCHEDULE_SMS_LIMITS.vendorMemo}</span>
+                            </span>
+                            <textarea value={memo} maxLength={SCHEDULE_SMS_LIMITS.vendorMemo} rows={2} onChange={(event) => setMemos((current) => ({ ...current, [group.vendorId]: event.target.value }))} placeholder="예: 자재는 오전에 들어옵니다." className={inputClass} />
+                          </label>
+                        )}
+                        {openPreview[group.vendorId] && (
+                          <div className="mt-2 pl-6">
+                            <pre className="whitespace-pre-wrap rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-3 font-sans text-sm leading-6 text-[#171512]">{message}</pre>
+                            <p className="mt-1 text-xs text-[#60717d]">
+                              {smsMessageType(message)} · {smsByteLength(message).toLocaleString()}바이트
+                            </p>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+
+        <footer className="grid gap-2 border-t border-[#edf2f5] p-5">
+          {lastResults && (
+            <div className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${failedCount ? 'bg-red-50 text-red-700' : 'bg-[#e7f6ec] text-[#1f7a3d]'}`}>
+              {failedCount ? <AlertTriangle size={16} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
+              <span>
+                {sentCount}곳에 보냈습니다{failedCount ? `, ${failedCount}곳은 실패했습니다(업체 목록에 사유).` : '.'}
+                {lastResults.some((result) => result.ok && result.testMode) && ' 테스트 모드라 실제로는 가지 않았습니다.'}
+              </span>
+            </div>
+          )}
+          {trackingWarning && <p className="text-sm font-semibold text-[#a24b1c]">{trackingWarning}</p>}
+          {sendError && <p className="text-sm font-semibold text-red-600">{sendError}</p>}
+          {tab === 'send' && hasUnsavedChanges && !setupProblem && !load.loading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#ead9b9] bg-[#fffdf8] px-3 py-2 text-sm text-[#8b6420]">
+              <span>저장 안 된 변경이 있어 보낼 수 없습니다. 저장한 공정표대로 보냅니다.</span>
+              <button type="button" onClick={onSave} disabled={isSaving} className="rounded-md bg-[#f1c76a] px-3 py-1.5 text-sm font-semibold text-[#171512] disabled:opacity-60">
+                {isSaving ? '저장 중…' : '지금 저장'}
+              </button>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[#60717d]">
+              선택 <strong className="text-[#171512]">{chosen.length}곳</strong>
+              {chosen.length > 0 && (
+                <>
+                  {' '}· 예상 약 {cost.won.toLocaleString()}원 ({[cost.lms ? `LMS ${cost.lms}건` : '', cost.sms ? `SMS ${cost.sms}건` : ''].filter(Boolean).join(', ')}, 부가세 별도)
+                </>
+              )}
+            </p>
+            <div className="flex gap-2">
+              {confirming ? (
+                <>
+                  <button type="button" onClick={() => setConfirming(false)} disabled={sending} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold disabled:opacity-60">취소</button>
+                  <button type="button" onClick={() => void send()} disabled={sending} className="inline-flex items-center gap-2 rounded-md bg-[#d92d20] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+                    {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                    {sending ? '보내는 중…' : `${chosen.length}곳에 지금 보내기`}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold">닫기</button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(true)}
+                    disabled={Boolean(blockReason) || load.loading || tab !== 'send'}
+                    title={blockReason || undefined}
+                    className="inline-flex items-center gap-2 rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                  >
+                    <MessageSquareText size={16} />
+                    {chosen.length > 0 ? `${chosen.length}곳에 문자 보내기` : '문자 보내기'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          {confirming && !sending && <p className="text-right text-xs font-semibold text-[#d92d20]">보낸 문자는 취소할 수 없습니다. 받는 업체와 내용을 확인해 주세요.</p>}
+          {!confirming && !setupProblem && !hasUnsavedChanges && selectionProblem && !load.loading && tab === 'send' && groups.length > 0 && (
+            <p className="text-right text-xs text-[#60717d]">{selectionProblem}</p>
+          )}
+        </footer>
+      </section>
+    </div>
+  );
+}

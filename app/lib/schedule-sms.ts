@@ -44,8 +44,18 @@ export const SCHEDULE_SMS_LIMITS = {
   messageBytes: 2000,
 } as const;
 
-// Aligo FAQ (posted 2023-04), VAT extra.
+// Aligo FAQ (posted 2023-04), won per message, VAT extra.
+export const SCHEDULE_SMS_SMS_PRICE = 8.4;
 export const SCHEDULE_SMS_LMS_PRICE = 25.9;
+
+export function estimateScheduleSmsCost(types: ('SMS' | 'LMS')[]): { sms: number; lms: number; won: number } {
+  const sms = types.filter((type) => type === 'SMS').length;
+  const lms = types.length - sms;
+  return { sms, lms, won: Math.round((sms * SCHEDULE_SMS_SMS_PRICE + lms * SCHEDULE_SMS_LMS_PRICE) * 10) / 10 };
+}
+
+// Today's date in Korea (UTC+9, no daylight saving), for the year shown in the dates.
+export const koreaToday = (now: number = Date.now()) => new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 export const SCHEDULE_SMS_TITLE = '공정 일정 안내';
 const HEADLINE = `[위브디자인] ${SCHEDULE_SMS_TITLE}`;
 const NO_PASSWORD = '비밀번호 없음';

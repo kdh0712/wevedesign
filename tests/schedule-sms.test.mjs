@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   SCHEDULE_SMS_LIMITS,
   buildScheduleSmsText,
+  estimateScheduleSmsCost,
   formatSmsDate,
+  koreaToday,
   formatSmsTaskLine,
   groupScheduleByVendor,
   parseScheduleSmsRequest,
@@ -235,6 +237,16 @@ test('scheduleSmsLogFromRecord reads the settings and one field per vendor', () 
     },
   );
   assert.deepEqual(scheduleSmsLogFromRecord(null), { settings: null, vendors: {} });
+});
+
+test('koreaToday is the date in Korea, nine hours ahead of UTC', () => {
+  assert.equal(koreaToday(Date.parse('2026-12-05T14:59:00Z')), '2026-12-05');
+  assert.equal(koreaToday(Date.parse('2026-12-05T15:00:00Z')), '2026-12-06');
+});
+
+test('estimateScheduleSmsCost counts SMS and LMS at their own price', () => {
+  assert.deepEqual(estimateScheduleSmsCost(['SMS', 'LMS', 'LMS']), { sms: 1, lms: 2, won: 60.2 });
+  assert.deepEqual(estimateScheduleSmsCost([]), { sms: 0, lms: 0, won: 0 });
 });
 
 test('a missing end date in a request is the start date', () => {

@@ -1,4 +1,4 @@
-import { parseScheduleSmsRequest } from '../../../lib/schedule-sms';
+import { koreaToday, parseScheduleSmsRequest } from '../../../lib/schedule-sms';
 import { requireManager } from '../_session';
 import { readAligoSmsConfig, sendAligoSms } from '../_aligo-sms';
 import { sendScheduleSmsBatch } from '../_schedule-sms-send';
@@ -21,9 +21,6 @@ export const maxDuration = 60;
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const fail = (error: string, status: number) => json({ error }, status);
 const STORE_MISSING = '문자 보내기는 Firestore 설정이 필요합니다.';
-
-// Today's date in Korea (UTC+9, no daylight saving), for the year shown in the dates.
-const koreaToday = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 export async function GET(request: Request) {
   const access = requireManager(request, { anyOf: ['estimates'] });
