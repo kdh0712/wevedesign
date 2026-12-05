@@ -43,6 +43,8 @@ import { Panel, SITE_STATUSES, formatPhoneNumber, shortDate, statusBadgeClass } 
 import { contractSendConfirmText, progressIntroSendConfirmText } from '../lib/office-format';
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
+import { SmsSendersPanel } from './sms-senders-panel';
+import { smsSenderOptions, type MaskedSmsSender, type SmsSenderOption } from '../lib/sms-senders';
 import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
 import { DailyReportProgress, PROGRESS_BUSY_CLOSE_CONFIRM } from './daily-report-progress';
@@ -231,6 +233,8 @@ type Vendor = {
   service?: string;
   status?: string;
   memo?: string;
+  // Our 담당자 whose number sends this vendor the 공정 일정 texts (app/lib/sms-senders.ts); '' = the default number.
+  smsSenderId?: string;
   createdAt?: string;
 };
 
@@ -640,7 +644,7 @@ export default function ManagerPage() {
   const [surveyDraft, setSurveyDraft] = useState<SurveyConfig>(defaultSurveyConfig);
   const [saleForm, setSaleForm] = useState({ siteId: '', estimateId: '', customerName: '', projectTitle: '', amount: '', cost: '', status: '견적', paymentDate: '', memo: '' });
   const [inventoryForm, setInventoryForm] = useState({ itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' });
-  const [vendorForm, setVendorForm] = useState({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '' });
+  const [vendorForm, setVendorForm] = useState({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' });
   const [editingSaleId, setEditingSaleId] = useState('');
   const [editingInventoryId, setEditingInventoryId] = useState('');
   const [editingVendorId, setEditingVendorId] = useState('');
@@ -1541,9 +1545,31 @@ export default function ManagerPage() {
     setInventoryForm({ itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' });
   };
 
+  // 협력업체 form: the 담당자 whose number texts each vendor (masked), read each time the 협력업체 tab opens so a 담당자
+  // just added in 설정 shows up.
+  const [smsSenderChoices, setSmsSenderChoices] = useState<SmsSenderOption[]>([]);
+  useEffect(() => {
+    if (activeTab !== 'vendors') return;
+    let cancelled = false;
+    fetch('/api/manager/sms-senders', { headers: authHeaders() })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { senders?: MaskedSmsSender[]; defaultMasked?: string } | null) => {
+        if (!cancelled && data) setSmsSenderChoices(smsSenderOptions(data.senders || [], data.defaultMasked || ''));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+  const vendorSenderName = (id?: string) => {
+    if (!id) return '';
+    return smsSenderChoices.find((choice) => choice.value === id)?.label || '목록에 없는 담당자(기본 번호로 보냄)';
+  };
+
   const resetVendorForm = () => {
     setEditingVendorId('');
-    setVendorForm({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '' });
+    setVendorForm({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' });
   };
 
   const resetAccountForm = () => {
@@ -1695,6 +1721,7 @@ export default function ManagerPage() {
       service: vendor.service || '',
       status: vendor.status || '거래중',
       memo: vendor.memo || '',
+      smsSenderId: vendor.smsSenderId || '',
     });
     scrollToForm(vendorFormRef);
   };
@@ -2443,6 +2470,12 @@ export default function ManagerPage() {
                   { label: '업체명', value: vendorForm.name, onChange: (value) => setVendorForm({ ...vendorForm, name: value }) },
                   { label: '담당자', value: vendorForm.manager, onChange: (value) => setVendorForm({ ...vendorForm, manager: value }) },
                   { label: '연락처', value: vendorForm.phone, onChange: (value) => setVendorForm({ ...vendorForm, phone: formatPhoneNumber(value) }) },
+                  {
+                    label: '문자 보낼 담당자 (공정 일정 문자가 이 번호로 나갑니다)',
+                    value: vendorForm.smsSenderId,
+                    options: smsSenderChoices.length ? smsSenderChoices : [{ value: '', label: '기본 번호' }],
+                    onChange: (value) => setVendorForm({ ...vendorForm, smsSenderId: value }),
+                  },
                   { label: '업무 분야', value: vendorForm.service, onChange: (value) => setVendorForm({ ...vendorForm, service: value }) },
                   { label: '상태', value: vendorForm.status, onChange: (value) => setVendorForm({ ...vendorForm, status: value }) },
                   { label: '메모', value: vendorForm.memo, onChange: (value) => setVendorForm({ ...vendorForm, memo: value }), textarea: true },
@@ -2464,7 +2497,7 @@ export default function ManagerPage() {
                 items={officeData.vendors.map((item) => ({
                   key: item._id,
                   title: `${item.name || '업체명 없음'} · ${item.service || '업무 분야 없음'}`,
-                  meta: `${item.manager || '담당자 없음'} · ${item.phone || '연락처 없음'} · ${item.status || '상태 없음'}`,
+                  meta: `${item.manager || '담당자 없음'} · ${item.phone || '연락처 없음'} · ${item.status || '상태 없음'}${item.smsSenderId ? ` · 문자: ${vendorSenderName(item.smsSenderId)}` : ''}`,
                   body: item.memo,
                   action: (
                     <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
@@ -2791,6 +2824,7 @@ export default function ManagerPage() {
               </div>
             </Panel>
             {currentUser?.role === 'admin' && <AlertPhonesPanel authHeaders={() => authHeaders()} />}
+            {currentUser?.role === 'admin' && <SmsSendersPanel authHeaders={() => authHeaders()} />}
           </div>
         )}
 
@@ -5701,7 +5735,8 @@ function OfficeForm({
     textarea?: boolean;
     // A money field: thousands commas while typing (10,000); onChange gets the formatted text.
     amount?: boolean;
-    options?: string[];
+    // A plain string is both the value and the text.
+    options?: Array<string | { value: string; label: string }>;
     placeholder?: string;
     required?: boolean;
     onChange: (value: string) => void;
@@ -5733,11 +5768,14 @@ function OfficeForm({
                 onChange={(event) => field.onChange(event.target.value)}
                 className="rounded-md border border-[#d8d1c5] bg-[#fffdf8] px-3 py-2 font-normal outline-none focus:border-[#8f6f43]"
               >
-                {field.options.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
+                {field.options.map((option) => {
+                  const { value, label } = typeof option === 'string' ? { value: option, label: option } : option;
+                  return (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  );
+                })}
               </select>
             ) : field.textarea ? (
               <textarea

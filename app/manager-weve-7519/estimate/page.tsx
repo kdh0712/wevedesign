@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileSpreadsheet, GripVertical, Loader2, Plus, Printer, Save, Search, Trash2, UploadCloud, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileSpreadsheet, GripVertical, Loader2, MessageSquareText, Plus, Printer, Save, Search, Trash2, UploadCloud, X } from 'lucide-react';
 import { hasAnyPermission } from '../../lib/manager-permissions';
 import { clearStoredSession, readStoredSession, saveStoredSession, type StoredManagerUser } from '../../lib/manager-session-storage';
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
@@ -75,6 +75,7 @@ import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './cont
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
 import { PurchaseFormEditor, PurchaseFormPrintPage, makePurchaseFormId } from './purchase-forms';
 import { DocumentGroup } from './document-group';
+import { ScheduleSmsDialog } from './schedule-sms-dialog';
 import { PurchaseStartCards } from './purchase-start-cards';
 import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm, purchaseDocumentTitle, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
 import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, normalizeNoticeTerms, noticeFields, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
@@ -264,6 +265,8 @@ type Vendor = {
   phone?: string;
   service?: string;
   status?: string;
+  // Our 담당자 whose number sends this vendor the 공정 일정 texts (app/lib/sms-senders.ts).
+  smsSenderId?: string;
 };
 
 type EstimateVersionType = 'draft' | 'revision' | 'final' | 'change';
@@ -755,6 +758,7 @@ export default function EstimateWorkspacePage() {
   const [taskMenu, setTaskMenu] = useState<{ task: ScheduleTask; x: number; y: number } | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<ScheduleTask | null>(null);
   const [isSchedulePrintOpen, setIsSchedulePrintOpen] = useState(false);
+  const [isScheduleSmsOpen, setIsScheduleSmsOpen] = useState(false);
   const [documentView, setDocumentView] = useState<string>('detail');
   // 서류 출력: the 발주서 sit in one folding group, closed until opened.
   const [isPurchaseDocsOpen, setIsPurchaseDocsOpen] = useState(false);
@@ -4128,6 +4132,10 @@ export default function EstimateWorkspacePage() {
                     <Printer size={16} />
                     달력 출력
                   </button>
+                  <button type="button" onClick={() => setIsScheduleSmsOpen(true)} disabled={!selectedSite} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#171512] px-3 text-sm font-semibold text-white hover:bg-[#2d3a42] disabled:opacity-40">
+                    <MessageSquareText size={16} />
+                    일정 문자 보내기
+                  </button>
                 </div>
               </div>
 
@@ -5617,6 +5625,32 @@ export default function EstimateWorkspacePage() {
           purchaseOrders={purchaseOrders}
           extraItems={extraItems}
           onClose={() => setIsSchedulePrintOpen(false)}
+        />
+      )}
+
+      {isScheduleSmsOpen && selectedSite && (
+        <ScheduleSmsDialog
+          siteId={selectedSite._id}
+          siteAddress={selectedSite.address || ''}
+          tasks={schedule.map((task) => ({
+            id: task.id,
+            name: task.name,
+            startDate: task.startDate,
+            endDate: task.startDate ? adjustedTaskEndDate(task, holidaySet) : '',
+            vendorId: task.vendorId,
+            vendorName: task.vendorName,
+            vendorPhone: task.vendorPhone,
+          }))}
+          vendors={vendors}
+          request={managerFetch}
+          hasUnsavedChanges={hasUnsavedChanges}
+          isSaving={isSaving}
+          onSave={() => void saveEstimate()}
+          onEditTask={(taskId) => {
+            const task = schedule.find((item) => item.id === taskId);
+            if (task) setScheduleEditor(task);
+          }}
+          onClose={() => setIsScheduleSmsOpen(false)}
         />
       )}
     </main>
