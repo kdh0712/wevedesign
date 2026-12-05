@@ -165,6 +165,34 @@ export function vendorShareStatus(tasks: ScheduleSmsTask[], log: ScheduleSmsVend
   return scheduleKey(lastSent.tasks || []) === scheduleKey(tasks) ? 'sent' : 'changed';
 }
 
+// The send log (Firestore scheduleSmsLogs, one document per site): `settings` and one top-level field per vendor, so a
+// send writes only its own vendors' fields and two people sending to different vendors never overwrite each other.
+export type ScheduleSmsSettings = { sitePassword: string; entrancePassword: string; entranceEnabled: boolean };
+export type ScheduleSmsLog = { settings: ScheduleSmsSettings | null; vendors: Record<string, ScheduleSmsVendorLog> };
+
+const VENDOR_FIELD_PREFIX = 'vendor:';
+export const scheduleSmsVendorField = (vendorId: string) => `${VENDOR_FIELD_PREFIX}${vendorId}`;
+
+const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+export function scheduleSmsLogFromRecord(record: Record<string, unknown> | null): ScheduleSmsLog {
+  if (!record) return { settings: null, vendors: {} };
+  const rawSettings = record.settings;
+  const settings = isObject(rawSettings)
+    ? {
+        sitePassword: typeof rawSettings.sitePassword === 'string' ? rawSettings.sitePassword : '',
+        entrancePassword: typeof rawSettings.entrancePassword === 'string' ? rawSettings.entrancePassword : '',
+        entranceEnabled: rawSettings.entranceEnabled === true,
+      }
+    : null;
+  const vendors: Record<string, ScheduleSmsVendorLog> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (!key.startsWith(VENDOR_FIELD_PREFIX) || !isObject(value)) continue;
+    vendors[key.slice(VENDOR_FIELD_PREFIX.length)] = value as ScheduleSmsVendorLog;
+  }
+  return { settings, vendors };
+}
+
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 export function parseScheduleSmsRequest(body: unknown): { ok: true; value: ScheduleSmsRequest } | { ok: false; error: string } {

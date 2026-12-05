@@ -7,6 +7,8 @@ import {
   formatSmsTaskLine,
   groupScheduleByVendor,
   parseScheduleSmsRequest,
+  scheduleSmsLogFromRecord,
+  scheduleSmsVendorField,
   smsByteLength,
   smsMessageType,
   stripSmsUnsupported,
@@ -214,6 +216,25 @@ test('parseScheduleSmsRequest refuses what cannot be sent', () => {
   refused(request({ sitePassword: 'x'.repeat(SCHEDULE_SMS_LIMITS.password + 1) }));
   refused(request({ commonMemo: '가'.repeat(SCHEDULE_SMS_LIMITS.commonMemo + 1) }));
   refused(request({ recipients: [{ ...one, memo: '가'.repeat(SCHEDULE_SMS_LIMITS.vendorMemo + 1) }] }));
+});
+
+test('scheduleSmsLogFromRecord reads the settings and one field per vendor', () => {
+  assert.equal(scheduleSmsVendorField('v1'), 'vendor:v1');
+  const lastSent = { at: '2026-12-05T05:00:00.000Z', by: '대표', tasks: [{ name: '목공', startDate: '2026-12-08', endDate: '2026-12-10' }], msgType: 'LMS' };
+  assert.deepEqual(
+    scheduleSmsLogFromRecord({
+      _id: 's1',
+      updatedAt: '2026-12-05T05:00:00.000Z',
+      settings: { sitePassword: '1234*', entrancePassword: '#5678', entranceEnabled: true, updatedAt: 'x', updatedBy: '대표' },
+      'vendor:v1': { lastSent },
+      'vendor:v2': 'broken',
+    }),
+    {
+      settings: { sitePassword: '1234*', entrancePassword: '#5678', entranceEnabled: true },
+      vendors: { v1: { lastSent } },
+    },
+  );
+  assert.deepEqual(scheduleSmsLogFromRecord(null), { settings: null, vendors: {} });
 });
 
 test('a missing end date in a request is the start date', () => {

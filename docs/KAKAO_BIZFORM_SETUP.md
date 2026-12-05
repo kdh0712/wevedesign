@@ -123,6 +123,27 @@ Register the button as a web link named `진행 현황 보기`. The mobile link 
 
 To check the request format without sending a real message, use `ALIGO_TEST_MODE=Y` on a Preview deployment (see above). The result of every send, and its error if it failed, is stored on the progress record and shown in the site's "알림톡 발송 기록".
 
+## Schedule Text Messages to Vendors (문자)
+
+견적 작업 → 공정 일정 → **일정 문자 보내기** sends each 협력업체 on the 공정표 one text message (SMS, or LMS when it is over 90 bytes) through the Aligo **문자** API (`https://apis.aligo.in/send/`), not KakaoTalk. Nothing is sent automatically; staff pick the vendors and confirm. Rules: `docs/WEVE_WORKING_RULES.md` (Schedule Calendar), spec `docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md`.
+
+It reuses the shared values above, and needs no template:
+
+```env
+ALIGO_API_KEY=
+ALIGO_USER_ID=
+ALIGO_SENDER_PHONE=
+```
+
+- `ALIGO_SENDER_PHONE` must be a 발신번호 registered in Aligo (문자 → 발신번호 관리). The same API key serves the alimtalk and the 문자 API (one 연동형 API registration).
+- `ALIGO_TEST_MODE=Y` (Preview only, as above) adds `testmode_yn=Y`: Aligo checks the request but neither bills nor sends, and the popup shows the record as a test.
+- `ALIGO_SMS_API_URL` is optional and only for a fixed-IP relay (below); it defaults to `https://apis.aligo.in/send/`.
+- Aligo accepts API calls only from registered server IPs (신청/인증 → 발송서버 IP; a C-class range is allowed, a changing cloud IP is not). Vercel's outbound IPs change. The alimtalk already reaches Aligo from production, so the current registration probably covers the 문자 API too; if a send fails with `-101 인증오류입니다.-IP`, the IP registration is the cause, and the fix is a fixed outbound IP or a relay set in `ALIGO_SMS_API_URL`.
+- Price (Aligo FAQ, posted 2023-04): SMS 8.4원, LMS 25.9원 per message, VAT extra, from the same prepaid balance as the alimtalk. With an address, dates and codes almost every message is an LMS.
+- Emoji and some symbols are not EUC-KR and would arrive as '?'; the app removes emoji before sending.
+- '보냄' in the popup means Aligo accepted the message. Per-number delivery results are in Aligo → 전송결과조회 (final after 24 hours).
+- Firestore is required (the vendor phones, the site address and the send log `scheduleSmsLogs` are read and written by the server service account).
+
 ## Import Behavior
 
 - Endpoint: `POST /api/integrations/kakao-bizform/sync`
