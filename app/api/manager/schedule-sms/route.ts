@@ -11,8 +11,10 @@ import {
 } from '../_schedule-sms-store';
 
 export const runtime = 'nodejs';
-// Up to 50 vendors, five at a time, each Aligo call with a 15 s timeout.
+// Up to 50 vendors, five at a time, each Aligo call with a 15 s timeout. No send starts after SEND_WINDOW_MS, so the last
+// ones finish (15 s) and are recorded well inside the limit; the vendors left over come back as not attempted.
 export const maxDuration = 60;
+const SEND_WINDOW_MS = 35_000;
 
 // 견적 작업 → 공정 일정 → 일정 문자 보내기 (spec docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md).
 // GET ?siteId=  → whether sending is set up, the saved passwords and each vendor's last send.
@@ -52,30 +54,35 @@ export async function POST(request: Request) {
 
   const body = parsed.value;
   const by = access.session.name || access.session.loginId;
+  const deadline = Date.now() + SEND_WINDOW_MS;
   try {
     const site = await readScheduleSmsSite(body.siteId);
     if (!site) return fail('현장을 찾을 수 없습니다.', 404);
     const previous = await readScheduleSmsLog(body.siteId);
 
-    const { results, vendorLogs } = await sendScheduleSmsBatch(body, site.address, by, previous.vendors, {
+    // The passwords and switch prefill the popup next time; a failed write never stops the send.
+    let settingsSaved = true;
+    try {
+      await writeScheduleSmsLog(body.siteId, {
+        settings: { sitePassword: body.sitePassword, entrancePassword: body.entrancePassword, entranceEnabled: body.entranceEnabled, updatedBy: by },
+        vendors: {},
+      });
+    } catch (error) {
+      settingsSaved = false;
+      console.error('공정 일정 문자 설정 저장 실패', error instanceof Error ? error.message : error);
+    }
+
+    // Each vendor's record is written as soon as its send finishes.
+    const { results, vendorLogs, recordFailed } = await sendScheduleSmsBatch(body, site.address, by, previous.vendors, {
       readVendor: readScheduleSmsVendor,
       sendSms: (input) => sendAligoSms(input),
       now: () => new Date().toISOString(),
       today: koreaToday(),
+      recordVendor: (vendorId, log) => writeScheduleSmsLog(body.siteId, { vendors: { [vendorId]: log } }),
+      deadline,
     });
 
-    // The texts went out; a failed record write never hides that.
-    let trackingWarning = '';
-    try {
-      await writeScheduleSmsLog(body.siteId, {
-        settings: { sitePassword: body.sitePassword, entrancePassword: body.entrancePassword, entranceEnabled: body.entranceEnabled, updatedBy: by },
-        vendors: vendorLogs,
-      });
-    } catch (error) {
-      console.error('공정 일정 문자 기록 저장 실패', error instanceof Error ? error.message : error);
-      trackingWarning = '문자는 처리됐지만 발송 기록을 저장하지 못했습니다.';
-    }
-
+    const trackingWarning = recordFailed ? '문자는 처리됐지만 일부 발송 기록을 저장하지 못했습니다.' : settingsSaved ? '' : '비밀번호를 다음에 쓰도록 저장하지 못했습니다.';
     return json({ results, vendors: { ...previous.vendors, ...vendorLogs }, ...(trackingWarning ? { trackingWarning } : {}) });
   } catch (error) {
     console.error('공정 일정 문자 발송 오류', error instanceof Error ? error.message : error);

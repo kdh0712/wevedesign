@@ -9,7 +9,9 @@ import {
   estimateScheduleSmsCost,
   formatSmsTaskLine,
   groupScheduleByVendor,
+  isScheduleSmsPreselected,
   koreaToday,
+  scheduleSmsConfirmReady,
   smsByteLength,
   smsMessageType,
   stripSmsUnsupported,
@@ -33,7 +35,7 @@ type LoadState = {
   error: string;
 };
 
-type SendResult = { vendorId: string; ok: boolean; error?: string; sentAt?: string; testMode?: boolean };
+type SendResult = { vendorId: string; ok: boolean; error?: string; sentAt?: string; testMode?: boolean; uncertain?: boolean; notAttempted?: boolean };
 
 type Props = {
   siteId: string;
@@ -48,12 +50,21 @@ type Props = {
   onClose: () => void;
 };
 
-const STATUS_LABEL: Record<ScheduleSmsStatus, string> = { none: '안 보냄', sent: '보냄', changed: '보낸 뒤 일정 바뀜', failed: '실패' };
+const STATUS_LABEL: Record<ScheduleSmsStatus, string> = {
+  none: '안 보냄',
+  sent: '보냄',
+  changed: '보낸 뒤 일정 바뀜',
+  failed: '실패',
+  unknown: '확인 필요',
+  test: '테스트로만 보냄',
+};
 const STATUS_STYLE: Record<ScheduleSmsStatus, string> = {
   none: 'bg-[#edf2f5] text-[#4d5d66]',
   sent: 'bg-[#e7f6ec] text-[#1f7a3d]',
   changed: 'bg-[#fff3c7] text-[#8b6420]',
   failed: 'bg-red-50 text-red-600',
+  unknown: 'bg-[#fff1e6] text-[#b25e09]',
+  test: 'bg-[#edf8fb] text-[#267d8c]',
 };
 
 const inputClass = 'w-full rounded-md border border-[#d5dde2] px-3 py-2 text-sm outline-none focus:border-[#38a9bd] disabled:bg-[#f7fafb] disabled:text-[#9aa8b1]';
@@ -67,9 +78,15 @@ function formatSentAt(at: string) {
 
 const hasUnsupported = (value: string) => stripSmsUnsupported(value) !== value;
 
-async function readJson(response: Response): Promise<Record<string, unknown>> {
-  return ((await response.json().catch(() => ({}))) || {}) as Record<string, unknown>;
+// null when the body is not JSON (a gateway error page, a cut-off response).
+async function readJson(response: Response): Promise<Record<string, unknown> | null> {
+  const data = await response.json().catch(() => null);
+  return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
 }
+
+// Answers the server gives before it sends anything: a refused request, missing setup, an unknown site. Any other failure
+// (a 500 after sending started, a gateway timeout, a cut connection) may hide texts that went out.
+const SENT_NOTHING_STATUSES = new Set([400, 401, 403, 404, 503]);
 
 export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request, hasUnsavedChanges, isSaving, onSave, onEditTask, onClose }: Props) {
   const today = koreaToday();
@@ -92,40 +109,40 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
   const [lastResults, setLastResults] = useState<SendResult[] | null>(null);
   const [trackingWarning, setTrackingWarning] = useState('');
   const selectionStarted = useRef(false);
+  // When the confirm step opened (0 = closed), and whether a send is running: guards against a double-click confirming.
+  const confirmOpenedAt = useRef(0);
+  const sendingRef = useRef(false);
 
-  // The saved passwords and each vendor's last send. The selection starts once they are known: every vendor that can
-  // receive a text and has not been sent these same dates.
+  // The saved passwords and each vendor's last send, from the server's log.
+  const readLog = async (): Promise<{ state: LoadState; logs: Record<string, ScheduleSmsVendorLog>; settings: ScheduleSmsSettings | null }> => {
+    const state: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, error: '' };
+    try {
+      const response = await request(`/api/manager/schedule-sms?siteId=${encodeURIComponent(siteId)}`);
+      const data = await readJson(response);
+      if (!response.ok || !data) return { state: { ...state, error: typeof data?.error === 'string' && data.error ? data.error : '발송 기록을 불러오지 못했습니다.' }, logs: {}, settings: null };
+      return {
+        state: { loading: false, configured: data.configured === true, testMode: data.testMode === true, storeReady: data.storeReady === true, error: typeof data.error === 'string' ? data.error : '' },
+        logs: (data.vendors && typeof data.vendors === 'object' ? data.vendors : {}) as Record<string, ScheduleSmsVendorLog>,
+        settings: (data.settings && typeof data.settings === 'object' ? data.settings : null) as ScheduleSmsSettings | null,
+      };
+    } catch {
+      return { state: { ...state, error: '연결이 불안정해 발송 기록을 불러오지 못했습니다.' }, logs: {}, settings: null };
+    }
+  };
+
+  // The selection starts once the log is known: every vendor that can receive a text and has not been told these dates
+  // (or maybe told: 확인 필요).
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let next: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, error: '' };
-      let nextLogs: Record<string, ScheduleSmsVendorLog> = {};
-      let settings: ScheduleSmsSettings | null = null;
-      try {
-        const response = await request(`/api/manager/schedule-sms?siteId=${encodeURIComponent(siteId)}`);
-        const data = await readJson(response);
-        if (!response.ok) next.error = typeof data.error === 'string' && data.error ? data.error : '발송 기록을 불러오지 못했습니다.';
-        else {
-          next = {
-            loading: false,
-            configured: data.configured === true,
-            testMode: data.testMode === true,
-            storeReady: data.storeReady === true,
-            error: typeof data.error === 'string' ? data.error : '',
-          };
-          nextLogs = (data.vendors && typeof data.vendors === 'object' ? data.vendors : {}) as Record<string, ScheduleSmsVendorLog>;
-          settings = (data.settings && typeof data.settings === 'object' ? data.settings : null) as ScheduleSmsSettings | null;
-        }
-      } catch {
-        next.error = '연결이 불안정해 발송 기록을 불러오지 못했습니다.';
-      }
+      const read = await readLog();
       if (cancelled) return;
-      setLoad(next);
-      setLogs(nextLogs);
-      if (settings) {
-        setSitePassword(settings.sitePassword || '');
-        setEntrancePassword(settings.entrancePassword || '');
-        setEntranceEnabled(settings.entranceEnabled === true);
+      setLoad(read.state);
+      setLogs(read.logs);
+      if (read.settings) {
+        setSitePassword(read.settings.sitePassword || '');
+        setEntrancePassword(read.settings.entrancePassword || '');
+        setEntranceEnabled(read.settings.entranceEnabled === true);
       }
     })();
     return () => {
@@ -138,8 +155,14 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
   useEffect(() => {
     if (load.loading || selectionStarted.current) return;
     selectionStarted.current = true;
-    setSelected(new Set(groups.filter((group) => group.mobile && vendorShareStatus(group.tasks, logs[group.vendorId]) !== 'sent').map((group) => group.vendorId)));
+    setSelected(new Set(groups.filter((group) => group.mobile && isScheduleSmsPreselected(vendorShareStatus(group.tasks, logs[group.vendorId]))).map((group) => group.vendorId)));
   }, [load.loading, groups, logs]);
+
+  // Any change to who gets a text or what it says closes the confirm step, so what was confirmed is what goes out.
+  useEffect(() => {
+    setConfirming(false);
+    confirmOpenedAt.current = 0;
+  }, [selected, sitePassword, entranceEnabled, entrancePassword, commonMemo, memos]);
 
   const shared = { address: siteAddress, sitePassword, entranceEnabled, entrancePassword, commonMemo };
   const messageFor = (group: ScheduleSmsVendorGroup) => buildScheduleSmsText(shared, group.tasks, memos[group.vendorId] || '', today);
@@ -167,7 +190,6 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
   const blockReason = setupProblem || (hasUnsavedChanges ? '저장 안 된 변경이 있습니다. 먼저 저장해 주세요.' : selectionProblem);
 
   const toggle = (vendorId: string) => {
-    setConfirming(false);
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(vendorId)) next.delete(vendorId);
@@ -176,7 +198,26 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
     });
   };
 
+  const openConfirm = () => {
+    confirmOpenedAt.current = Date.now();
+    setConfirming(true);
+  };
+  const closeConfirm = () => {
+    confirmOpenedAt.current = 0;
+    setConfirming(false);
+  };
+
+  // The texts may or may not have gone out: nothing stays checked, and the log is read again from the server.
+  const afterUnclearSend = async (message: string) => {
+    setSendError(message);
+    setSelected(new Set());
+    const read = await readLog();
+    if (read.state.storeReady) setLogs(read.logs);
+  };
+
   const send = async () => {
+    if (sendingRef.current || !scheduleSmsConfirmReady(confirmOpenedAt.current, Date.now())) return;
+    sendingRef.current = true;
     setSending(true);
     setSendError('');
     setTrackingWarning('');
@@ -198,22 +239,27 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
         }),
       });
       const data = await readJson(response);
-      if (!response.ok) {
-        setSendError(typeof data.error === 'string' && data.error ? data.error : '문자를 보내지 못했습니다.');
+      if (!response.ok && SENT_NOTHING_STATUSES.has(response.status)) {
+        setSendError(typeof data?.error === 'string' && data.error ? data.error : '문자를 보내지 못했습니다.');
         return;
       }
-      const results = (Array.isArray(data.results) ? data.results : []) as SendResult[];
+      if (!response.ok || !data || !Array.isArray(data.results)) {
+        await afterUnclearSend('서버 응답이 끊겨 문자가 갔는지 확실하지 않습니다. 아래 상태를 다시 불러왔으니, 다시 보내기 전에 알리고 전송결과조회에서 확인해 주세요.');
+        return;
+      }
+      const results = data.results as SendResult[];
       setLastResults(results);
       if (data.vendors && typeof data.vendors === 'object') setLogs(data.vendors as Record<string, ScheduleSmsVendorLog>);
       if (typeof data.trackingWarning === 'string') setTrackingWarning(data.trackingWarning);
-      // The ones that went out are unchecked, so pressing send again only retries the failures.
-      const failed = new Set(results.filter((result) => !result.ok).map((result) => result.vendorId));
-      setSelected((current) => new Set(Array.from(current).filter((vendorId) => failed.has(vendorId))));
+      // Only the clear failures stay checked, so pressing send again never repeats a text that went out or may have.
+      const retry = new Set(results.filter((result) => !result.ok && !result.uncertain).map((result) => result.vendorId));
+      setSelected((current) => new Set(Array.from(current).filter((vendorId) => retry.has(vendorId))));
     } catch {
-      setSendError('연결이 불안정합니다. 보냈는지 확인한 뒤 다시 시도해 주세요.');
+      await afterUnclearSend('연결이 끊겨 문자가 갔는지 확실하지 않습니다. 다시 보내기 전에 알리고 전송결과조회에서 확인해 주세요.');
     } finally {
+      sendingRef.current = false;
       setSending(false);
-      setConfirming(false);
+      closeConfirm();
     }
   };
 
@@ -276,7 +322,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
               )}
             </div>
           ) : (
-            <div className="grid gap-5">
+            <fieldset disabled={sending} className="grid min-w-0 gap-5">
               {setupProblem ? (
                 <div className="flex items-start gap-2 rounded-lg border border-[#f2c9b5] bg-[#fff6f1] px-3 py-2 text-sm text-[#a24b1c]">
                   <AlertTriangle size={16} className="mt-0.5 shrink-0" />
@@ -385,11 +431,19 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                           {!canSend && <p className="font-semibold text-red-600">협력업체에 휴대폰 번호가 없어 문자를 보낼 수 없습니다. 협력업체 탭에서 번호를 넣어 주세요.</p>}
                           {log?.lastSent && (
                             <p>
-                              {formatSentAt(log.lastSent.at)} {log.lastSent.by}님이 보냄{log.lastSent.testMode ? ' (테스트)' : ''}
+                              {formatSentAt(log.lastSent.at)} {log.lastSent.by}님이 보냄
                               {status === 'changed' && ' — 그 뒤로 일정이 바뀌었습니다.'}
                             </p>
                           )}
+                          {log?.lastTest && (!log.lastSent || log.lastTest.at > log.lastSent.at) && (
+                            <p className="text-[#267d8c]">{formatSentAt(log.lastTest.at)} {log.lastTest.by}님이 테스트 모드로 보냄 (실제로는 가지 않음)</p>
+                          )}
                           {status === 'failed' && log?.lastError && <p className="font-semibold text-red-600">{formatSentAt(log.lastError.at)} 실패: {log.lastError.error}</p>}
+                          {status === 'unknown' && log?.lastError && (
+                            <p className="font-semibold text-[#b25e09]">
+                              {formatSentAt(log.lastError.at)} 갔는지 확인 필요: {log.lastError.error} 받지 못했다면 다시 체크해서 보내 주세요.
+                            </p>
+                          )}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-2 pl-6">
                           <button type="button" onClick={() => setOpenMemo((current) => ({ ...current, [group.vendorId]: !current[group.vendorId] }))} className="rounded-md border border-[#d5dde2] bg-white px-2.5 py-1 text-xs font-semibold text-[#4d5d66] hover:bg-[#f7fafb]">
@@ -421,7 +475,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                   })
                 )}
               </section>
-            </div>
+            </fieldset>
           )}
         </div>
 
@@ -430,7 +484,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
             <div className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${failedCount ? 'bg-red-50 text-red-700' : 'bg-[#e7f6ec] text-[#1f7a3d]'}`}>
               {failedCount ? <AlertTriangle size={16} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
               <span>
-                {sentCount}곳에 보냈습니다{failedCount ? `, ${failedCount}곳은 실패했습니다(업체 목록에 사유).` : '.'}
+                {sentCount}곳에 보냈습니다{failedCount ? `, ${failedCount}곳은 보내지 못했거나 확인이 필요합니다(업체 목록에 사유).` : '.'}
                 {lastResults.some((result) => result.ok && result.testMode) && ' 테스트 모드라 실제로는 가지 않았습니다.'}
               </span>
             </div>
@@ -445,42 +499,52 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
               </button>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[#60717d]">
-              선택 <strong className="text-[#171512]">{chosen.length}곳</strong>
-              {chosen.length > 0 && (
-                <>
-                  {' '}· 예상 약 {cost.won.toLocaleString()}원 ({[cost.lms ? `LMS ${cost.lms}건` : '', cost.sms ? `SMS ${cost.sms}건` : ''].filter(Boolean).join(', ')}, 부가세 별도)
-                </>
-              )}
-            </p>
-            <div className="flex gap-2">
-              {confirming ? (
-                <>
-                  <button type="button" onClick={() => setConfirming(false)} disabled={sending} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold disabled:opacity-60">취소</button>
-                  <button type="button" onClick={() => void send()} disabled={sending} className="inline-flex items-center gap-2 rounded-md bg-[#d92d20] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
-                    {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-                    {sending ? '보내는 중…' : `${chosen.length}곳에 지금 보내기`}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold">닫기</button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(true)}
-                    disabled={Boolean(blockReason) || load.loading || tab !== 'send'}
-                    title={blockReason || undefined}
-                    className="inline-flex items-center gap-2 rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-                  >
-                    <MessageSquareText size={16} />
-                    {chosen.length > 0 ? `${chosen.length}곳에 문자 보내기` : '문자 보내기'}
-                  </button>
-                </>
-              )}
+          {confirming ? (
+            // The confirm step is its own panel: the send button's place now holds 취소 (on the right), and 보내기 is on
+            // the left and ignores clicks for a moment, so a double-click on the send button cannot confirm.
+            <div role="alertdialog" aria-labelledby="schedule-sms-confirm" className="grid gap-3 rounded-lg border border-[#f3b4ad] bg-[#fff6f5] p-3">
+              <div>
+                <p id="schedule-sms-confirm" className="text-sm font-bold text-[#b42318]">
+                  아래 {chosen.length}곳에 문자를 보냅니다{load.testMode ? ' (테스트 모드: 실제로는 가지 않음)' : ''}. 보낸 문자는 취소할 수 없습니다.
+                </p>
+                <p className="mt-1 text-sm text-[#2d3a42]">{chosen.map((group) => group.label).join(', ')}</p>
+                <p className="mt-1 text-xs text-[#60717d]">
+                  예상 약 {cost.won.toLocaleString()}원 ({[cost.lms ? `LMS ${cost.lms}건` : '', cost.sms ? `SMS ${cost.sms}건` : ''].filter(Boolean).join(', ')}, 부가세 별도)
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2">
+                <button type="button" onClick={() => void send()} disabled={sending} className="inline-flex items-center gap-2 rounded-md bg-[#d92d20] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+                  {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                  {sending ? '보내는 중…' : `${chosen.length}곳에 보내기 확인`}
+                </button>
+                <button type="button" onClick={closeConfirm} disabled={sending} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold disabled:opacity-60">취소</button>
+              </div>
             </div>
-          </div>
-          {confirming && !sending && <p className="text-right text-xs font-semibold text-[#d92d20]">보낸 문자는 취소할 수 없습니다. 받는 업체와 내용을 확인해 주세요.</p>}
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[#60717d]">
+                선택 <strong className="text-[#171512]">{chosen.length}곳</strong>
+                {chosen.length > 0 && (
+                  <>
+                    {' '}· 예상 약 {cost.won.toLocaleString()}원 ({[cost.lms ? `LMS ${cost.lms}건` : '', cost.sms ? `SMS ${cost.sms}건` : ''].filter(Boolean).join(', ')}, 부가세 별도)
+                  </>
+                )}
+              </p>
+              <div className="flex gap-2">
+                <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold">닫기</button>
+                <button
+                  type="button"
+                  onClick={openConfirm}
+                  disabled={Boolean(blockReason) || load.loading || tab !== 'send'}
+                  title={blockReason || undefined}
+                  className="inline-flex items-center gap-2 rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  <MessageSquareText size={16} />
+                  {chosen.length > 0 ? `${chosen.length}곳에 문자 보내기` : '문자 보내기'}
+                </button>
+              </div>
+            </div>
+          )}
           {!confirming && !setupProblem && !hasUnsavedChanges && selectionProblem && !load.loading && tab === 'send' && groups.length > 0 && (
             <p className="text-right text-xs text-[#60717d]">{selectionProblem}</p>
           )}

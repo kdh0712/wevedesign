@@ -51,6 +51,27 @@ test('a negative result code is a failure with Aligo’s message', async (t) => 
   assert.deepEqual(await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env), { ok: false, error: '인증오류입니다.-IP' });
 });
 
+test('a refusal from Aligo is a definite failure, a timeout or a server error is uncertain', async (t) => {
+  stubFetch(t, { result_code: -101, message: '인증오류입니다.' });
+  assert.equal('uncertain' in (await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env)), false);
+});
+
+test('a timeout may have been sent, so it is uncertain', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+  });
+  const result = await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env);
+  assert.equal(result.ok, false);
+  assert.equal(result.uncertain, true);
+});
+
+test('an HTTP error page instead of an Aligo answer is uncertain', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('<html>Bad Gateway</html>', { status: 502 }));
+  const result = await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env);
+  assert.equal(result.ok, false);
+  assert.equal(result.uncertain, true);
+});
+
 test('an accepted request with a failed receiver is a failure', async (t) => {
   stubFetch(t, { result_code: 1, message: '', msg_id: 1, success_cnt: 0, error_cnt: 1, msg_type: 'SMS' });
   assert.equal((await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, env)).ok, false);
@@ -130,7 +151,58 @@ test('an Aligo failure is recorded per vendor and the others still go out', asyn
     { vendorId: 'v4', ok: true, sentAt: '2026-12-05T05:00:00.000Z', testMode: true },
   ]);
   assert.equal(vendorLogs.v1.lastError.error, '잔액 부족');
-  assert.equal(vendorLogs.v4.lastSent.testMode, true);
+  assert.equal(vendorLogs.v4.lastTest.testMode, true);
+});
+
+test('a test-mode send is kept apart from the last real send', async () => {
+  const { deps: d } = deps({ sendSms: async () => ({ ok: true, msgId: 't', msgType: 'LMS', testMode: true }) });
+  const realSend = { at: '2026-12-01T00:00:00.000Z', by: '대표', tasks: [] };
+  const { vendorLogs } = await sendScheduleSmsBatch(request([recipient('v1')]), '주소', '대표', { v1: { lastSent: realSend, lastError: { at: '2026-12-02T00:00:00.000Z', by: '대표', error: 'x' } } }, d);
+  assert.deepEqual(vendorLogs.v1.lastSent, realSend);
+  assert.equal(vendorLogs.v1.lastTest.at, '2026-12-05T05:00:00.000Z');
+  assert.equal('lastError' in vendorLogs.v1, false);
+});
+
+test('an unclear Aligo result is marked uncertain in the result and the log', async () => {
+  const { deps: d } = deps({ sendSms: async () => ({ ok: false, error: '응답이 늦어 확인하지 못했습니다.', uncertain: true }) });
+  const { results, vendorLogs } = await sendScheduleSmsBatch(request([recipient('v1')]), '주소', '대표', {}, d);
+  assert.deepEqual(results, [{ vendorId: 'v1', ok: false, error: '응답이 늦어 확인하지 못했습니다.', uncertain: true }]);
+  assert.equal(vendorLogs.v1.lastError.uncertain, true);
+});
+
+test('vendors not started before the deadline are not sent and not recorded', async () => {
+  let now = 0;
+  const { sent, deps: d } = deps({
+    clock: () => now,
+    deadline: 100,
+    sendSms: async (input) => {
+      sent.push(input);
+      now = 200;
+      return { ok: true, msgId: 'm', msgType: 'LMS', testMode: false };
+    },
+    readVendor: async () => storedVendors.v1,
+  });
+  const many = Array.from({ length: 7 }, (_, index) => recipient(`v${index}`));
+  const { results, vendorLogs } = await sendScheduleSmsBatch(request(many), '주소', '대표', {}, d);
+  // Five start at once (before the clock moves); the other two are past the deadline.
+  assert.equal(sent.length, 5);
+  assert.deepEqual(results.slice(5).map((result) => [result.ok, result.notAttempted]), [[false, true], [false, true]]);
+  assert.equal(Object.keys(vendorLogs).length, 5);
+});
+
+test('each vendor is recorded as soon as its send finishes, and a failed record is reported', async () => {
+  const recorded = [];
+  const { deps: d } = deps({
+    recordVendor: async (vendorId, log) => {
+      recorded.push(vendorId);
+      if (vendorId === 'v4') throw new Error('Firestore down');
+    },
+    readVendor: async (id) => ({ v1: storedVendors.v1, v4: { name: '도배', phone: '010-2222-3333' } })[id] ?? null,
+  });
+  const { results, recordFailed } = await sendScheduleSmsBatch(request([recipient('v1'), recipient('v4')]), '주소', '대표', {}, d);
+  assert.deepEqual(recorded.sort(), ['v1', 'v4']);
+  assert.deepEqual(results.map((result) => result.ok), [true, true]);
+  assert.equal(recordFailed, true);
 });
 
 test('a message over 2,000 bytes is refused', async () => {

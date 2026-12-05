@@ -86,9 +86,16 @@ KakaoTalk) with their own dates, and a way to see who has been told and which ta
     503 and the popup explains why.
 - Send log: Firestore collection `scheduleSmsLogs`, one document per site (`_id` = siteId), server service account only.
   Top-level fields `settings` (`sitePassword`, `entrancePassword`, `entranceEnabled`, `updatedAt`, `updatedBy`) and one
-  field per vendor `vendor:<vendorId>` with `lastSent` (`at`, `by`, `tasks` sent, `testMode`, `msgType`, `msgId`) and
-  `lastError` (`at`, `by`, `error`). Writes are masked to the fields of that send, so two people sending to different
-  vendors do not overwrite each other. Kept per site, not per estimate version, so switching versions keeps it.
+  field per vendor `vendor:<vendorId>` with `lastSent` (a real send: `at`, `by`, `tasks` sent, `msgType`, `msgId`),
+  `lastTest` (the same for a test-mode send, which never counts as told) and `lastError` (`at`, `by`, `error`,
+  `uncertain` when Aligo gave no clear answer and the text may have gone out). Writes are masked to the fields of that
+  send, so two people sending to different vendors do not overwrite each other. Kept per site, not per estimate version,
+  so switching versions keeps it. Settings are written before the sends and each vendor's field as soon as its send
+  finishes; no send starts after 35 s, so a request never runs past its time limit with texts sent and not recorded.
+- Final review fixes (2026-12-05): a separate confirm panel (보내기 on the left, 취소 where the send button was, clicks
+  ignored for 0.7 s, closed by any change), statuses 확인 필요 (uncertain) and 테스트로만 보냄 (test), pre-check only vendors
+  not told, keep only clear failures checked after a send, and after an unclear server answer clear the selection and
+  reload the log.
 - 'Saved passwords' are saved with a send and prefill the popup next time (approved).
 - `sendAligoSms` in `app/api/manager/_aligo-sms.ts`: the request above with `msg_type` set from the byte length, title
   "공정 일정 안내" for LMS, 15 s timeout, success only for `result_code` 1. The receiver number stays out of logs.

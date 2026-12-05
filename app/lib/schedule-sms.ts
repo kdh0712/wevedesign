@@ -26,9 +26,19 @@ export type ScheduleSmsShared = {
 };
 
 export type ScheduleSmsLastSent = { at: string; by: string; tasks: ScheduleSmsTask[]; testMode?: boolean; msgType?: string; msgId?: string };
-export type ScheduleSmsLastError = { at: string; by: string; error: string };
-export type ScheduleSmsVendorLog = { lastSent?: ScheduleSmsLastSent; lastError?: ScheduleSmsLastError };
-export type ScheduleSmsStatus = 'none' | 'sent' | 'changed' | 'failed';
+// uncertain: Aligo gave no clear answer (timeout, error page), so the text may have gone out.
+export type ScheduleSmsLastError = { at: string; by: string; error: string; uncertain?: boolean };
+// lastSent is the last real send; a test-mode send (ALIGO_TEST_MODE) goes to lastTest, so it never counts as told.
+export type ScheduleSmsVendorLog = { lastSent?: ScheduleSmsLastSent; lastTest?: ScheduleSmsLastSent; lastError?: ScheduleSmsLastError };
+export type ScheduleSmsStatus = 'none' | 'sent' | 'changed' | 'failed' | 'unknown' | 'test';
+
+// Checked when the popup opens: everyone not told these dates yet. Already told (sent) and maybe told (unknown) are not,
+// so a click never repeats a paid text by accident.
+export const isScheduleSmsPreselected = (status: ScheduleSmsStatus) => status !== 'sent' && status !== 'unknown';
+
+// The confirm button ignores clicks this soon after the send button opened it, so a double-click cannot confirm.
+export const SCHEDULE_SMS_CONFIRM_GUARD_MS = 700;
+export const scheduleSmsConfirmReady = (openedAt: number, now: number) => openedAt > 0 && now - openedAt >= SCHEDULE_SMS_CONFIRM_GUARD_MS;
 
 export type ScheduleSmsRecipient = { vendorId: string; memo: string; tasks: ScheduleSmsTask[] };
 export type ScheduleSmsRequest = Omit<ScheduleSmsShared, 'address'> & { siteId: string; recipients: ScheduleSmsRecipient[] };
@@ -169,10 +179,12 @@ const scheduleKey = (tasks: ScheduleSmsTask[]) =>
 
 export function vendorShareStatus(tasks: ScheduleSmsTask[], log: ScheduleSmsVendorLog | undefined): ScheduleSmsStatus {
   const lastSent = log?.lastSent;
+  const lastTest = log?.lastTest;
   const lastError = log?.lastError;
-  if (lastError && (!lastSent || lastError.at > lastSent.at)) return 'failed';
-  if (!lastSent) return 'none';
-  return scheduleKey(lastSent.tasks || []) === scheduleKey(tasks) ? 'sent' : 'changed';
+  const lastSuccessAt = [lastSent?.at, lastTest?.at].filter(Boolean).sort().pop() || '';
+  if (lastError && lastError.at > lastSuccessAt) return lastError.uncertain ? 'unknown' : 'failed';
+  if (lastSent) return scheduleKey(lastSent.tasks || []) === scheduleKey(tasks) ? 'sent' : 'changed';
+  return lastTest ? 'test' : 'none';
 }
 
 // The send log (Firestore scheduleSmsLogs, one document per site): `settings` and one top-level field per vendor, so a

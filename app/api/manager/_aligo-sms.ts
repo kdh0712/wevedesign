@@ -10,7 +10,9 @@ type Env = Record<string, string | undefined>;
 
 export type AligoSmsConfig = { apiKey: string; userId: string; sender: string; testMode: boolean; url: string };
 export type AligoSmsInput = { receiver: string; message: string; msgType: 'SMS' | 'LMS'; title?: string };
-export type AligoSmsResult = { ok: true; msgId: string; msgType: string; testMode: boolean } | { ok: false; error: string };
+// uncertain: no clear answer from Aligo (timeout, network error, an error page instead of its JSON), so the text may
+// have gone out and must not be offered for a plain resend.
+export type AligoSmsResult = { ok: true; msgId: string; msgType: string; testMode: boolean } | { ok: false; error: string; uncertain?: true };
 
 export function readAligoSmsConfig(env: Env = process.env): AligoSmsConfig | null {
   const apiKey = env.ALIGO_API_KEY?.trim() || '';
@@ -46,11 +48,16 @@ export async function sendAligoSms(input: AligoSmsInput, env: Env = process.env)
       signal: AbortSignal.timeout(ALIGO_SMS_TIMEOUT_MS),
     });
     const raw = await response.text();
-    let payload: AligoSmsResponse = {};
+    let payload: AligoSmsResponse | null = null;
     try {
-      payload = raw ? (JSON.parse(raw) as AligoSmsResponse) : {};
+      payload = raw ? (JSON.parse(raw) as AligoSmsResponse) : null;
     } catch {
-      payload = { message: raw.slice(0, 200) };
+      payload = null;
+    }
+    // Only a JSON answer with a result code is a clear answer; anything else may hide an accepted send.
+    if (!payload || payload.result_code === undefined) {
+      console.error('공정 일정 문자 발송 결과 불명', { status: response.status });
+      return { ok: false, error: `알리고가 결과를 알려 주지 않았습니다(HTTP ${response.status}). 알리고 전송결과조회에서 확인해 주세요.`, uncertain: true };
     }
     const accepted = response.ok && Number(payload.result_code) === 1 && !(Number(payload.error_cnt) > 0);
     if (!accepted) {
@@ -62,8 +69,10 @@ export async function sendAligoSms(input: AligoSmsInput, env: Env = process.env)
     console.info('공정 일정 문자 접수', { msgId, testMode: config.testMode });
     return { ok: true, msgId, msgType: payload.msg_type || input.msgType, testMode: config.testMode };
   } catch (error) {
-    if (error instanceof Error && error.name === 'TimeoutError') return { ok: false, error: '알리고 응답이 늦어 발송 결과를 확인하지 못했습니다.' };
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return { ok: false, error: '알리고 응답이 늦어 갔는지 확인하지 못했습니다. 알리고 전송결과조회에서 확인해 주세요.', uncertain: true };
+    }
     console.error('공정 일정 문자 발송 오류', error instanceof Error ? error.message : error);
-    return { ok: false, error: error instanceof Error ? error.message : '문자 발송 오류' };
+    return { ok: false, error: '알리고와 연결이 끊겨 갔는지 확인하지 못했습니다. 알리고 전송결과조회에서 확인해 주세요.', uncertain: true };
   }
 }

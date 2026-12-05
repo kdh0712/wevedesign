@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  SCHEDULE_SMS_CONFIRM_GUARD_MS,
   SCHEDULE_SMS_LIMITS,
+  isScheduleSmsPreselected,
+  scheduleSmsConfirmReady,
   buildScheduleSmsText,
   estimateScheduleSmsCost,
   formatSmsDate,
@@ -176,6 +179,31 @@ test('a failure after the last send shows as failed; an older failure does not',
   assert.equal(vendorShareStatus(tasks, { lastError }), 'failed');
   assert.equal(vendorShareStatus(tasks, { lastSent: sent(tasks), lastError }), 'failed');
   assert.equal(vendorShareStatus(tasks, { lastSent: sent(tasks, '2026-12-05T07:00:00.000Z'), lastError }), 'sent');
+});
+
+test('a test-mode send is its own status and does not count as told', () => {
+  const tasks = [{ name: '목공', startDate: '2026-12-08', endDate: '2026-12-10' }];
+  const lastTest = { ...sent(tasks), testMode: true };
+  assert.equal(vendorShareStatus(tasks, { lastTest }), 'test');
+  assert.equal(isScheduleSmsPreselected('test'), true);
+  // A real send stays the answer even after a later test.
+  assert.equal(vendorShareStatus(tasks, { lastSent: sent(tasks), lastTest: { ...lastTest, at: '2026-12-05T08:00:00.000Z' } }), 'sent');
+});
+
+test('an unclear result (no answer from Aligo) is 확인 필요 and is not preselected', () => {
+  const tasks = [{ name: '목공', startDate: '2026-12-08', endDate: '2026-12-10' }];
+  const lastError = { at: '2026-12-05T06:00:00.000Z', by: '대표', error: '응답 없음', uncertain: true };
+  assert.equal(vendorShareStatus(tasks, { lastError }), 'unknown');
+  assert.equal(vendorShareStatus(tasks, { lastSent: sent(tasks), lastError }), 'unknown');
+  assert.equal(isScheduleSmsPreselected('unknown'), false);
+  assert.equal(isScheduleSmsPreselected('sent'), false);
+  for (const status of ['none', 'changed', 'failed']) assert.equal(isScheduleSmsPreselected(status), true);
+});
+
+test('the confirm button ignores a click that follows the opening click too closely', () => {
+  assert.equal(scheduleSmsConfirmReady(1000, 1000 + SCHEDULE_SMS_CONFIRM_GUARD_MS - 1), false);
+  assert.equal(scheduleSmsConfirmReady(1000, 1000 + SCHEDULE_SMS_CONFIRM_GUARD_MS), true);
+  assert.equal(scheduleSmsConfirmReady(0, 5000), false);
 });
 
 const request = (extra = {}) => ({
