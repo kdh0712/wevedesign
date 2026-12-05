@@ -150,6 +150,16 @@ test('emoji typed into a memo are left out of the message', () => {
   assert.match(text, /\n안내: 주차 가능$/);
 });
 
+test('every emoji is left out, including the ones in the basic plane and keycaps', () => {
+  assert.equal(stripSmsUnsupported('⭐⏰✅⌚☀️❤️©®〰'), '');
+  assert.equal(stripSmsUnsupported('1️⃣층 #️⃣'), '1층 #');
+});
+
+test('symbols the phone network can show stay in the message', () => {
+  const kept = '★☆☎♥♠※○●→·™↔▶◀①㈜℃㎡… 똠 쀍';
+  assert.equal(stripSmsUnsupported(kept), kept);
+});
+
 test('smsByteLength counts Korean as two bytes, and over 90 bytes is an LMS', () => {
   assert.equal(smsByteLength('ab'), 2);
   assert.equal(smsByteLength('가나'), 4);

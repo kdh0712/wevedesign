@@ -80,13 +80,20 @@ const isIsoDate = (value: string) => {
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
 };
 
-// The carriers' text systems use EUC-KR: emoji (astral plane), their joiners and variation selectors, and the
-// pictographic symbol blocks would arrive as '?'.
+// The carriers' text systems use EUC-KR, and texts need no emoji: every emoji would arrive as '?'. Dropped: anything outside
+// the basic plane, emoji joiners, variation selectors and keycaps, and every emoji-capable (Extended_Pictographic)
+// character except the 16 that EUC-KR (KS X 1001) can show. The rule is a fixed list, so the browser preview and the
+// server's text are always the same.
+const EUC_KR_PICTOGRAPHS = new Set('™↔↕↖↗↘↙▶◀☎♀♂♠♣♥♨');
+const EMOJI_MARKS = new Set([0x200d, 0x20e3, 0xfe0e, 0xfe0f]);
+const PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+
 export function stripSmsUnsupported(text: string): string {
   return Array.from(String(text ?? ''))
     .filter((character) => {
       const code = character.codePointAt(0) ?? 0;
-      return code <= 0xffff && code !== 0xfe0f && code !== 0x200d && !(code >= 0x2600 && code <= 0x27bf);
+      if (code > 0xffff || EMOJI_MARKS.has(code)) return false;
+      return !PICTOGRAPHIC.test(character) || EUC_KR_PICTOGRAPHS.has(character);
     })
     .join('');
 }
