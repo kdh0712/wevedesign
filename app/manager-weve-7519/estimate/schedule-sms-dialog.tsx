@@ -32,6 +32,8 @@ type LoadState = {
   configured: boolean;
   testMode: boolean;
   storeReady: boolean;
+  // The sending number, masked; vendors' replies go there.
+  sender: string;
   error: string;
 };
 
@@ -93,7 +95,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
   const { groups, unassigned } = useMemo(() => groupScheduleByVendor(tasks, vendors), [tasks, vendors]);
 
   const [tab, setTab] = useState<'send' | 'unassigned'>('send');
-  const [load, setLoad] = useState<LoadState>({ loading: true, configured: false, testMode: false, storeReady: false, error: '' });
+  const [load, setLoad] = useState<LoadState>({ loading: true, configured: false, testMode: false, storeReady: false, sender: '', error: '' });
   const [logs, setLogs] = useState<Record<string, ScheduleSmsVendorLog>>({});
   const [sitePassword, setSitePassword] = useState('');
   const [entranceEnabled, setEntranceEnabled] = useState(false);
@@ -115,13 +117,20 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
 
   // The saved passwords and each vendor's last send, from the server's log.
   const readLog = async (): Promise<{ state: LoadState; logs: Record<string, ScheduleSmsVendorLog>; settings: ScheduleSmsSettings | null }> => {
-    const state: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, error: '' };
+    const state: LoadState = { loading: false, configured: false, testMode: false, storeReady: false, sender: '', error: '' };
     try {
       const response = await request(`/api/manager/schedule-sms?siteId=${encodeURIComponent(siteId)}`);
       const data = await readJson(response);
       if (!response.ok || !data) return { state: { ...state, error: typeof data?.error === 'string' && data.error ? data.error : '발송 기록을 불러오지 못했습니다.' }, logs: {}, settings: null };
       return {
-        state: { loading: false, configured: data.configured === true, testMode: data.testMode === true, storeReady: data.storeReady === true, error: typeof data.error === 'string' ? data.error : '' },
+        state: {
+          loading: false,
+          configured: data.configured === true,
+          testMode: data.testMode === true,
+          storeReady: data.storeReady === true,
+          sender: typeof data.sender === 'string' ? data.sender : '',
+          error: typeof data.error === 'string' ? data.error : '',
+        },
         logs: (data.vendors && typeof data.vendors === 'object' ? data.vendors : {}) as Record<string, ScheduleSmsVendorLog>,
         settings: (data.settings && typeof data.settings === 'object' ? data.settings : null) as ScheduleSmsSettings | null,
       };
@@ -179,7 +188,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
     : !load.storeReady
       ? load.error || '문자 발송 기록 저장소(Firestore)가 설정되지 않아 보낼 수 없습니다.'
       : !load.configured
-        ? '알리고 문자 설정(ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_SENDER_PHONE)이 없어 보낼 수 없습니다.'
+        ? '알리고 문자 설정(ALIGO_API_KEY, ALIGO_USER_ID, 보내는 번호 ALIGO_SCHEDULE_SENDER_PHONE 또는 ALIGO_SENDER_PHONE)이 없어 보낼 수 없습니다.'
         : '';
   const selectionProblem =
     chosen.length === 0
@@ -344,6 +353,11 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                   <span className="text-xs font-semibold text-[#60717d]">현장 주소</span>
                   <p className="rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm">{siteAddress.trim() || <span className="text-[#b25e09]">현장 주소가 없습니다. '현장 정보 수정'에서 입력해 주세요.</span>}</p>
                 </div>
+                {load.sender && (
+                  <p className="text-xs text-[#60717d]">
+                    보내는 번호 <strong className="text-[#171512]">{load.sender}</strong> — 업체가 답장하면 이 번호로 갑니다.
+                  </p>
+                )}
                 <label className="grid gap-1">
                   <span className="text-xs font-semibold text-[#60717d]">현장 비밀번호</span>
                   <input value={sitePassword} maxLength={SCHEDULE_SMS_LIMITS.password} onChange={(event) => setSitePassword(event.target.value)} placeholder="예: 1234*" className={inputClass} />

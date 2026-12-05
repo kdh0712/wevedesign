@@ -1,3 +1,4 @@
+import { maskPhone } from '../../../lib/alert-phones';
 import { koreaToday, parseScheduleSmsRequest } from '../../../lib/schedule-sms';
 import { requireManager } from '../_session';
 import { readAligoSmsConfig, sendAligoSms } from '../_aligo-sms';
@@ -29,7 +30,8 @@ export async function GET(request: Request) {
   if (access.error) return access.error;
 
   const config = readAligoSmsConfig();
-  const status = { configured: Boolean(config), testMode: Boolean(config?.testMode) };
+  // The number vendors see and reply to, shown masked in the popup.
+  const status = { configured: Boolean(config), testMode: Boolean(config?.testMode), sender: config ? maskPhone(config.sender) : '' };
   if (!isScheduleSmsStoreReady()) return json({ ...status, storeReady: false, settings: null, vendors: {}, error: STORE_MISSING });
 
   const siteId = (new URL(request.url).searchParams.get('siteId') || '').trim();
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
 
   const parsed = parseScheduleSmsRequest(await request.json().catch(() => null));
   if (!parsed.ok) return fail(parsed.error, 400);
-  if (!readAligoSmsConfig()) return fail('문자 발송 설정이 부족합니다: ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_SENDER_PHONE', 503);
+  if (!readAligoSmsConfig()) return fail('문자 발송 설정이 부족합니다: ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_SCHEDULE_SENDER_PHONE 또는 ALIGO_SENDER_PHONE', 503);
 
   const body = parsed.value;
   const by = access.session.name || access.session.loginId;

@@ -25,6 +25,15 @@ test('readAligoSmsConfig needs the key, the user and the sender number', () => {
   assert.equal(readAligoSmsConfig({ ...env, ALIGO_SMS_API_URL: 'https://example.test/send/' }).url, 'https://example.test/send/');
 });
 
+test('schedule texts go out from their own sender number when one is set', async (t) => {
+  assert.equal(readAligoSmsConfig({ ...env, ALIGO_SCHEDULE_SENDER_PHONE: '010-5555-6666' }).sender, '01055556666');
+  assert.equal(readAligoSmsConfig({ ...env, ALIGO_SCHEDULE_SENDER_PHONE: '  ' }).sender, '0313810489');
+  assert.equal(readAligoSmsConfig({ ALIGO_API_KEY: 'k', ALIGO_USER_ID: 'u', ALIGO_SCHEDULE_SENDER_PHONE: '010-5555-6666' }).sender, '01055556666');
+  const calls = stubFetch(t);
+  await sendAligoSms({ receiver: '01012345678', message: '본문', msgType: 'SMS' }, { ...env, ALIGO_SCHEDULE_SENDER_PHONE: '010-5555-6666' });
+  assert.equal(calls[0].body.get('sender'), '01055556666');
+});
+
 test('an LMS is sent with its type and title, and test mode only when it is on', async (t) => {
   const calls = stubFetch(t);
   const result = await sendAligoSms({ receiver: '010-1234-5678', message: '본문', msgType: 'LMS', title: '공정 일정 안내' }, env);

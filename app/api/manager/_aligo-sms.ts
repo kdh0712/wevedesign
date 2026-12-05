@@ -14,10 +14,12 @@ export type AligoSmsInput = { receiver: string; message: string; msgType: 'SMS' 
 // have gone out and must not be offered for a plain resend.
 export type AligoSmsResult = { ok: true; msgId: string; msgType: string; testMode: boolean } | { ok: false; error: string; uncertain?: true };
 
+// The schedule texts may go out from their own number (ALIGO_SCHEDULE_SENDER_PHONE, e.g. the owner's mobile, so vendors'
+// replies reach a phone); it must be registered as a 발신번호 in Aligo too. Without it the shared ALIGO_SENDER_PHONE is used.
 export function readAligoSmsConfig(env: Env = process.env): AligoSmsConfig | null {
   const apiKey = env.ALIGO_API_KEY?.trim() || '';
   const userId = env.ALIGO_USER_ID?.trim() || '';
-  const sender = (env.ALIGO_SENDER_PHONE || '').replace(/\D/g, '');
+  const sender = (env.ALIGO_SCHEDULE_SENDER_PHONE?.trim() || env.ALIGO_SENDER_PHONE || '').replace(/\D/g, '');
   if (!apiKey || !userId || !sender) return null;
   return { apiKey, userId, sender, testMode: env.ALIGO_TEST_MODE === 'Y', url: env.ALIGO_SMS_API_URL?.trim() || DEFAULT_SMS_API_URL };
 }
@@ -26,7 +28,7 @@ type AligoSmsResponse = { result_code?: number | string; message?: string; msg_i
 
 export async function sendAligoSms(input: AligoSmsInput, env: Env = process.env): Promise<AligoSmsResult> {
   const config = readAligoSmsConfig(env);
-  if (!config) return { ok: false, error: '문자 발송 설정이 부족합니다: ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_SENDER_PHONE' };
+  if (!config) return { ok: false, error: '문자 발송 설정이 부족합니다: ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_SCHEDULE_SENDER_PHONE 또는 ALIGO_SENDER_PHONE' };
   const receiver = input.receiver.replace(/\D/g, '');
   if (!receiver) return { ok: false, error: '받는 사람 번호가 없습니다.' };
 

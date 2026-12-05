@@ -127,15 +127,17 @@ To check the request format without sending a real message, use `ALIGO_TEST_MODE
 
 견적 작업 → 공정 일정 → **일정 문자 보내기** sends each 협력업체 on the 공정표 one text message (SMS, or LMS when it is over 90 bytes) through the Aligo **문자** API (`https://apis.aligo.in/send/`), not KakaoTalk. Nothing is sent automatically; staff pick the vendors and confirm. Rules: `docs/WEVE_WORKING_RULES.md` (Schedule Calendar), spec `docs/superpowers/specs/2026-12-05-schedule-sms-share-design.md`.
 
-It reuses the shared values above, and needs no template:
+It reuses the shared values above, needs no template, and can go out from its own number:
 
 ```env
 ALIGO_API_KEY=
 ALIGO_USER_ID=
 ALIGO_SENDER_PHONE=
+# Optional: the number the schedule texts come from (e.g. the owner's mobile), so vendors' replies reach a phone.
+ALIGO_SCHEDULE_SENDER_PHONE=
 ```
 
-- `ALIGO_SENDER_PHONE` must be a 발신번호 registered in Aligo (문자 → 발신번호 관리). The same API key serves the alimtalk and the 문자 API (one 연동형 API registration).
+- The schedule texts are sent from `ALIGO_SCHEDULE_SENDER_PHONE` when it is set, else from `ALIGO_SENDER_PHONE`. Either must be a 발신번호 registered in Aligo (문자 → 발신번호 관리; a mobile is registered with the owner's own phone verification and the 발신번호 사용권한 서류 under the 전송자격인증제). Vendors reply to it by text, so a landline sender cannot receive their replies. The popup shows the number, masked. The same API key serves the alimtalk and the 문자 API (one 연동형 API registration).
 - `ALIGO_TEST_MODE=Y` (Preview only, as above) adds `testmode_yn=Y`: Aligo checks the request but neither bills nor sends, and the popup shows the record as a test.
 - `ALIGO_SMS_API_URL` is optional and only for a fixed-IP relay (below); it defaults to `https://apis.aligo.in/send/`.
 - Aligo accepts API calls only from registered server IPs (신청/인증 → 발송서버 IP; a C-class range is allowed, a changing cloud IP is not). Vercel's outbound IPs change. The alimtalk already reaches Aligo from production, so the current registration probably covers the 문자 API too; if a send fails with `-101 인증오류입니다.-IP`, the IP registration is the cause, and the fix is a fixed outbound IP or a relay set in `ALIGO_SMS_API_URL`.
