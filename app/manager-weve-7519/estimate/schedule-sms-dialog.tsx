@@ -368,7 +368,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
                       <article key={group.vendorId} className={`rounded-lg border p-3 ${selected.has(group.vendorId) && canSend ? 'border-[#38a9bd] bg-[#f7fdfe]' : 'border-[#d5dde2] bg-white'}`}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <label className={`flex min-w-0 items-start gap-2 ${canSend ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
-                            <input type="checkbox" checked={canSend && selected.has(group.vendorId)} disabled={!canSend || load.loading || sending} onChange={() => toggle(group.vendorId)} className="mt-1 h-4 w-4 accent-[#38a9bd]" />
+                            <input type="checkbox" aria-label={`${group.label}에 보내기`} checked={canSend && selected.has(group.vendorId)} disabled={!canSend || load.loading || sending} onChange={() => toggle(group.vendorId)} className="mt-1 h-4 w-4 accent-[#38a9bd]" />
                             <span className="min-w-0">
                               <span className="block text-sm font-semibold">{group.label}</span>
                               <span className="block text-xs text-[#60717d]">{group.mobile ? formatKoreanMobile(group.mobile) : group.phone || '번호 없음'}</span>
