@@ -1,7 +1,7 @@
 // 일정 tab (spec docs/superpowers/specs/2026-10-21-staff-app-notes-schedule-estimate-design.md §3): every listed site's
 // schedule tasks, one week (Monday to Sunday) by day. Built from the overview the phone already has; no extra reads.
 import type { MobileSite } from './mobile-overview.ts';
-import { monthWeekStarts } from './schedule-calendar.ts';
+import { isTaskWorkDay, monthWeekStarts } from './schedule-calendar.ts';
 
 export type ScheduleEntry = {
   siteId: string;
@@ -56,7 +56,11 @@ export function buildWeekSchedule(sites: MobileSite[], weekStart: string, today:
       const startMs = toMs(task.startDate);
       const endMs = toMs(task.endDate);
       if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) return [];
-      return [{ site, task, startMs, endMs }];
+      // The task's work days: every day, or for a task that skips weekends (spec 2026-12-06) Monday to Friday only.
+      const workDays: number[] = [];
+      for (let ms = startMs; ms <= endMs; ms += DAY_MS) if (isTaskWorkDay(fromMs(ms), task)) workDays.push(ms);
+      if (workDays.length === 0) return [];
+      return [{ site, task, startMs, endMs, workDays }];
     }),
   );
 
@@ -64,17 +68,17 @@ export function buildWeekSchedule(sites: MobileSite[], weekStart: string, today:
     const date = addDays(weekStart, offset);
     const dayMs = toMs(date);
     const entries: DatedEntry[] = tasks
-      .filter(({ startMs, endMs }) => startMs <= dayMs && dayMs <= endMs)
-      .map(({ site, task, startMs, endMs }) => ({
+      .filter(({ workDays }) => workDays.includes(dayMs))
+      .map(({ site, task, startMs, workDays }) => ({
         siteId: site.id,
         siteTitle: site.title,
         taskId: task.id,
         taskName: task.name,
         ...(task.vendorName ? { vendorName: task.vendorName } : {}),
-        dayIndex: Math.round((dayMs - startMs) / DAY_MS) + 1,
-        dayCount: Math.round((endMs - startMs) / DAY_MS) + 1,
-        starts: dayMs === startMs,
-        ends: dayMs === endMs,
+        dayIndex: workDays.indexOf(dayMs) + 1,
+        dayCount: workDays.length,
+        starts: dayMs === workDays[0],
+        ends: dayMs === workDays[workDays.length - 1],
         delayed: task.state === 'delayed',
         startMs,
       }));

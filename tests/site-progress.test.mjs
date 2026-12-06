@@ -219,3 +219,27 @@ test('summarizeSchedule lists tasks in start date order and keeps input order fo
   assert.equal(s.startDate, '2026-10-01');
   assert.equal(s.endDate, '2026-10-10');
 });
+
+test('buildCustomerProgressView skips weekends for a task that skips them and tells the calendar (spec 2026-12-06)', () => {
+  const view = buildCustomerProgressView({
+    site: {},
+    updates: [],
+    estimates: [
+      {
+        versionType: 'final',
+        scheduleJson: JSON.stringify([
+          { id: '1', name: '목공', startDate: '2026-12-10', endDate: '2026-12-12', durationDays: 3, progress: 0, skipWeekends: true },
+          { id: '2', name: '도배', startDate: '2026-12-10', endDate: '2026-12-12', durationDays: 3, progress: 0 },
+        ]),
+      },
+    ],
+    today: '2026-12-01',
+  });
+  assert.deepEqual(
+    view.schedule.tasks.map((t) => [t.name, t.endDate, t.skipWeekends === true]),
+    [
+      ['목공', '2026-12-14', true],
+      ['도배', '2026-12-12', false],
+    ],
+  );
+});

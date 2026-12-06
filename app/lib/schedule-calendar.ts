@@ -75,12 +75,44 @@ export function weekPages(from: string, to: string, weeksPerPage = 5): string[][
   return pages;
 }
 
+// 주말 제외 (spec docs/superpowers/specs/2026-12-06-schedule-weekends-vendor-fields-design.md): a task with skipWeekends does
+// not work on Saturday or Sunday; tasks saved before the option existed (no flag) keep counting weekends.
+export function isWeekendDate(key: string): boolean {
+  const day = dayNumber(key);
+  if (day === null) return false;
+  const weekday = new Date(day * DAY_MS).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+export function isTaskWorkDay(key: string, task: { skipWeekends?: boolean }): boolean {
+  return !(task.skipWeekends === true && isWeekendDate(key));
+}
+
+// For a task that skips weekends: walk from the start, counting only days that are neither a weekend nor a 지정 휴일.
+function workDaysEnd(start: string, duration: number, holidays: Set<string>): string {
+  const first = dayNumber(start);
+  if (first === null) return '';
+  let day = first;
+  let counted = 0;
+  for (;;) {
+    const key = keyOf(day);
+    if (!isWeekendDate(key) && !holidays.has(key)) counted += 1;
+    if (counted >= duration) return key;
+    day += 1;
+  }
+}
+
 // The last day of a task, as the manager calendar shows it: durationDays days from the start, moved one day later for every
 // holiday that falls inside (and again for a holiday that the move reaches). Without a duration the saved end date is used.
-export function scheduleTaskEnd(task: { startDate?: string; endDate?: string; durationDays?: number }, holidays: Iterable<string>): string {
+// A task with skipWeekends also passes over Saturdays and Sundays.
+export function scheduleTaskEnd(
+  task: { startDate?: string; endDate?: string; durationDays?: number; skipWeekends?: boolean },
+  holidays: Iterable<string>,
+): string {
   const start = task.startDate || task.endDate || '';
   if (!isDateKey(start)) return '';
   const duration = Number(task.durationDays);
+  if (task.skipWeekends === true && duration) return workDaysEnd(start, Math.max(1, Math.round(duration)), new Set(holidays));
   const rawEnd = duration ? addDays(start, Math.max(1, Math.round(duration)) - 1) : task.endDate || start;
   if (!isDateKey(rawEnd)) return '';
   const holidayList = Array.from(holidays);
@@ -106,7 +138,7 @@ export function scheduleSpan(tasks: ReadonlyArray<{ startDate: string; endDate: 
 
 export type CalendarBar<T> = {
   task: T;
-  // Columns 0 (Monday) to 6 (Sunday) that the bar covers in this week.
+  // Columns 0 (Sunday) to 6 (Saturday) that the bar covers in this week.
   startCol: number;
   endCol: number;
   lane: number;
@@ -115,10 +147,11 @@ export type CalendarBar<T> = {
   endsHere: boolean;
 };
 
-// Bars for one week (weekStart is a Monday). endDate must already be the shown last day (see scheduleTaskEnd).
+// Bars for one week (weekStart is a Sunday). endDate must already be the shown last day (see scheduleTaskEnd).
 // The longest task takes the top lane, then the earlier start, then the given order; each task takes the first lane that is
-// free for all of its days, so tasks that do not overlap share a lane.
-export function layoutCalendarWeek<T extends { startDate: string; endDate: string }>(
+// free for all of its days, so tasks that do not overlap share a lane. A task with skipWeekends leaves out the weekend
+// cells: they are the first and last columns, so its bar is trimmed there, and a week with only its weekend days has none.
+export function layoutCalendarWeek<T extends { startDate: string; endDate: string; skipWeekends?: boolean }>(
   tasks: readonly T[],
   weekStart: string,
 ): { bars: CalendarBar<T>[]; laneCount: number } {
@@ -130,12 +163,20 @@ export function layoutCalendarWeek<T extends { startDate: string; endDate: strin
     .map((task) => ({ task, start: dayNumber(task.startDate), end: dayNumber(task.endDate) }))
     .filter((item): item is { task: T; start: number; end: number } => item.start !== null && item.end !== null && item.start <= item.end)
     .filter((item) => item.start <= weekLast && item.end >= weekFirst)
+    .map((item) => {
+      let startCol = Math.max(item.start, weekFirst) - weekFirst;
+      let endCol = Math.min(item.end, weekLast) - weekFirst;
+      if (item.task.skipWeekends === true) {
+        if (startCol === 0) startCol = 1;
+        if (endCol === 6) endCol = 5;
+      }
+      return { ...item, startCol, endCol };
+    })
+    .filter((item) => item.startCol <= item.endCol)
     .sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
 
   const lanes: Array<Array<[number, number]>> = [];
-  const bars = inWeek.map(({ task, start, end }) => {
-    const startCol = Math.max(start, weekFirst) - weekFirst;
-    const endCol = Math.min(end, weekLast) - weekFirst;
+  const bars = inWeek.map(({ task, start, end, startCol, endCol }) => {
     let lane = lanes.findIndex((used) => used.every(([from, to]) => endCol < from || startCol > to));
     if (lane < 0) {
       lane = lanes.length;

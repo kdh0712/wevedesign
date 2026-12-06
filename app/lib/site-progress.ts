@@ -11,6 +11,8 @@ export type ProgressScheduleTask = {
   durationDays: number;
   progress: number;
   color?: string;
+  // 주말 제외 (spec 2026-12-06-schedule-weekends-vendor-fields): Saturday and Sunday are not work days for this task.
+  skipWeekends?: boolean;
 };
 
 export type ProgressTaskView = {
@@ -23,6 +25,8 @@ export type ProgressTaskView = {
   percent: number;
   // The bar color from the manager calendar (#rrggbb), or '' when there is none.
   color: string;
+  // Set when the task skips weekends; the calendar then leaves the weekend cells out of its bar.
+  skipWeekends?: boolean;
 };
 
 export type ScheduleSummary = {
@@ -146,7 +150,7 @@ export function summarizeSchedule(tasks: ProgressScheduleTask[], today: string):
     weightSum += weight;
 
     const color = /^#[0-9a-fA-F]{6}$/.test(String(task.color ?? '')) ? String(task.color) : '';
-    views.push({ id: String(task.id ?? ''), name, startDate, endDate, state, percent, color });
+    views.push({ id: String(task.id ?? ''), name, startDate, endDate, state, percent, color, ...(task.skipWeekends === true ? { skipWeekends: true } : {}) });
   }
 
   if (views.length === 0) return null;
@@ -185,11 +189,12 @@ function parseScheduleTasks(scheduleJson: unknown): ProgressScheduleTask[] {
       durationDays: Number(item.durationDays) || 0,
       progress: Number(item.progress) || 0,
       color: typeof item.color === 'string' ? item.color : '',
+      skipWeekends: item.skipWeekends === true,
     }));
 }
 
 // holidaysJson is the manager's list of days off (YYYY-MM-DD); anything unreadable means no holidays.
-function parseHolidays(holidaysJson: unknown): string[] {
+export function parseHolidays(holidaysJson: unknown): string[] {
   if (typeof holidaysJson !== 'string' || !holidaysJson.trim()) return [];
   let parsed: unknown;
   try {

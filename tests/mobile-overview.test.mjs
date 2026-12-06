@@ -244,3 +244,27 @@ test('placeholder phone numbers never become call buttons', () => {
   const [consultation] = listedConsultations([{ _id: 'c', status: '신규', createdAt: '2026-10-20T00:00:00Z', phone: '없음' }], Date.UTC(2026, 9, 20));
   assert.ok(!('phone' in consultation));
 });
+
+test('buildMobileSites ends tasks like the PC calendar: weekends skipped when the task says so, 지정 휴일 skipped (spec 2026-12-06)', () => {
+  const sites = [{ _id: 's1', title: 'A', status: '시공중' }];
+  const estimates = [
+    {
+      siteId: 's1',
+      versionType: 'final',
+      updatedAt: '2026-12-01',
+      scheduleJson: schedule([
+        task('a', '목공', '2026-12-10', '2026-12-12', { durationDays: 3, skipWeekends: true }),
+        task('b', '도배', '2026-12-15', '2026-12-16', { durationDays: 2 }),
+      ]),
+      holidaysJson: JSON.stringify(['2026-12-16']),
+    },
+  ];
+  const [site] = buildMobileSites({ sites, estimates, today: '2026-12-01', showVendors: false });
+  assert.deepEqual(
+    site.schedule.tasks.map((t) => [t.name, t.endDate, t.skipWeekends === true]),
+    [
+      ['목공', '2026-12-14', true],
+      ['도배', '2026-12-17', false],
+    ],
+  );
+});
