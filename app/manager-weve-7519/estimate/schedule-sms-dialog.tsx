@@ -255,7 +255,7 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
           recipients: chosen.map((group) => ({
             vendorId: group.vendorId,
             memo: memos[group.vendorId] || '',
-            tasks: group.tasks.map(({ name, startDate, endDate }) => ({ name, startDate, endDate })),
+            tasks: group.tasks.map(({ name, startDate, endDate, skipWeekends }) => ({ name, startDate, endDate, ...(skipWeekends ? { skipWeekends: true } : {}) })),
           })),
         }),
       });

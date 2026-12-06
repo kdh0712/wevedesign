@@ -102,6 +102,8 @@ type ScheduleTask = {
   vendorName?: string;
   vendorPhone?: string;
   memo?: string;
+  // 주말 제외 (spec 2026-12-06): Saturday and Sunday are not work days for this task.
+  skipWeekends?: boolean;
 };
 
 type PurchaseOrderItem = {
@@ -845,6 +847,7 @@ function normalizeSchedule(schedule: ScheduleTask[]) {
       vendorName: String(task.vendorName || '').trim(),
       vendorPhone: String(task.vendorPhone || '').trim(),
       memo: String(task.memo || '').trim(),
+      skipWeekends: task.skipWeekends === true,
     }))
     .filter((task) => task.name);
 }

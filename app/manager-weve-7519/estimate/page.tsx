@@ -47,7 +47,8 @@ import { TemplateLoadDialog } from './template-load-dialog';
 import { TemplateManager, type TemplateApiData } from './template-manager';
 import { TemplateDocumentPreview } from './template-document-preview';
 import { GroupedLinesEditor } from './grouped-lines-editor';
-import { CALENDAR_WEEKDAYS, isWeekendColumn, layoutCalendarWeek, monthKeysBetween, monthWeekStarts, printBarSize, scheduleSpan, scheduleTaskEnd, weekPages } from '../../lib/schedule-calendar';
+import { CALENDAR_WEEKDAYS, isWeekendColumn, isWeekendDate, layoutCalendarWeek, monthKeysBetween, monthWeekStarts, printBarSize, scheduleSpan, scheduleTaskEnd, weekPages } from '../../lib/schedule-calendar';
+import { splitVendorsForWork } from '../../lib/vendor-service';
 import {
   DETAIL_PAGE_HEIGHT_MM,
   DETAIL_PAGE_WIDTH_MM,
@@ -176,6 +177,9 @@ type ScheduleTask = {
   vendorName: string;
   vendorPhone: string;
   memo: string;
+  // 주말 제외 (spec 2026-12-06-schedule-weekends-vendor-fields): Saturday and Sunday are not work days. New tasks start
+  // with it on (off when started on a weekend); tasks saved before it existed have none and keep counting weekends.
+  skipWeekends?: boolean;
 };
 
 type PurchaseOrderItem = {
@@ -473,6 +477,15 @@ const emptyTask = (): ScheduleTask => ({
   vendorName: '',
   vendorPhone: '',
   memo: '',
+});
+
+// A task made from now on skips weekends, unless it is started on a Saturday or Sunday: that day was picked on purpose.
+const newScheduleTask = (startDate: string, extra: Partial<ScheduleTask> = {}): ScheduleTask => ({
+  ...emptyTask(),
+  startDate,
+  endDate: startDate,
+  skipWeekends: !isWeekendDate(startDate),
+  ...extra,
 });
 
 const emptyWorkLine = (): WorkLine => ({
@@ -2556,14 +2569,7 @@ export default function EstimateWorkspacePage() {
   const addScheduleFromProcess = (name: string, date: string) => {
     const cleanName = name.trim();
     if (!cleanName || !date) return;
-    setScheduleEditor({
-      ...emptyTask(),
-      name: cleanName,
-      startDate: date,
-      endDate: date,
-      durationDays: 1,
-      color: colorForName(cleanName),
-    });
+    setScheduleEditor(newScheduleTask(date, { name: cleanName, durationDays: 1, color: colorForName(cleanName) }));
   };
 
   const handleCalendarDrop = (event: DragEvent<HTMLDivElement>, date: string) => {
@@ -4077,7 +4083,7 @@ export default function EstimateWorkspacePage() {
                   ))
                 )}
               </div>
-              <button type="button" onClick={() => setScheduleEditor({ ...emptyTask(), startDate: todayKey(), endDate: todayKey() })} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 text-sm font-semibold text-white">
+              <button type="button" onClick={() => setScheduleEditor(newScheduleTask(todayKey()))} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 text-sm font-semibold text-white">
                 <Plus size={16} />
                 빈 일정 추가
               </button>
@@ -4245,7 +4251,7 @@ export default function EstimateWorkspacePage() {
                                 {isHoliday && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">휴일</span>}
                                 <button
                                   type="button"
-                                  onClick={() => setScheduleEditor({ ...emptyTask(), startDate: day.date, endDate: day.date })}
+                                  onClick={() => setScheduleEditor(newScheduleTask(day.date))}
                                   aria-label={`${day.date} 일정 추가`}
                                   className="text-xs text-[#87949c]"
                                 >
@@ -4313,7 +4319,10 @@ export default function EstimateWorkspacePage() {
                       </button>
                       <div className="rounded-md border border-[#d5dde2] px-3 py-2 text-sm">{task.startDate || '-'}</div>
                       <div className="rounded-md border border-[#d5dde2] px-3 py-2 text-sm">{adjustedTaskEndDate(task, holidaySet) || '-'}</div>
-                      <div className="rounded-md border border-[#d5dde2] px-3 py-2 text-sm">{formatNumber(task.durationDays || 1)}일</div>
+                      <div className="rounded-md border border-[#d5dde2] px-3 py-2 text-sm">
+                        {formatNumber(task.durationDays || 1)}일
+                        {task.skipWeekends === true && <span className="ml-1 text-xs text-[#60717d]">(주말 제외)</span>}
+                      </div>
                       <div className="rounded-md border border-[#d5dde2] px-3 py-2 text-sm">{task.vendorName || '담당자 미지정'}</div>
                       <button type="button" onClick={() => requestTaskDelete(task)} aria-label={`${task.name || '공정명 없음'} 일정 삭제`} className="rounded-md border border-red-200 p-2 text-red-600">
                         <Trash2 size={16} />
@@ -5637,6 +5646,7 @@ export default function EstimateWorkspacePage() {
             name: task.name,
             startDate: task.startDate,
             endDate: task.startDate ? adjustedTaskEndDate(task, holidaySet) : '',
+            skipWeekends: task.skipWeekends === true,
             vendorId: task.vendorId,
             vendorName: task.vendorName,
             vendorPhone: task.vendorPhone,
@@ -7029,6 +7039,8 @@ function ScheduleEditorModal({
   const rawEndDate = addDays(startDate, durationDays - 1);
   const adjustedEndDate = adjustedTaskEndDate({ ...task, startDate, endDate: rawEndDate, durationDays }, holidaySet);
   const holidayExtension = Math.max(0, daysBetween(rawEndDate, adjustedEndDate));
+  // 업무 분야가 이 공사에 맞는 업체 first (spec 2026-12-06), then the rest; any vendor can still be picked.
+  const { matching: matchingVendors, others: otherVendors } = splitVendorsForWork(vendors, task.name);
 
   return (
     <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#171512]/45 px-4 py-6 backdrop-blur-sm">
@@ -7060,10 +7072,30 @@ function ScheduleEditorModal({
               <span className="rounded-md border border-[#d5dde2] bg-[#f7fafb] px-3 py-2.5 text-sm font-semibold">일</span>
             </div>
           </label>
+          <label className="flex items-start gap-2 rounded-md border border-[#d5dde2] bg-[#f7fafb] p-3 md:col-span-2">
+            <input
+              type="checkbox"
+              checked={task.skipWeekends !== true}
+              onChange={(event) => onChange({ ...task, skipWeekends: !event.target.checked })}
+              className="mt-0.5 h-4 w-4 accent-[#38a9bd]"
+            />
+            <span>
+              <span className="block text-sm font-semibold">주말에도 작업</span>
+              <span className="block text-xs leading-5 text-[#60717d]">
+                {task.skipWeekends === true
+                  ? '꺼져 있어 토·일은 작업일로 세지 않고 달력에서도 비워 둡니다.'
+                  : '켜져 있어 토·일도 작업일로 셉니다. 주말에 쉬는 일정이면 끄세요.'}
+              </span>
+            </span>
+          </label>
           <div className="rounded-md border border-[#e7d8bd] bg-[#fffdf8] p-3 md:col-span-2">
             <p className="text-sm font-semibold">표시 종료일 {adjustedEndDate}</p>
             <p className="mt-1 text-xs leading-5 text-[#60717d]">
-              기본 종료일은 {rawEndDate}입니다. {holidayExtension > 0 ? `휴일 ${formatNumber(holidayExtension)}일이 포함되어 자동 연장됩니다.` : '지정 휴일과 겹치지 않습니다.'}
+              {task.skipWeekends === true
+                ? holidayExtension > 0
+                  ? `작업일 ${formatNumber(durationDays)}일에 주말·휴일 ${formatNumber(holidayExtension)}일을 건너뛰어 ${adjustedEndDate}에 끝납니다.`
+                  : `작업일 ${formatNumber(durationDays)}일 동안 주말·휴일이 없습니다.`
+                : `기본 종료일은 ${rawEndDate}입니다. ${holidayExtension > 0 ? `휴일 ${formatNumber(holidayExtension)}일이 포함되어 자동 연장됩니다.` : '지정 휴일과 겹치지 않습니다.'}`}
             </p>
           </div>
           <div className="grid gap-2">
@@ -7105,12 +7137,32 @@ function ScheduleEditorModal({
               className="rounded-md border border-[#d5dde2] px-3 py-2.5 outline-none focus:border-[#38a9bd]"
             >
               <option value="">담당자 미지정</option>
-              {vendors.map((vendor) => (
-                <option key={vendor._id || vendor.name} value={vendor._id || ''}>
-                  {[vendor.name, vendor.manager, vendor.service, vendor.phone].filter(Boolean).join(' · ')}
-                </option>
-              ))}
+              {matchingVendors.length > 0 && (
+                <optgroup label={`업무 분야가 '${task.name.trim()}'에 맞는 업체`}>
+                  {matchingVendors.map((vendor) => (
+                    <option key={vendor._id || vendor.name} value={vendor._id || ''}>
+                      {[vendor.name, vendor.manager, vendor.service, vendor.phone].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {otherVendors.length > 0 && (
+                <optgroup label={matchingVendors.length > 0 ? '다른 업체' : '협력업체'}>
+                  {otherVendors.map((vendor) => (
+                    <option key={vendor._id || vendor.name} value={vendor._id || ''}>
+                      {[vendor.name, vendor.manager, vendor.service, vendor.phone].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
+            {task.name.trim() && (
+              <span className="text-xs text-[#60717d]">
+                {matchingVendors.length > 0
+                  ? `업무 분야가 맞는 업체 ${formatNumber(matchingVendors.length)}곳을 위에 모았습니다.`
+                  : `업무 분야가 '${task.name.trim()}'인 협력업체가 없습니다. 협력업체의 업무 분야를 확인해 주세요.`}
+              </span>
+            )}
           </label>
           <label className="grid gap-1 md:col-span-2">
             <span className="text-sm font-semibold">메모</span>
@@ -8157,6 +8209,8 @@ function hydrateScheduleTasks(tasks: Partial<ScheduleTask>[]) {
       vendorName: task.vendorName || '',
       vendorPhone: task.vendorPhone || '',
       memo: task.memo || '',
+      // Only an explicit true: a task saved before the option existed keeps counting weekends ("기존은 그대로").
+      skipWeekends: task.skipWeekends === true,
     };
   });
 }
@@ -8900,12 +8954,13 @@ function adjustedTaskEndDate(task: ScheduleTask, holidays: Set<string>) {
 }
 
 // A calendar bar: the task with the day it really ends (tasks without a start are not on the calendar).
-type ScheduleBarTask = { id: string; startDate: string; endDate: string; task: ScheduleTask };
+type ScheduleBarTask = { id: string; startDate: string; endDate: string; skipWeekends: boolean; task: ScheduleTask };
 
+// skipWeekends makes layoutCalendarWeek leave the weekend cells out of the bar (spec 2026-12-06).
 function scheduleBarTasks(schedule: ScheduleTask[], holidays: Set<string>): ScheduleBarTask[] {
   return schedule
     .filter((task) => task.startDate)
-    .map((task) => ({ id: task.id, startDate: task.startDate, endDate: adjustedTaskEndDate(task, holidays), task }));
+    .map((task) => ({ id: task.id, startDate: task.startDate, endDate: adjustedTaskEndDate(task, holidays), skipWeekends: task.skipWeekends === true, task }));
 }
 
 function addDays(dateKeyValue: string, days: number) {

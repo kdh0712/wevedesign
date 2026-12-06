@@ -45,6 +45,7 @@ import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { SmsSendersPanel } from './sms-senders-panel';
 import { smsSenderOptions, type MaskedSmsSender, type SmsSenderOption } from '../lib/sms-senders';
+import { groupVendorsByService, vendorServiceSuggestions } from '../lib/vendor-service';
 import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
 import { DailyReportProgress, PROGRESS_BUSY_CLOSE_CONFIRM } from './daily-report-progress';
@@ -2476,7 +2477,13 @@ export default function ManagerPage() {
                     options: smsSenderChoices.length ? smsSenderChoices : [{ value: '', label: '기본 번호' }],
                     onChange: (value) => setVendorForm({ ...vendorForm, smsSenderId: value }),
                   },
-                  { label: '업무 분야', value: vendorForm.service, onChange: (value) => setVendorForm({ ...vendorForm, service: value }) },
+                  {
+                    label: '업무 분야',
+                    value: vendorForm.service,
+                    placeholder: '예: 목공, 도배/장판 (여러 개는 / 또는 , 로 나눔)',
+                    suggestions: vendorServiceSuggestions(officeData.vendors),
+                    onChange: (value) => setVendorForm({ ...vendorForm, service: value }),
+                  },
                   { label: '상태', value: vendorForm.status, onChange: (value) => setVendorForm({ ...vendorForm, status: value }) },
                   { label: '메모', value: vendorForm.memo, onChange: (value) => setVendorForm({ ...vendorForm, memo: value }), textarea: true },
                 ]}
@@ -2492,25 +2499,42 @@ export default function ManagerPage() {
               </div>
             </Panel>
             <Panel title="협력업체 목록">
-              <RecordList
-                empty="등록된 협력업체가 없습니다."
-                items={officeData.vendors.map((item) => ({
-                  key: item._id,
-                  title: `${item.name || '업체명 없음'} · ${item.service || '업무 분야 없음'}`,
-                  meta: `${item.manager || '담당자 없음'} · ${item.phone || '연락처 없음'} · ${item.status || '상태 없음'}${item.smsSenderId ? ` · 문자: ${vendorSenderName(item.smsSenderId)}` : ''}`,
-                  body: item.memo,
-                  action: (
-                    <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
-                      <button onClick={() => editVendor(item)} className="rounded-md border border-[#d8d1c5] px-3 py-1 text-xs font-semibold">
-                        수정
-                      </button>
-                      <button onClick={() => deleteOfficeRecord(item._id, 'vendor')} className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600">
-                        삭제
-                      </button>
-                    </div>
-                  ),
-                }))}
-              />
+              {officeData.vendors.length === 0 ? (
+                <RecordList empty="등록된 협력업체가 없습니다." items={[]} />
+              ) : (
+                // Grouped by 업무 분야 (app/lib/vendor-service.ts): a vendor with several fields is under each.
+                <div className="grid gap-3">
+                  {groupVendorsByService(officeData.vendors).map((group) => (
+                    <details key={group.field} open className="rounded-md border border-[#e4ddd2] bg-white">
+                      <summary className="cursor-pointer select-none px-3 py-2 text-sm font-bold text-[#267d8c]">
+                        {group.field}
+                        <span className="ml-2 text-xs font-semibold text-[#60717d]">{group.vendors.length}곳</span>
+                      </summary>
+                      <div className="px-3 pb-3">
+                        <RecordList
+                          empty=""
+                          items={group.vendors.map((item) => ({
+                            key: `${group.field}-${item._id}`,
+                            title: `${item.name || '업체명 없음'} · ${item.service || '업무 분야 없음'}`,
+                            meta: `${item.manager || '담당자 없음'} · ${item.phone || '연락처 없음'} · ${item.status || '상태 없음'}${item.smsSenderId ? ` · 문자: ${vendorSenderName(item.smsSenderId)}` : ''}`,
+                            body: item.memo,
+                            action: (
+                              <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
+                                <button onClick={() => editVendor(item)} className="rounded-md border border-[#d8d1c5] px-3 py-1 text-xs font-semibold">
+                                  수정
+                                </button>
+                                <button onClick={() => deleteOfficeRecord(item._id, 'vendor')} className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600">
+                                  삭제
+                                </button>
+                              </div>
+                            ),
+                          }))}
+                        />
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              )}
             </Panel>
           </div>
         )}
@@ -5737,6 +5761,8 @@ function OfficeForm({
     amount?: boolean;
     // A plain string is both the value and the text.
     options?: Array<string | { value: string; label: string }>;
+    // Values offered while typing (a datalist), e.g. the 업무 분야 already in use.
+    suggestions?: string[];
     placeholder?: string;
     required?: boolean;
     onChange: (value: string) => void;
@@ -5795,13 +5821,23 @@ function OfficeForm({
                 className="rounded-md border border-[#d8d1c5] bg-[#fffdf8] px-3 py-2 text-right font-normal outline-none focus:border-[#8f6f43]"
               />
             ) : (
-              <input
-                value={field.value}
-                required={field.required}
-                placeholder={field.placeholder}
-                onChange={(event) => field.onChange(event.target.value)}
-                className="rounded-md border border-[#d8d1c5] bg-[#fffdf8] px-3 py-2 font-normal outline-none focus:border-[#8f6f43]"
-              />
+              <>
+                <input
+                  value={field.value}
+                  required={field.required}
+                  placeholder={field.placeholder}
+                  list={field.suggestions?.length ? `office-suggest-${encodeURIComponent(field.label)}` : undefined}
+                  onChange={(event) => field.onChange(event.target.value)}
+                  className="rounded-md border border-[#d8d1c5] bg-[#fffdf8] px-3 py-2 font-normal outline-none focus:border-[#8f6f43]"
+                />
+                {field.suggestions?.length ? (
+                  <datalist id={`office-suggest-${encodeURIComponent(field.label)}`}>
+                    {field.suggestions.map((suggestion) => (
+                      <option key={suggestion} value={suggestion} />
+                    ))}
+                  </datalist>
+                ) : null}
+              </>
             )}
           </label>
         </div>

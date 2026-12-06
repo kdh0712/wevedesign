@@ -93,6 +93,16 @@ test('formatSmsTaskLine shows a range, or one day', () => {
   assert.equal(formatSmsTaskLine({ name: '목공 마감', startDate: '2026-12-15', endDate: '2026-12-15' }, TODAY), '12월 15일(화) 목공 마감');
 });
 
+test('a task that skips weekends says so when its days span a weekend (spec 2026-12-06)', () => {
+  assert.equal(formatSmsTaskLine({ name: '목공', startDate: '2026-12-10', endDate: '2026-12-14', skipWeekends: true }, TODAY), '12월 10일(목) ~ 12월 14일(월) 목공 (주말 제외)');
+  assert.equal(formatSmsTaskLine({ name: '목공', startDate: '2026-12-14', endDate: '2026-12-16', skipWeekends: true }, TODAY), '12월 14일(월) ~ 12월 16일(수) 목공');
+  assert.equal(formatSmsTaskLine({ name: '목공', startDate: '2026-12-10', endDate: '2026-12-14' }, TODAY), '12월 10일(목) ~ 12월 14일(월) 목공');
+  const { groups } = groupScheduleByVendor([task({ startDate: '2026-12-10', endDate: '2026-12-14', skipWeekends: true })], vendors);
+  assert.equal(groups[0].tasks[0].skipWeekends, true);
+  const parsed = parseScheduleSmsRequest(request({ recipients: [{ vendorId: 'v1', memo: '', tasks: [{ name: '목공', startDate: '2026-12-10', endDate: '2026-12-14', skipWeekends: true }] }] }));
+  assert.equal(parsed.ok && parsed.value.recipients[0].tasks[0].skipWeekends, true);
+});
+
 test('buildScheduleSmsText writes the approved lines in order', () => {
   const text = buildScheduleSmsText(
     shared({ commonMemo: '주차는 지하 2층만 가능합니다.' }),
