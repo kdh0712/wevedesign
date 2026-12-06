@@ -40,7 +40,13 @@ export function VendorPickerPanel<V extends PickerVendor>({
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div>
         <p className="text-sm font-bold">담당 작업자 고르기</p>
-        <p className="mt-0.5 text-xs text-[#60717d]">업무 분야 폴더를 눌러 업체를 고르세요. 이 공사에 맞는 분야가 먼저 열려 있습니다.</p>
+        <p className="mt-0.5 text-xs text-[#60717d]">
+          {!workName.trim()
+            ? '업무 분야 폴더를 눌러 업체를 고르세요.'
+            : folders.some((item) => item.matches)
+              ? '업무 분야 폴더를 눌러 업체를 고르세요. 이 공사에 맞는 분야가 먼저 열려 있습니다.'
+              : `업무 분야가 '${workName.trim()}'에 맞는 협력업체가 없어 전체를 보여 줍니다. 협력업체의 업무 분야를 확인해 주세요.`}
+        </p>
       </div>
       <label className="flex items-center gap-2 rounded-md border border-[#d5dde2] bg-white px-3 py-2 focus-within:border-[#38a9bd]">
         <Search size={15} className="shrink-0 text-[#87949c]" />
@@ -53,16 +59,19 @@ export function VendorPickerPanel<V extends PickerVendor>({
         />
       </label>
       {!searching && (
-        <VendorFolderNav
-          folders={folders}
-          total={total}
-          folder={folder}
-          onChange={(next) => {
-            folderPicked.current = true;
-            setChosenFolder(next);
-          }}
-          layout="wrap"
-        />
+        // Many 업무 분야 would push the list off the panel, so the folder buttons scroll on their own (review finding).
+        <div className="max-h-40 shrink-0 overflow-y-auto">
+          <VendorFolderNav
+            folders={folders}
+            total={total}
+            folder={folder}
+            onChange={(next) => {
+              folderPicked.current = true;
+              setChosenFolder(next);
+            }}
+            layout="wrap"
+          />
+        </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#e3e8eb] bg-[#fbfcfc] p-2">
         <p className="px-1 pb-1.5 text-xs font-semibold text-[#60717d]">{heading}</p>

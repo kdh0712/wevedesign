@@ -7176,7 +7176,7 @@ function ScheduleEditorModal({
           </div>
         </footer>
       </section>
-      <aside aria-label="담당 작업자 고르기" className="hidden w-[380px] shrink-0 flex-col rounded-xl border border-[#d5dde2] bg-white p-4 shadow-2xl lg:flex">
+      <aside aria-label="담당 작업자 고르기" className="hidden w-[380px] shrink-0 flex-col overflow-hidden rounded-xl border border-[#d5dde2] bg-white p-4 shadow-2xl lg:flex">
         {picker}
       </aside>
       </div>
