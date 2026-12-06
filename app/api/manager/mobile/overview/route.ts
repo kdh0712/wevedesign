@@ -19,7 +19,7 @@ import { listFirestoreCollection, officeFirestoreCollections } from '../../fires
 export const runtime = 'nodejs';
 
 // Only the fields the schedule needs: estimate lines (prices, costs) are never read here.
-const ESTIMATE_FIELDS = ['siteId', 'versionType', 'updatedAt', 'createdAt', 'scheduleJson', 'deletedAt'];
+const ESTIMATE_FIELDS = ['siteId', 'versionType', 'updatedAt', 'createdAt', 'scheduleJson', 'holidaysJson', 'deletedAt'];
 
 // Everything the phone screens show, in one answer. Lists the session may not see are not read at all.
 export async function GET(request: Request) {

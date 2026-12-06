@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
   addDays,
   clampMonthKey,
+  isTaskWorkDay,
+  isWeekendDate,
   layoutCalendarWeek,
   printBarSize,
+  savedTaskSkipsWeekends,
   monthKeysBetween,
   monthWeekStarts,
   scheduleSpan,
@@ -123,4 +126,56 @@ test('printBarSize: the printed 공정표 shrinks its bars when the lanes of a s
   assert.equal(printBarSize([2, 3, 1, 2, 2]), 'normal');
   assert.equal(printBarSize([3, 3, 3, 3, 3, 3]), 'compact');
   assert.equal(printBarSize([]), 'normal');
+});
+
+// 주말 제외 (spec docs/superpowers/specs/2026-12-06-schedule-weekends-vendor-fields-design.md).
+test('isWeekendDate and isTaskWorkDay: a task that skips weekends does not work on Saturday or Sunday', () => {
+  assert.equal(isWeekendDate('2026-12-05'), true); // Saturday
+  assert.equal(isWeekendDate('2026-12-06'), true); // Sunday
+  assert.equal(isWeekendDate('2026-12-07'), false);
+  assert.equal(isWeekendDate('nope'), false);
+  assert.equal(isTaskWorkDay('2026-12-05', { skipWeekends: true }), false);
+  assert.equal(isTaskWorkDay('2026-12-05', { skipWeekends: false }), true);
+  assert.equal(isTaskWorkDay('2026-12-05', {}), true);
+  assert.equal(isTaskWorkDay('2026-12-07', { skipWeekends: true }), true);
+});
+
+test('scheduleTaskEnd skips weekends for a task that skips them, and still skips the 지정 휴일', () => {
+  // 목요일부터 3일 = 목·금·월
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-10', durationDays: 3, skipWeekends: true }, []), '2026-12-14');
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-10', durationDays: 3, skipWeekends: true }, ['2026-12-14']), '2026-12-15');
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-10', durationDays: 3, skipWeekends: true }, ['2026-12-12']), '2026-12-14', 'a holiday on a weekend counts once');
+  // A start on a weekend counts from the Monday.
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-12', durationDays: 2, skipWeekends: true }, []), '2026-12-15');
+  // Weekends count for the other tasks, as before.
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-10', durationDays: 3, skipWeekends: false }, []), '2026-12-12');
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-10', durationDays: 3 }, []), '2026-12-12');
+  assert.equal(scheduleTaskEnd({ startDate: '2026-12-10', durationDays: 10, skipWeekends: true }, []), '2026-12-23');
+});
+
+const skipping = (id, startDate, endDate) => ({ id, startDate, endDate, skipWeekends: true });
+const barsById = (layout) => Object.fromEntries(layout.bars.map((bar) => [bar.task.id, [bar.startCol, bar.endCol, bar.startsHere, bar.endsHere]]));
+
+test('layoutCalendarWeek leaves the weekend cells out of a task that skips weekends', () => {
+  // Weeks run Sunday (column 0) to Saturday (column 6).
+  assert.deepEqual(barsById(layoutCalendarWeek([skipping('a', '2026-12-10', '2026-12-14')], '2026-12-06')), { a: [4, 5, true, false] });
+  assert.deepEqual(barsById(layoutCalendarWeek([skipping('a', '2026-12-10', '2026-12-14')], '2026-12-13')), { a: [1, 1, false, true] });
+  assert.deepEqual(barsById(layoutCalendarWeek([task('b', '2026-12-10', '2026-12-14')], '2026-12-06')), { b: [4, 6, true, false] });
+});
+
+test('a week where a weekend-skipping task only has weekend days draws no bar for it, and freed cells are shared', () => {
+  assert.deepEqual(barsById(layoutCalendarWeek([skipping('a', '2026-12-12', '2026-12-15')], '2026-12-06')), {});
+  assert.deepEqual(barsById(layoutCalendarWeek([skipping('a', '2026-12-12', '2026-12-15')], '2026-12-13')), { a: [1, 2, false, true] });
+  const layout = layoutCalendarWeek([skipping('a', '2026-12-10', '2026-12-14'), task('s', '2026-12-12', '2026-12-12')], '2026-12-06');
+  assert.deepEqual(lanesOf(layout), { a: 0, s: 0 });
+  assert.equal(layout.laneCount, 1);
+});
+
+test('savedTaskSkipsWeekends: only an explicit flag, or the blank placeholder that has no dates to keep (review finding)', () => {
+  assert.equal(savedTaskSkipsWeekends({ name: '목공', startDate: '2026-12-10', skipWeekends: true }), true);
+  assert.equal(savedTaskSkipsWeekends({ name: '목공', startDate: '2026-12-10' }), false);
+  assert.equal(savedTaskSkipsWeekends({ name: '목공', startDate: '2026-12-10', skipWeekends: false }), false);
+  assert.equal(savedTaskSkipsWeekends({ name: '', startDate: '' }), true);
+  assert.equal(savedTaskSkipsWeekends({ name: '  ', startDate: '' }), true);
+  assert.equal(savedTaskSkipsWeekends({ name: '', startDate: '2026-12-10' }), false);
 });

@@ -2,8 +2,10 @@
 // the message each one gets and whether it has been sent. Shared by the popup (preview) and the server (the sent text),
 // so what staff see is exactly what goes out.
 import { normalizeKoreanMobile } from './alert-phones.ts';
+import { addDays, isWeekendDate } from './schedule-calendar.ts';
 
-export type ScheduleSmsTask = { name: string; startDate: string; endDate: string };
+// skipWeekends: the task does not work on Saturday or Sunday (spec 2026-12-06-schedule-weekends-vendor-fields).
+export type ScheduleSmsTask = { name: string; startDate: string; endDate: string; skipWeekends?: boolean };
 export type ScheduleSmsListedTask = ScheduleSmsTask & { id: string };
 export type ScheduleSmsSourceTask = ScheduleSmsListedTask & { vendorId: string; vendorName: string; vendorPhone: string };
 // smsSenderId: our 담당자 whose number texts this vendor (app/lib/sms-senders.ts); '' = the default number.
@@ -120,11 +122,18 @@ export function formatSmsDate(date: string, today: string): string {
   return date.slice(0, 4) === today.slice(0, 4) ? label : `${date.slice(0, 4)}년 ${label}`;
 }
 
+// A weekend-skipping task whose range has a Saturday or Sunday in it, so the vendor does not read the range as every day.
+function spansWeekend(task: ScheduleSmsTask): boolean {
+  if (task.skipWeekends !== true || !task.endDate) return false;
+  for (let day = task.startDate; day && day <= task.endDate; day = addDays(day, 1)) if (isWeekendDate(day)) return true;
+  return false;
+}
+
 export function formatSmsTaskLine(task: ScheduleSmsTask, today: string): string {
   const name = clean(task.name);
   const start = formatSmsDate(task.startDate, today);
   const end = task.endDate && task.endDate !== task.startDate ? ` ~ ${formatSmsDate(task.endDate, today)}` : '';
-  return `${start}${end} ${name}`;
+  return `${start}${end} ${name}${spansWeekend(task) ? ' (주말 제외)' : ''}`;
 }
 
 const byStart = (a: ScheduleSmsTask, b: ScheduleSmsTask) =>
@@ -146,7 +155,7 @@ export function groupScheduleByVendor(
   const groups = new Map<string, ScheduleSmsVendorGroup>();
   const unassigned: ScheduleSmsListedTask[] = [];
   for (const task of dated) {
-    const listed = { id: task.id, name: task.name, startDate: task.startDate, endDate: task.endDate };
+    const listed = { id: task.id, name: task.name, startDate: task.startDate, endDate: task.endDate, ...(task.skipWeekends === true ? { skipWeekends: true } : {}) };
     const vendorId = String(task.vendorId || '').trim();
     if (!vendorId) {
       unassigned.push(listed);
@@ -270,7 +279,7 @@ export function parseScheduleSmsRequest(body: unknown): { ok: true; value: Sched
       const endDate = text(taskInput.endDate) || startDate;
       if (!name || name.length > SCHEDULE_SMS_LIMITS.taskName) return { ok: false, error: '공정명이 비었거나 너무 깁니다.' };
       if (!isIsoDate(startDate) || !isIsoDate(endDate) || endDate < startDate) return { ok: false, error: `'${name}' 일정의 날짜가 올바르지 않습니다.` };
-      tasks.push({ name, startDate, endDate });
+      tasks.push({ name, startDate, endDate, ...(taskInput.skipWeekends === true ? { skipWeekends: true } : {}) });
     }
     recipients.push({ vendorId, memo, tasks });
   }

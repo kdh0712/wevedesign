@@ -1,6 +1,7 @@
 // What the staff phone app shows (spec docs/superpowers/specs/2026-10-20-staff-mobile-app-design.md §4–6).
 // Pure functions only, shared by GET /api/manager/mobile/overview, the consultation API and the phone screens.
-import { pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
+import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
+import { scheduleTaskEnd } from './schedule-calendar.ts';
 
 export type MobileTab = 'today' | 'sites' | 'schedule' | 'report' | 'consultations';
 
@@ -13,6 +14,8 @@ export type MobileTask = {
   endDate: string;
   vendorName?: string;
   vendorPhone?: string;
+  // 주말 제외 (spec 2026-12-06): the task does not work on Saturday or Sunday.
+  skipWeekends?: boolean;
 };
 
 export type MobileSite = {
@@ -113,6 +116,7 @@ function parseScheduleWithVendors(scheduleJson: unknown): Array<ProgressSchedule
       endDate: typeof item.endDate === 'string' ? item.endDate : '',
       durationDays: Number(item.durationDays) || 0,
       progress: Number(item.progress) || 0,
+      skipWeekends: item.skipWeekends === true,
       vendorName: str(item.vendorName),
       vendorPhone: dialable(item.vendorPhone),
     }));
@@ -134,7 +138,9 @@ export function buildMobileSites(input: {
   return listedSites(input.sites).map((site) => {
     const id = str(site._id);
     const picked = pickScheduleEstimate(estimatesBySite.get(id) || []);
-    const rawTasks = picked ? parseScheduleWithVendors(picked.scheduleJson) : [];
+    // Each task ends on the day the PC calendar shows: past the 지정 휴일, and past weekends for a task that skips them.
+    const holidays = picked ? parseHolidays(picked.holidaysJson) : [];
+    const rawTasks = (picked ? parseScheduleWithVendors(picked.scheduleJson) : []).map((task) => ({ ...task, endDate: scheduleTaskEnd(task, holidays) || task.endDate }));
     const summary = summarizeSchedule(rawTasks, input.today);
     const vendorsById = new Map(rawTasks.map((task) => [task.id, task]));
     const customerPhone = dialable(site.customerPhone);

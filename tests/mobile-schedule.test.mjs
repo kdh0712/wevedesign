@@ -126,3 +126,15 @@ test('month keys and labels', () => {
   assert.equal(monthLabel('2026-11'), '2026년 11월');
   assert.equal(monthLabel('2027-01'), '2027년 1월');
 });
+
+test('a task that skips weekends is not listed on Saturday and Sunday, and counts its work days (spec 2026-12-06)', () => {
+  // 목요일(12/10)부터 3일 = 목·금·월
+  const tasks = [task('t1', '목공', '2026-12-10', '2026-12-14', { skipWeekends: true })];
+  const first = buildWeekSchedule([site('s1', 'A', tasks)], '2026-12-07', '2026-12-10');
+  assert.deepEqual(day(first, '2026-12-10').entries.map((e) => [e.dayIndex, e.dayCount, e.starts, e.ends]), [[1, 3, true, false]]);
+  assert.deepEqual(day(first, '2026-12-11').entries.map((e) => [e.dayIndex, e.dayCount]), [[2, 3]]);
+  assert.deepEqual(day(first, '2026-12-12').entries, []);
+  assert.deepEqual(day(first, '2026-12-13').entries, []);
+  const second = buildWeekSchedule([site('s1', 'A', tasks)], '2026-12-14', '2026-12-10');
+  assert.deepEqual(day(second, '2026-12-14').entries.map((e) => [e.dayIndex, e.dayCount, e.ends]), [[3, 3, true]]);
+});
