@@ -47,7 +47,7 @@ import { TemplateLoadDialog } from './template-load-dialog';
 import { TemplateManager, type TemplateApiData } from './template-manager';
 import { TemplateDocumentPreview } from './template-document-preview';
 import { GroupedLinesEditor } from './grouped-lines-editor';
-import { CALENDAR_WEEKDAYS, isWeekendColumn, isWeekendDate, layoutCalendarWeek, monthKeysBetween, monthWeekStarts, printBarSize, scheduleSpan, scheduleTaskEnd, weekPages } from '../../lib/schedule-calendar';
+import { CALENDAR_WEEKDAYS, isWeekendColumn, isWeekendDate, layoutCalendarWeek, monthKeysBetween, monthWeekStarts, printBarSize, savedTaskSkipsWeekends, scheduleSpan, scheduleTaskEnd, weekPages } from '../../lib/schedule-calendar';
 import { splitVendorsForWork } from '../../lib/vendor-service';
 import {
   DETAIL_PAGE_HEIGHT_MM,
@@ -477,6 +477,8 @@ const emptyTask = (): ScheduleTask => ({
   vendorName: '',
   vendorPhone: '',
   memo: '',
+  // A blank row is filled in as a new task, so it starts with the new default (review finding).
+  skipWeekends: true,
 });
 
 // A task made from now on skips weekends, unless it is started on a Saturday or Sunday: that day was picked on purpose.
@@ -891,7 +893,7 @@ export default function EstimateWorkspacePage() {
     today: contractToday,
   });
   // The 공사안내문's values: 동·호 from the site name, the 공정표 period, task names and 철거 days (site-notice.ts).
-  const noticeTasks = calendarTasks.map((item) => ({ name: item.task.name, startDate: item.startDate, endDate: item.endDate }));
+  const noticeTasks = calendarTasks.map((item) => ({ name: item.task.name, startDate: item.startDate, endDate: item.endDate, skipWeekends: item.skipWeekends }));
   const noticeDocumentFields = noticeFields({
     siteName: selectedSite?.title || selectedSite?.address || '',
     scheduleStart: effectiveStartDate,
@@ -4083,7 +4085,8 @@ export default function EstimateWorkspacePage() {
                   ))
                 )}
               </div>
-              <button type="button" onClick={() => setScheduleEditor(newScheduleTask(todayKey()))} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 text-sm font-semibold text-white">
+              {/* Today's date is only where the editor starts, not a weekend picked on purpose, so weekends stay off. */}
+              <button type="button" onClick={() => setScheduleEditor(newScheduleTask(todayKey(), { skipWeekends: true }))} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 text-sm font-semibold text-white">
                 <Plus size={16} />
                 빈 일정 추가
               </button>
@@ -8209,8 +8212,9 @@ function hydrateScheduleTasks(tasks: Partial<ScheduleTask>[]) {
       vendorName: task.vendorName || '',
       vendorPhone: task.vendorPhone || '',
       memo: task.memo || '',
-      // Only an explicit true: a task saved before the option existed keeps counting weekends ("기존은 그대로").
-      skipWeekends: task.skipWeekends === true,
+      // Only an explicit true keeps it, so a task saved before the option existed keeps counting weekends ("기존은 그대로");
+      // the blank placeholder row takes the new default.
+      skipWeekends: savedTaskSkipsWeekends(task),
     };
   });
 }

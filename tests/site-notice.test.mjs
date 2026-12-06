@@ -136,3 +136,10 @@ test('noticeFields fills the notice: 공사 내용 from the picks (blank at firs
   assert.equal(typed.works, '철거, 목공, 페인트');
   assert.equal(typed.noisyDays, '12월 3, 4일');
 });
+
+test('demolitionDays leaves out the weekend days of a 철거 that skips weekends (review finding, spec 2026-12-06)', () => {
+  const skipping = [{ name: '철거', startDate: '2026-12-10', endDate: '2026-12-14', skipWeekends: true }];
+  assert.deepEqual(demolitionDays(skipping, []), ['2026-12-10', '2026-12-11', '2026-12-14']);
+  const counting = [{ name: '철거', startDate: '2026-12-10', endDate: '2026-12-12' }];
+  assert.deepEqual(demolitionDays(counting, []), ['2026-12-10', '2026-12-11', '2026-12-12']);
+});

@@ -3,7 +3,8 @@
 
 type ServiceVendor = { service?: string };
 
-const SEPARATORS = /[,/·|\n]+/;
+// Also the marks Korean users type between fields: ㆍ (U+318D), •, full-width ，, 、, + and &.
+const SEPARATORS = /[,/·ㆍ•，、+&|\n]+/;
 const NO_FIELD = '업무 분야 없음';
 
 const normalize = (value: string) => value.replace(/\s+/g, '').toLowerCase();

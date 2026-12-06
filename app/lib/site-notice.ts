@@ -32,7 +32,8 @@ export function noticePeriodText(start: string, end: string): string {
   return to.year === from.year ? `${head}${to.month}월 ${to.day}일` : `${head}${String(to.year).slice(-2)}년 ${to.month}월 ${to.day}일`;
 }
 
-export type NoticeTask = { name?: unknown; startDate?: unknown; endDate?: unknown };
+// skipWeekends: the task does not work on Saturday or Sunday (spec 2026-12-06-schedule-weekends-vendor-fields).
+export type NoticeTask = { name?: unknown; startDate?: unknown; endDate?: unknown; skipWeekends?: boolean };
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
@@ -72,8 +73,15 @@ const nextDay = (key: string) => {
   return date.toISOString().slice(0, 10);
 };
 
-// 소음이 심한 날: every day of a 공정표 task whose name holds 철거, without the 공정표 holidays (the days the work skips).
-// tasks carry their end as the 공정표 draws it (moved past holidays).
+const isWeekendKey = (key: string) => {
+  const parts = dateParts(key)!;
+  const weekday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+  return weekday === 0 || weekday === 6;
+};
+
+// 소음이 심한 날: every day of a 공정표 task whose name holds 철거, without the 공정표 holidays (the days the work skips)
+// and, for a task that skips weekends, without Saturdays and Sundays.
+// tasks carry their end as the 공정표 draws it (moved past holidays and skipped weekends).
 export function demolitionDays(tasks: readonly NoticeTask[], holidays: Iterable<string>): string[] {
   const skipped = new Set(holidays);
   const days = new Set<string>();
@@ -83,7 +91,8 @@ export function demolitionDays(tasks: readonly NoticeTask[], holidays: Iterable<
     if (!dateParts(start)) continue;
     const end = dateParts(text(task.endDate)) && text(task.endDate) >= start ? text(task.endDate) : start;
     for (let day = start, guard = 0; day <= end && guard < 366; day = nextDay(day), guard += 1) {
-      if (!skipped.has(day)) days.add(day);
+      if (skipped.has(day) || (task.skipWeekends === true && isWeekendKey(day))) continue;
+      days.add(day);
     }
   }
   return [...days].sort();

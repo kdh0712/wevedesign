@@ -7,6 +7,7 @@ import {
   isWeekendDate,
   layoutCalendarWeek,
   printBarSize,
+  savedTaskSkipsWeekends,
   monthKeysBetween,
   monthWeekStarts,
   scheduleSpan,
@@ -168,4 +169,13 @@ test('a week where a weekend-skipping task only has weekend days draws no bar fo
   const layout = layoutCalendarWeek([skipping('a', '2026-12-10', '2026-12-14'), task('s', '2026-12-12', '2026-12-12')], '2026-12-06');
   assert.deepEqual(lanesOf(layout), { a: 0, s: 0 });
   assert.equal(layout.laneCount, 1);
+});
+
+test('savedTaskSkipsWeekends: only an explicit flag, or the blank placeholder that has no dates to keep (review finding)', () => {
+  assert.equal(savedTaskSkipsWeekends({ name: '목공', startDate: '2026-12-10', skipWeekends: true }), true);
+  assert.equal(savedTaskSkipsWeekends({ name: '목공', startDate: '2026-12-10' }), false);
+  assert.equal(savedTaskSkipsWeekends({ name: '목공', startDate: '2026-12-10', skipWeekends: false }), false);
+  assert.equal(savedTaskSkipsWeekends({ name: '', startDate: '' }), true);
+  assert.equal(savedTaskSkipsWeekends({ name: '  ', startDate: '' }), true);
+  assert.equal(savedTaskSkipsWeekends({ name: '', startDate: '2026-12-10' }), false);
 });

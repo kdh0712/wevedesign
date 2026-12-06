@@ -88,6 +88,13 @@ export function isTaskWorkDay(key: string, task: { skipWeekends?: boolean }): bo
   return !(task.skipWeekends === true && isWeekendDate(key));
 }
 
+// The flag of a task read back from a saved 공정표: only an explicit true, so a task saved before the option existed keeps
+// counting weekends ("기존은 그대로"). The blank placeholder row (no name, no start) has no dates to keep and is filled in
+// as a new task, so it takes the new default (review finding).
+export function savedTaskSkipsWeekends(task: { name?: string; startDate?: string; skipWeekends?: boolean }): boolean {
+  return task.skipWeekends === true || (!String(task.name || '').trim() && !String(task.startDate || '').trim());
+}
+
 // For a task that skips weekends: walk from the start, counting only days that are neither a weekend nor a 지정 휴일.
 function workDaysEnd(start: string, duration: number, holidays: Set<string>): string {
   const first = dayNumber(start);

@@ -66,3 +66,8 @@ test('groupVendorsByService joins fields written with and without spaces under t
 test('vendorServiceSuggestions gives each field once, in 가나다 order', () => {
   assert.deepEqual(vendorServiceSuggestions(vendors), ['도배', '목공', '전기']);
 });
+
+test('the separators Korean users type also split the fields (review finding)', () => {
+  assert.deepEqual(vendorServiceParts('도배ㆍ장판'), ['도배', '장판']);
+  assert.deepEqual(vendorServiceParts('도배•장판，필름、몰딩+타일&욕실'), ['도배', '장판', '필름', '몰딩', '타일', '욕실']);
+});
