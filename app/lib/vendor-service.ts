@@ -5,7 +5,8 @@ type ServiceVendor = { service?: string };
 
 // Also the marks Korean users type between fields: ㆍ (U+318D), •, full-width ，, 、, + and &.
 const SEPARATORS = /[,/·ㆍ•，、+&|\n]+/;
-const NO_FIELD = '업무 분야 없음';
+export const NO_VENDOR_FIELD = '업무 분야 없음';
+const NO_FIELD = NO_VENDOR_FIELD;
 
 const normalize = (value: string) => value.replace(/\s+/g, '').toLowerCase();
 
@@ -64,4 +65,48 @@ export function vendorServiceSuggestions(vendors: readonly ServiceVendor[]): str
   return groupVendorsByService(vendors)
     .map((group) => group.field)
     .filter((field) => field !== NO_FIELD);
+}
+
+// 협력업체 폴더 (spec docs/superpowers/specs/2026-12-06-vendor-folders-design.md): the 협력업체 tab and the 공정 일정 수정 picker
+// show the same folders. A folder is one 업무 분야 field ('' is 전체); `matches` marks a field that fits the given 공사.
+export type VendorFolder<V> = { field: string; count: number; vendors: V[]; matches: boolean };
+
+// Folders that fit the 공사 first, then by most vendors, then 가나다; 업무 분야 없음 always last. total counts each vendor once.
+export function vendorFolderList<V extends ServiceVendor>(vendors: readonly V[], workName = ''): { total: number; folders: VendorFolder<V>[] } {
+  const folders = groupVendorsByService(vendors).map((group) => ({
+    field: group.field,
+    count: group.vendors.length,
+    vendors: group.vendors,
+    matches: group.field !== NO_FIELD && Boolean(workName.trim()) && vendorMatchesWork(group.field, workName),
+  }));
+  const rank = (folder: VendorFolder<V>) => (folder.field === NO_FIELD ? 2 : folder.matches ? 0 : 1);
+  folders.sort((a, b) => rank(a) - rank(b) || b.count - a.count || a.field.localeCompare(b.field, 'ko'));
+  return { total: vendors.length, folders };
+}
+
+// The folder the picker opens on: the first one that fits the 공사, else 전체 ('').
+export function defaultVendorFolder<V>(folders: readonly VendorFolder<V>[]): string {
+  return folders.find((folder) => folder.matches)?.field || '';
+}
+
+export function vendorInFolder(vendor: ServiceVendor, folder: string): boolean {
+  if (!folder) return true;
+  const parts = vendorServiceParts(vendor.service);
+  if (folder === NO_FIELD) return parts.length === 0;
+  const key = normalize(folder);
+  return parts.some((part) => normalize(part) === key);
+}
+
+// Search inside a folder: 업체명, 담당자, 업무 분야 (spaces ignored, any case) or the phone's digits.
+export function vendorMatchesQuery(vendor: ServiceVendor & { name?: string; manager?: string; phone?: string }, query: string): boolean {
+  const words = normalize(query);
+  if (!words) return true;
+  if ([vendor.name, vendor.manager, vendor.service].some((value) => normalize(String(value || '')).includes(words))) return true;
+  const digits = query.replace(/\D/g, '');
+  return digits.length >= 2 && String(vendor.phone || '').replace(/\D/g, '').includes(digits);
+}
+
+// A remembered folder holds only while it still exists; otherwise 전체.
+export function resolveVendorFolder<V>(folder: string, folders: readonly VendorFolder<V>[]): string {
+  return folder && folders.some((item) => item.field === folder) ? folder : '';
 }

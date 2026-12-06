@@ -45,7 +45,8 @@ import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { SmsSendersPanel } from './sms-senders-panel';
 import { smsSenderOptions, type MaskedSmsSender, type SmsSenderOption } from '../lib/sms-senders';
-import { groupVendorsByService, vendorServiceSuggestions } from '../lib/vendor-service';
+import { vendorServiceSuggestions } from '../lib/vendor-service';
+import { VendorFolderList } from './vendor-folder-list';
 import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
 import { DailyReportProgress, PROGRESS_BUSY_CLOSE_CONFIRM } from './daily-report-progress';
@@ -2499,42 +2500,13 @@ export default function ManagerPage() {
               </div>
             </Panel>
             <Panel title="협력업체 목록">
-              {officeData.vendors.length === 0 ? (
-                <RecordList empty="등록된 협력업체가 없습니다." items={[]} />
-              ) : (
-                // Grouped by 업무 분야 (app/lib/vendor-service.ts): a vendor with several fields is under each.
-                <div className="grid gap-3">
-                  {groupVendorsByService(officeData.vendors).map((group) => (
-                    <details key={group.field} open className="rounded-md border border-[#e4ddd2] bg-white">
-                      <summary className="cursor-pointer select-none px-3 py-2 text-sm font-bold text-[#267d8c]">
-                        {group.field}
-                        <span className="ml-2 text-xs font-semibold text-[#60717d]">{group.vendors.length}곳</span>
-                      </summary>
-                      <div className="px-3 pb-3">
-                        <RecordList
-                          empty=""
-                          items={group.vendors.map((item) => ({
-                            key: `${group.field}-${item._id}`,
-                            title: `${item.name || '업체명 없음'} · ${item.service || '업무 분야 없음'}`,
-                            meta: `${item.manager || '담당자 없음'} · ${item.phone || '연락처 없음'} · ${item.status || '상태 없음'}${item.smsSenderId ? ` · 문자: ${vendorSenderName(item.smsSenderId)}` : ''}`,
-                            body: item.memo,
-                            action: (
-                              <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
-                                <button onClick={() => editVendor(item)} className="rounded-md border border-[#d8d1c5] px-3 py-1 text-xs font-semibold">
-                                  수정
-                                </button>
-                                <button onClick={() => deleteOfficeRecord(item._id, 'vendor')} className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600">
-                                  삭제
-                                </button>
-                              </div>
-                            ),
-                          }))}
-                        />
-                      </div>
-                    </details>
-                  ))}
-                </div>
-              )}
+              {/* 업무 분야 폴더로 보기 (spec 2026-12-06-vendor-folders), like the 현장 폴더. */}
+              <VendorFolderList
+                vendors={officeData.vendors}
+                senderName={vendorSenderName}
+                onEdit={editVendor}
+                onDelete={(vendor) => deleteOfficeRecord(vendor._id, 'vendor')}
+              />
             </Panel>
           </div>
         )}

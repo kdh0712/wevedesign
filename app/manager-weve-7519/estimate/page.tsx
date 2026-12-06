@@ -48,7 +48,7 @@ import { TemplateManager, type TemplateApiData } from './template-manager';
 import { TemplateDocumentPreview } from './template-document-preview';
 import { GroupedLinesEditor } from './grouped-lines-editor';
 import { CALENDAR_WEEKDAYS, isWeekendColumn, isWeekendDate, layoutCalendarWeek, monthKeysBetween, monthWeekStarts, printBarSize, savedTaskSkipsWeekends, scheduleSpan, scheduleTaskEnd, weekPages } from '../../lib/schedule-calendar';
-import { splitVendorsForWork } from '../../lib/vendor-service';
+import { VendorPickerPanel } from './vendor-picker-panel';
 import {
   DETAIL_PAGE_HEIGHT_MM,
   DETAIL_PAGE_WIDTH_MM,
@@ -7042,12 +7042,24 @@ function ScheduleEditorModal({
   const rawEndDate = addDays(startDate, durationDays - 1);
   const adjustedEndDate = adjustedTaskEndDate({ ...task, startDate, endDate: rawEndDate, durationDays }, holidaySet);
   const holidayExtension = Math.max(0, daysBetween(rawEndDate, adjustedEndDate));
-  // 업무 분야가 이 공사에 맞는 업체 first (spec 2026-12-06), then the rest; any vendor can still be picked.
-  const { matching: matchingVendors, others: otherVendors } = splitVendorsForWork(vendors, task.name);
+  // 담당 작업자 고르기 (spec 2026-12-06-vendor-folders): a panel beside the window on wide screens, opened under the field on
+  // narrow ones.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const selectVendor = (vendor: Vendor | null) => {
+    onChange({
+      ...task,
+      vendorId: vendor?._id || '',
+      vendorName: vendor ? [vendor.name, vendor.manager].filter(Boolean).join(' · ') : '',
+      vendorPhone: vendor?.phone || '',
+    });
+    setPickerOpen(false);
+  };
+  const picker = <VendorPickerPanel vendors={vendors} workName={task.name} selectedId={task.vendorId} onSelect={selectVendor} />;
 
   return (
     <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#171512]/45 px-4 py-6 backdrop-blur-sm">
-      <section className="w-full max-w-2xl rounded-xl border border-[#d5dde2] bg-white shadow-2xl">
+      <div className="flex max-h-full w-full max-w-6xl items-stretch justify-center gap-4">
+      <section className="max-h-full w-full max-w-2xl overflow-y-auto rounded-xl border border-[#d5dde2] bg-white shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-[#edf2f5] p-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd]">SCHEDULE</p>
@@ -7124,49 +7136,29 @@ function ScheduleEditorModal({
             <span className="text-sm font-semibold">진행률</span>
             <NumberTextInput value={task.progress} onChange={(value) => onChange({ ...task, progress: Math.max(0, Math.min(100, value)) })} />
           </label>
-          <label className="grid gap-1 md:col-span-2">
+          <div className="grid gap-1 md:col-span-2">
             <span className="text-sm font-semibold">담당 작업자</span>
-            <select
-              value={task.vendorId}
-              onChange={(event) => {
-                const vendor = vendors.find((item) => item._id === event.target.value);
-                onChange({
-                  ...task,
-                  vendorId: vendor?._id || '',
-                  vendorName: vendor ? [vendor.name, vendor.manager].filter(Boolean).join(' · ') : '',
-                  vendorPhone: vendor?.phone || '',
-                });
-              }}
-              className="rounded-md border border-[#d5dde2] px-3 py-2.5 outline-none focus:border-[#38a9bd]"
-            >
-              <option value="">담당자 미지정</option>
-              {matchingVendors.length > 0 && (
-                <optgroup label={`업무 분야가 '${task.name.trim()}'에 맞는 업체`}>
-                  {matchingVendors.map((vendor) => (
-                    <option key={vendor._id || vendor.name} value={vendor._id || ''}>
-                      {[vendor.name, vendor.manager, vendor.service, vendor.phone].filter(Boolean).join(' · ')}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {otherVendors.length > 0 && (
-                <optgroup label={matchingVendors.length > 0 ? '다른 업체' : '협력업체'}>
-                  {otherVendors.map((vendor) => (
-                    <option key={vendor._id || vendor.name} value={vendor._id || ''}>
-                      {[vendor.name, vendor.manager, vendor.service, vendor.phone].filter(Boolean).join(' · ')}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            {task.name.trim() && (
-              <span className="text-xs text-[#60717d]">
-                {matchingVendors.length > 0
-                  ? `업무 분야가 맞는 업체 ${formatNumber(matchingVendors.length)}곳을 위에 모았습니다.`
-                  : `업무 분야가 '${task.name.trim()}'인 협력업체가 없습니다. 협력업체의 업무 분야를 확인해 주세요.`}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`min-w-0 flex-1 truncate rounded-md border px-3 py-2.5 text-sm ${task.vendorId ? 'border-[#38a9bd] bg-[#edf8fb] font-semibold text-[#171512]' : 'border-[#d5dde2] text-[#60717d]'}`}>
+                {task.vendorId ? [task.vendorName, task.vendorPhone].filter(Boolean).join(' · ') || '이름 없는 업체' : '담당자 미지정'}
               </span>
-            )}
-          </label>
+              {task.vendorId && (
+                <button type="button" onClick={() => selectVendor(null)} className="rounded-md border border-[#d5dde2] bg-white px-3 py-2.5 text-sm font-semibold text-[#4d5d66]">
+                  지우기
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPickerOpen((open) => !open)}
+                aria-expanded={pickerOpen}
+                className="rounded-md bg-[#171512] px-3 py-2.5 text-sm font-semibold text-white lg:hidden"
+              >
+                {pickerOpen ? '목록 닫기' : '업체 고르기'}
+              </button>
+            </div>
+            <span className="hidden text-xs text-[#60717d] lg:block">오른쪽 목록에서 업무 분야 폴더를 눌러 업체를 고르세요.</span>
+            {pickerOpen && <div className="mt-2 h-[60vh] min-h-[280px] overflow-hidden rounded-lg border border-[#d5dde2] p-3 lg:hidden">{picker}</div>}
+          </div>
           <label className="grid gap-1 md:col-span-2">
             <span className="text-sm font-semibold">메모</span>
             <textarea value={task.memo} onChange={(event) => onChange({ ...task, memo: event.target.value })} rows={3} className="rounded-md border border-[#d5dde2] px-3 py-2.5 outline-none focus:border-[#38a9bd]" />
@@ -7184,6 +7176,10 @@ function ScheduleEditorModal({
           </div>
         </footer>
       </section>
+      <aside aria-label="담당 작업자 고르기" className="hidden w-[380px] shrink-0 flex-col overflow-hidden rounded-xl border border-[#d5dde2] bg-white p-4 shadow-2xl lg:flex">
+        {picker}
+      </aside>
+      </div>
     </div>
   );
 }
