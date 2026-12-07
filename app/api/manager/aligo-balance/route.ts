@@ -1,13 +1,13 @@
-import { estimateAligoPoints, parseAligoHeartInfo } from '../../../lib/aligo-balance';
+import { aligoHeartInfoUrl, estimateAligoPoints, parseAligoHeartInfo } from '../../../lib/aligo-balance';
 import { requireManager } from '../_session';
 
 export const runtime = 'nodejs';
 
 // 알리고 잔여 포인트 (spec docs/superpowers/specs/2026-12-07-aligo-balance-design.md): the dashboard's 외부 채널 panel asks
-// Aligo's 발송가능건수 (heartinfo) with the key and user id the alimtalk uses. Aligo only answers registered server IPs.
+// Aligo's 발송가능건수 (heartinfo) with the key and user id the alimtalk uses. Aligo only answers registered server IPs, so
+// the lookup goes the alimtalk's way (aligoHeartInfoUrl: ALIGO_API_URL, which may be a fixed-IP relay).
 // The key and user id never leave the server and are never logged.
 
-const DEFAULT_HEARTINFO_URL = 'https://kakaoapi.aligo.in/akv10/heartinfo/';
 const ALIGO_TIMEOUT_MS = 15_000;
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   form.set('apikey', apiKey);
   form.set('userid', userId);
   try {
-    const response = await fetch(process.env.ALIGO_HEARTINFO_URL?.trim() || DEFAULT_HEARTINFO_URL, {
+    const response = await fetch(aligoHeartInfoUrl({ ALIGO_HEARTINFO_URL: process.env.ALIGO_HEARTINFO_URL, ALIGO_API_URL: process.env.ALIGO_API_URL }), {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
       body: form,

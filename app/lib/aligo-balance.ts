@@ -10,7 +10,28 @@ export const ALIGO_UNIT_POINTS = { alt: 6.5, sms: 8.4, lms: 25.9, mms: 60 } as c
 // Below this (about 770 알림톡) the points show in red as a reminder to charge.
 export const ALIGO_LOW_POINTS = 5000;
 
-export type AligoCounts = { sms: number | null; lms: number | null; mms: number | null; alt: number | null };
+export const DEFAULT_ALIGO_HEARTINFO_URL = 'https://kakaoapi.aligo.in/akv10/heartinfo/';
+const ALIMTALK_SEND_PATH = /alimtalk\/send\/?$/;
+
+// Where to ask. Aligo answers only registered server IPs, and the alimtalk, which does get through from production, goes to
+// ALIGO_API_URL (a secret in Vercel, so it may be a relay with a fixed IP). The lookup goes the same way: that address
+// with its alimtalk/send/ turned into heartinfo/. ALIGO_HEARTINFO_URL, when set, wins; anything else asks Aligo itself.
+export function aligoHeartInfoUrl(env: { ALIGO_HEARTINFO_URL?: string; ALIGO_API_URL?: string }): string {
+  const own = env.ALIGO_HEARTINFO_URL?.trim();
+  if (own) return own;
+  const alimtalk = env.ALIGO_API_URL?.trim();
+  if (!alimtalk) return DEFAULT_ALIGO_HEARTINFO_URL;
+  try {
+    const url = new URL(alimtalk);
+    if (!ALIMTALK_SEND_PATH.test(url.pathname)) return DEFAULT_ALIGO_HEARTINFO_URL;
+    url.pathname = url.pathname.replace(ALIMTALK_SEND_PATH, 'heartinfo/');
+    return url.toString();
+  } catch {
+    return DEFAULT_ALIGO_HEARTINFO_URL;
+  }
+}
+
+export type AligoCounts ={ sms: number | null; lms: number | null; mms: number | null; alt: number | null };
 export type AligoHeartInfo = { ok: true; counts: AligoCounts } | { ok: false; error: string };
 
 const COUNT_FIELDS = { sms: 'SMS_CNT', lms: 'LMS_CNT', mms: 'MMS_CNT', alt: 'ALT_CNT' } as const;
