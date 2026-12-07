@@ -47,6 +47,7 @@ import { SmsSendersPanel } from './sms-senders-panel';
 import { AligoBalanceCard } from './aligo-balance-card';
 import { smsSenderOptions, type MaskedSmsSender, type SmsSenderOption } from '../lib/sms-senders';
 import { vendorServiceSuggestions } from '../lib/vendor-service';
+import { instagramHandle, instagramProfileUrl } from '../lib/instagram-handle';
 import { VendorFolderList } from './vendor-folder-list';
 import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
@@ -3102,6 +3103,7 @@ export default function ManagerPage() {
             customer={dailyReportCustomer}
             estimate={dailyReportEstimate}
             kakaoManagerUrl={homepageSettings.kakaoChannelManagerUrl || homepageSettings.kakaoUrl}
+            instagramUrl={homepageSettings.instagramUrl}
             onClose={() => setDailyReportSiteId('')}
             progressAuthHeaders={hasAnyPermission(currentUser, ['sites']) ? () => authHeaders() : undefined}
           />
@@ -3637,6 +3639,7 @@ function DailyReportModal({
   customer,
   estimate,
   kakaoManagerUrl,
+  instagramUrl,
   onClose,
   progressAuthHeaders,
 }: {
@@ -3644,6 +3647,8 @@ function DailyReportModal({
   customer?: Customer;
   estimate?: EstimateSummary;
   kakaoManagerUrl?: string;
+  // The 홈페이지 설정's 인스타그램 링크: the account the report image shows.
+  instagramUrl?: string;
   onClose: () => void;
   // Only for accounts that may post to the customer progress page (admin or the sites permission).
   progressAuthHeaders?: () => Record<string, string>;
@@ -3817,6 +3822,7 @@ function DailyReportModal({
           workDetail,
           photo,
           logoDataUrl,
+          instagramAccount: instagramHandle(instagramUrl),
         });
         const record: DailyReportRecord = {
           id: `${Date.now()}-${index}`,
@@ -5996,22 +6002,23 @@ async function loadOptionalReportImage(dataUrl?: string) {
   }
 }
 
-let dailyReportQrImage: HTMLImageElement | null = null;
+// One QR image per account, so a changed 인스타그램 링크 gets its own code.
+let dailyReportQrImage: { account: string; image: HTMLImageElement } | null = null;
 
-function getDailyReportQrCode() {
+function getDailyReportQrCode(account: string) {
   return new Promise<HTMLImageElement | null>((resolve) => {
-    if (dailyReportQrImage) {
-      resolve(dailyReportQrImage);
+    if (dailyReportQrImage?.account === account) {
+      resolve(dailyReportQrImage.image);
       return;
     }
     const image = new Image();
     image.crossOrigin = 'Anonymous';
     image.onload = () => {
-      dailyReportQrImage = image;
+      dailyReportQrImage = { account, image };
       resolve(image);
     };
     image.onerror = () => resolve(null);
-    image.src = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://instagram.com/weve.design&color=2c2c2c&bgcolor=ffffff&margin=0';
+    image.src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(instagramProfileUrl(account))}&color=2c2c2c&bgcolor=ffffff&margin=0`;
   });
 }
 
@@ -6099,6 +6106,7 @@ async function renderDailyReportImage({
   workDetail,
   photo,
   logoDataUrl,
+  instagramAccount,
 }: {
   reportDate: string;
   designer: string;
@@ -6108,10 +6116,12 @@ async function renderDailyReportImage({
   workDetail: string;
   photo: { name: string; dataUrl: string };
   logoDataUrl?: string;
+  // Without @, e.g. weve._design (instagramHandle of the 인스타그램 링크).
+  instagramAccount: string;
 }) {
   const image = await loadReportImage(photo.dataUrl);
   const logo = await loadOptionalReportImage(logoDataUrl);
-  const qr = await getDailyReportQrCode();
+  const qr = await getDailyReportQrCode(instagramAccount);
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
   if (!context) throw new Error('보고서 이미지를 생성할 수 없습니다.');
@@ -6272,7 +6282,7 @@ async function renderDailyReportImage({
     context.fillText('031-381-0489', contentX + 28, botY + 80);
 
     drawDailyReportIcon(context, dailyReportIconPaths.instagram, contentX, botY + 115, 18, iconColor);
-    context.fillText('@weve.design', contentX + 28, botY + 130);
+    context.fillText(`@${instagramAccount}`, contentX + 28, botY + 130);
 
     if (meta.manager) {
       drawDailyReportIcon(context, dailyReportIconPaths.person, contentX, botY + 165, 18, iconColor);
@@ -6446,7 +6456,7 @@ async function renderDailyReportImage({
 
     currentX += 180;
     drawDailyReportIcon(context, dailyReportIconPaths.instagram, currentX, botY + 45, 18, iconColor);
-    context.fillText('@weve.design', currentX + 28, botY + 60);
+    context.fillText(`@${instagramAccount}`, currentX + 28, botY + 60);
 
     if (meta.manager) {
       currentX += 180;
