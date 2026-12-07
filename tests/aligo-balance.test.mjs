@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALIGO_UNIT_POINTS,
+  DEFAULT_ALIGO_HEARTINFO_URL,
+  aligoHeartInfoUrl,
   approxPointsLabel,
   estimateAligoPoints,
   isLowAligoBalance,
@@ -57,4 +59,23 @@ test('low balance below 5,000P', () => {
   assert.equal(isLowAligoBalance(4999), true);
   assert.equal(isLowAligoBalance(0), true);
   assert.equal(isLowAligoBalance(null), false);
+});
+
+test('the lookup goes the way the alimtalk goes: ALIGO_API_URL with alimtalk/send/ turned into heartinfo/', () => {
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'https://relay.example.com/akv10/alimtalk/send/' }), 'https://relay.example.com/akv10/heartinfo/');
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: ' https://relay.example.com/aligo/akv10/alimtalk/send ' }), 'https://relay.example.com/aligo/akv10/heartinfo/');
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'https://relay.example.com/akv10/alimtalk/send/?token=abc' }), 'https://relay.example.com/akv10/heartinfo/?token=abc');
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'https://kakaoapi.aligo.in/akv10/alimtalk/send/' }), DEFAULT_ALIGO_HEARTINFO_URL);
+});
+
+test('ALIGO_HEARTINFO_URL wins; anything else falls back to Aligo itself', () => {
+  assert.equal(
+    aligoHeartInfoUrl({ ALIGO_HEARTINFO_URL: 'https://other.example.com/heart', ALIGO_API_URL: 'https://relay.example.com/akv10/alimtalk/send/' }),
+    'https://other.example.com/heart',
+  );
+  assert.equal(aligoHeartInfoUrl({}), 'https://kakaoapi.aligo.in/akv10/heartinfo/');
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: '', ALIGO_HEARTINFO_URL: '  ' }), DEFAULT_ALIGO_HEARTINFO_URL);
+  // A relay address without the alimtalk path only knows how to send: the lookup cannot be worked out from it.
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'https://relay.example.com/send-alimtalk' }), DEFAULT_ALIGO_HEARTINFO_URL);
+  assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'not a url' }), DEFAULT_ALIGO_HEARTINFO_URL);
 });
