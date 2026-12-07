@@ -18,6 +18,10 @@ export type ScheduleEntry = {
 
 export type ScheduleDay = { date: string; weekday: string; isToday: boolean; entries: ScheduleEntry[] };
 
+// A colour per site, so a site's bar has the same colour every day (the phone's 일정 and the PC's 업무 현황 공정 달력).
+// Orange stays for delays (spec 2026-10-21 §6), so it is not among them.
+export const SITE_COLORS = ['#8f6f43', '#2f7f86', '#3b6fb6', '#4f8a4b', '#8a4f8a', '#5b6b7a', '#9a8a2e', '#b0566b'];
+
 const DAY_MS = 86400000;
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

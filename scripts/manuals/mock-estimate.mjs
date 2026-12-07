@@ -137,6 +137,12 @@ export function buildEstimateData({ ymd, at, sites, vendors }) {
     task('t9', '강마루', 12, 2, 0, '#e3a85f', ''),
     task('t10', '입주 청소', 15, 1, 0, '#4d5d66', ''),
   ];
+  // site-2 (계약) starts next week, so 업무 현황's 공정 달력 shows more than one site; 설비 skips weekends.
+  const site2Schedule = [
+    task('s2t1', '철거', 4, 2, 0, '#4d5d66', 'v1'),
+    { ...task('s2t2', '설비 배관', 6, 5, 0, '#8bb8e8', 'v5'), skipWeekends: true },
+    task('s2t3', '목공', 13, 6, 0, '#f1c76a', 'v1'),
+  ];
 
   const purchaseOrders = [
     {
@@ -201,7 +207,7 @@ export function buildEstimateData({ ymd, at, sites, vendors }) {
       }),
       estimate('site-1', 'est-1a', 'draft', '첫 상담 견적', draftLines, { createdAt: at(-37), updatedAt: at(-36) }),
     ],
-    'site-2': [estimate('site-2', 'est-2a', 'final', '계약 견적', finalLines.slice(0, 12).map((item) => ({ ...item, id: `s2${item.id}` })), { createdAt: at(-21), updatedAt: at(-20) })],
+    'site-2': [estimate('site-2', 'est-2a', 'final', '계약 견적', finalLines.slice(0, 12).map((item) => ({ ...item, id: `s2${item.id}` })), { schedule: site2Schedule, start: ymd(4), createdAt: at(-21), updatedAt: at(-20) })],
     'site-3': [estimate('site-3', 'est-3a', 'draft', '첫 상담 견적', finalLines.slice(0, 8).map((item) => ({ ...item, id: `s3${item.id}` })), { createdAt: at(-9), updatedAt: at(-8) })],
   };
 

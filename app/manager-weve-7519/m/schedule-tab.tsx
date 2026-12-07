@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { MobileOverview } from '../../lib/mobile-overview';
-import { addDays, buildMonthSchedule, buildWeekSchedule, mondayOf, monthLabel, monthOf, weekLabel, type ScheduleEntry } from '../../lib/mobile-schedule';
+import { SITE_COLORS, addDays, buildMonthSchedule, buildWeekSchedule, mondayOf, monthLabel, monthOf, weekLabel, type ScheduleEntry } from '../../lib/mobile-schedule';
 import { CALENDAR_WEEKDAYS, isWeekendColumn, shiftMonthKey } from '../../lib/schedule-calendar';
 
 // 일정: every listed site's schedule, as a month calendar (the default) or one week at a time by day (spec 2026-10-21
@@ -13,10 +13,6 @@ type ScheduleView = 'calendar' | 'list';
 
 // Which view was last used, remembered per phone.
 const VIEW_STORAGE_KEY = 'weve-m-schedule-view';
-
-// A colour per site, by its place in the overview list, so a site's bar has the same colour every day. Orange stays for
-// delays (spec §6), so it is not among them.
-const SITE_COLORS = ['#8f6f43', '#2f7f86', '#3b6fb6', '#4f8a4b', '#8a4f8a', '#5b6b7a', '#9a8a2e', '#b0566b'];
 
 function readStoredView(): ScheduleView {
   if (typeof window === 'undefined') return 'calendar';
@@ -29,6 +25,7 @@ function readStoredView(): ScheduleView {
 
 export function ScheduleTab({ overview, onOpenSite }: { overview: MobileOverview; onOpenSite: (siteId: string) => void }) {
   const [view, setView] = useState<ScheduleView>(readStoredView);
+  // A site's colour by its place in the overview list.
   const colorOf = useMemo(() => {
     const order = new Map(overview.sites.map((site, index) => [site.id, index]));
     return (siteId: string) => SITE_COLORS[(order.get(siteId) ?? 0) % SITE_COLORS.length];

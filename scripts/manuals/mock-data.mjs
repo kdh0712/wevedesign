@@ -81,6 +81,9 @@ export function buildMockData(today) {
     { _id: 'est-1a', siteId: 'site-1', siteTitle: sites[0].title, customerName: '홍길동', versionType: 'draft', versionLabel: '첫 상담 견적', customerEstimateTotal: 52_300_000, executionCostTotal: 39_800_000, marginAmount: 12_500_000, marginRate: 23.9, updatedAt: at(-36) },
     { _id: 'est-2a', siteId: 'site-2', siteTitle: sites[1].title, customerName: '김예시', versionType: 'final', versionLabel: '계약 견적', customerEstimateTotal: 61_800_000, executionCostTotal: 47_200_000, marginAmount: 14_600_000, marginRate: 23.6, updatedAt: at(-20) },
     { _id: 'est-3a', siteId: 'site-3', siteTitle: sites[2].title, customerName: '이샘플', versionType: 'draft', versionLabel: '첫 상담 견적', customerEstimateTotal: 39_400_000, executionCostTotal: 30_100_000, marginAmount: 9_300_000, marginRate: 23.6, updatedAt: at(-8) },
+    // Finished sites, summaries only (업무 현황's 현장별 마진 shows them under 완료); 지출 is what the 실행 내역서 added up.
+    { _id: 'est-5a', siteId: 'site-5', siteTitle: sites[4].title, customerName: '최견본', versionType: 'final', versionLabel: '계약 견적', customerEstimateTotal: 31_200_000, estimateExecutionCostTotal: 23_900_000, estimatedMarginAmount: 7_300_000, estimatedMarginRate: 23.4, executionCostTotal: 22_900_000, additionalCostTotal: 400_000, marginAmount: 7_900_000, marginRate: 25.3, updatedAt: at(-115) },
+    { _id: 'est-7a', siteId: 'site-7', siteTitle: sites[6].title, customerName: '장예시', versionType: 'final', versionLabel: '계약 견적', customerEstimateTotal: 27_900_000, estimateExecutionCostTotal: 21_300_000, estimatedMarginAmount: 6_600_000, estimatedMarginRate: 23.7, executionCostTotal: 22_100_000, additionalCostTotal: 700_000, marginAmount: 5_100_000, marginRate: 18.3, updatedAt: at(-72) },
   ];
 
   const sales = [
@@ -115,11 +118,20 @@ export function buildMockData(today) {
     summary.linesJson = full.linesJson;
     const lines = JSON.parse(full.linesJson);
     summary.customerEstimateTotal = lines.reduce((sum, item) => sum + item.quantity * item.customerUnitPrice, 0);
-    summary.executionCostTotal = lines.reduce((sum, item) => sum + item.quantity * item.executionUnitPrice, 0);
-    summary.marginAmount = summary.customerEstimateTotal - summary.executionCostTotal;
-    summary.marginRate = Math.round((summary.marginAmount / summary.customerEstimateTotal) * 1000) / 10;
+    const rate = (margin) => Math.round((margin / summary.customerEstimateTotal) * 1000) / 10;
+    // 예상 from the estimate's 실행단가; 지출, 추가 비용 and the 현재 마진 from the 실행 내역서 (0 until a 지출 is written).
+    summary.estimateExecutionCostTotal = lines.reduce((sum, item) => sum + item.quantity * item.executionUnitPrice, 0);
+    summary.estimatedMarginAmount = summary.customerEstimateTotal - summary.estimateExecutionCostTotal;
+    summary.estimatedMarginRate = rate(summary.estimatedMarginAmount);
+    summary.executionCostTotal = JSON.parse(full.workLinesJson).reduce((sum, item) => sum + (Number(item.expense) || 0), 0);
+    summary.additionalCostTotal = JSON.parse(full.extraItemsJson).reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+    summary.marginAmount = summary.executionCostTotal ? summary.customerEstimateTotal - summary.executionCostTotal - summary.additionalCostTotal : 0;
+    summary.marginRate = rate(summary.marginAmount);
+    // The 공정 달력's schedule (the real server trims it to the calendar's fields).
+    summary.scheduleJson = full.scheduleJson;
+    summary.holidaysJson = full.holidaysJson;
     const sale = sales.find((item) => item.estimateId === summary._id);
-    if (sale) Object.assign(sale, { amount: summary.customerEstimateTotal, cost: summary.executionCostTotal });
+    if (sale) Object.assign(sale, { amount: summary.customerEstimateTotal, cost: summary.estimateExecutionCostTotal });
   }
 
   const office = {
