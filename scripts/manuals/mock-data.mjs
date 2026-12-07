@@ -306,6 +306,7 @@ export function routeMock(data, method, url, body) {
     return ok({ acquisition: { status: 'answered', optionId: sent.optionId, label: sent.other || sent.optionId, other: sent.other, by: 'staff', at: data.today } });
   }
   if (pathname === '/api/manager/alert-phones') return ok(data.alertPhones);
+  if (pathname === '/api/manager/aligo-balance') return ok({ counts: { sms: 5933, lms: 1924, mms: 830, alt: 7668 }, points: 49842, checkedAt: data.today });
   if (pathname === '/api/manager/mobile/devices') return ok(method === 'GET' ? { devices: data.devices } : { ok: true });
   if (pathname === '/api/manager/accounts') return ok(method === 'GET' ? { accounts: data.accounts } : { ok: true });
   if (pathname === '/api/integrations/aligo-alimtalk/send') return ok({ ok: true, sentAt: data.today });
