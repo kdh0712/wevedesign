@@ -5,9 +5,10 @@ export const SITE_STATUSES = ['상담중', '상담완료', '실측 예정', '견
 
 export const SITE_TYPES = ['아파트', '주택', '상가', '오피스', '기타'];
 
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+// fill: the panel is a column, so a child with flex-1 takes the height a taller panel beside it in the same grid row gives it.
+export function Panel({ title, children, fill = false }: { title: string; children: ReactNode; fill?: boolean }) {
   return (
-    <section className="rounded-lg border border-[#d5dde2] bg-white p-4 shadow-sm">
+    <section className={`rounded-lg border border-[#d5dde2] bg-white p-4 shadow-sm ${fill ? 'flex flex-col' : ''}`}>
       <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
         <span className="h-2 w-2 rounded-full bg-[#38bcd4]" />
         {title}
