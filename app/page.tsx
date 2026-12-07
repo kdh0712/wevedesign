@@ -3262,7 +3262,7 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
       {/* overflow-clip, not overflow-hidden: hidden makes this box a scroll container, and then the sticky header
           (with the close button) scrolled away with the photos instead of staying at the top. */}
       <div className="mx-auto w-full max-w-6xl overflow-clip bg-[#fffdf8] shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#d8d1c5] bg-[#fffdf8]/95 p-5 backdrop-blur">
+        <div className="sticky -top-6 z-10 flex items-center justify-between border-b border-[#d8d1c5] bg-[#fffdf8]/95 p-5 backdrop-blur">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.02em] text-[#8f6f43]">
               {project.categoryTitle || '시공 사례'}
