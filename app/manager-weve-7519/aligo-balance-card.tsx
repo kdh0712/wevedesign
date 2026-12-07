@@ -5,7 +5,8 @@ import { ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
 import { ALIGO_UNIT_POINTS, approxPointsLabel, isLowAligoBalance, type AligoCounts } from '../lib/aligo-balance';
 
 // 외부 채널: 알리고 잔여 포인트 (spec docs/superpowers/specs/2026-12-07-aligo-balance-design.md). Asks once when the
-// dashboard opens and again on '다시 조회'; the 30-second dashboard refresh does not call Aligo.
+// dashboard opens and again on '다시 조회'; the 30-second dashboard refresh does not call Aligo. One row, the 건수 under the
+// title, so the card is no taller than the 외부 채널 cards above it (the 대표 found the taller card left a gap beside it).
 
 const ALIGO_CHARGE_URL = 'https://smartsms.aligo.in/';
 
@@ -82,7 +83,8 @@ export function AligoBalanceCard({ authHeaders }: { authHeaders: () => Record<st
         <div className="min-w-0">
           <p className="text-sm font-semibold">알리고 문자·알림톡</p>
           <p className="mt-1 text-xs text-[#60717d]">
-            알림톡·안내 문자를 보내는 충전금{checked?.time ? ` · ${checked.time} 조회` : ''}
+            {balance ? `알림톡 ${countText(balance.counts.alt)} · 문자 ${countText(balance.counts.sms)}` : '알림톡·안내 문자를 보내는 충전금'}
+            {checked?.time ? ` · ${checked.time} 조회` : ''}
           </p>
         </div>
       </div>
@@ -91,14 +93,11 @@ export function AligoBalanceCard({ authHeaders }: { authHeaders: () => Record<st
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="rounded-lg border border-[#d5dde2] bg-white px-3.5 py-2 text-right transition hover:border-[#38a9bd]"
+            className="inline-flex items-baseline gap-2 rounded-lg border border-[#d5dde2] bg-white px-3 py-1.5 transition hover:border-[#38a9bd]"
             title="잔여포인트 정보 보기"
           >
-            <span className="block text-[11px] font-bold tracking-wide text-[#60717d]">잔여 포인트</span>
-            <span className={`mt-0.5 block text-xl font-bold ${low ? 'text-[#b42318]' : 'text-[#171512]'}`}>{approxPointsLabel(balance.points)}</span>
-            <span className="mt-0.5 block text-[11.5px] text-[#60717d]">
-              알림톡 {countText(balance.counts.alt)} · 문자 {countText(balance.counts.sms)}
-            </span>
+            <span className="text-[11px] font-bold tracking-wide text-[#60717d]">잔여 포인트</span>
+            <span className={`text-lg font-bold ${low ? 'text-[#b42318]' : 'text-[#171512]'}`}>{approxPointsLabel(balance.points)}</span>
           </button>
         ) : loading ? (
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60717d]">

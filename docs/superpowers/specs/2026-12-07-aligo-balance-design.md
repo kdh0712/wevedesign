@@ -18,8 +18,9 @@ of logging in to Aligo.
 
 ## What
 
-- **Card:** a full-width card under the four 외부 채널 cards (`sm:col-span-2`): '알리고 문자·알림톡', '알림톡·안내 문자를
-  보내는 충전금 · HH:MM 조회', a button with 잔여 포인트 **약 N P** and '알림톡 n건 · 문자 n건', and '충전 ↗'
+- **Card:** a full-width card under the four 외부 채널 cards (`sm:col-span-2`), one row: '알리고 문자·알림톡' over
+  '알림톡 n건 · 문자 n건 · HH:MM 조회' ('알림톡·안내 문자를 보내는 충전금' until the counts come), a one-line button
+  '잔여 포인트 **약 N P**', and '충전 ↗'. *(Made one row on 2026-12-07: the first, taller card left a gap beside it.)*
   (https://smartsms.aligo.in/, new tab). Loading: '조회 중…'; a failure shows its reason and '다시 조회'.
 - **잔여 포인트 (어림값):** Aligo's counts are whole messages, so the balance is the largest of count × 건당 단가 over the four
   types, with the 단가 read off the 대표's Aligo screen on 2026-12-07: 알림톡 6.5P, 단문 8.4P, 장문 25.9P, 그림 60P (that

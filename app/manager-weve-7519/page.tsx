@@ -3491,8 +3491,9 @@ function DashboardOverview({
       </section>
 
       <section id={DASHBOARD_SITE_PANEL_ID} className="grid scroll-mt-4 gap-4 xl:grid-cols-[1fr_0.95fr]">
-        <Panel title="현장별 바로 보기">
-          <div className="grid gap-3">
+        {/* Both panels fill the row, so the shorter one has no blank space at the bottom: here the site box grows. */}
+        <Panel title="현장별 바로 보기" fill>
+          <div className="grid flex-1 grid-rows-[auto_1fr] gap-3">
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
               <div className="grid gap-1 text-sm font-semibold text-[#4d473f]">
                 현장 선택
@@ -3572,8 +3573,8 @@ function DashboardOverview({
           </div>
         </Panel>
 
-        <Panel title="외부 채널">
-          <div className="grid gap-3 sm:grid-cols-2">
+        <Panel title="외부 채널" fill>
+          <div className="grid flex-1 gap-3 sm:grid-cols-2">
             {externalCards.map((card) => (
               <div key={card.label} className="grid min-h-[116px] content-between gap-3 rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-3">
                 <div className="flex min-w-0 items-start gap-3">
