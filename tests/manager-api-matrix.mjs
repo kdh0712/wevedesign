@@ -217,6 +217,11 @@ record(
 );
 await expectStatus('PUT', '/api/manager/sms-senders', 'admin', (status) => status === 400 || status === 503, { senders: 'matrix' });
 
+// 알리고 잔여 포인트: the dashboard's 외부 채널 panel only. Locally Aligo refuses the unregistered IP (502) or the key is unset (503).
+for (const who of ['missing', 'forged', 'expired']) await expectStatus('GET', '/api/manager/aligo-balance', who, 401);
+for (const who of ['none', 'sites', 'estimates', 'sales', 'portfolio']) await expectStatus('GET', '/api/manager/aligo-balance', who, 403);
+for (const who of ['consult', 'admin']) await expectStatus('GET', '/api/manager/aligo-balance', who, (status) => [200, 502, 503].includes(status));
+
 // Each run logs in from its own test addresses so the in-memory attempt limit of earlier runs does not interfere.
 const testIp = () => `203.0.113.${Math.floor(Math.random() * 200) + 20}`;
 const login = (loginId, password, ip) =>

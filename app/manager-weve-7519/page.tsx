@@ -44,6 +44,7 @@ import { contractSendConfirmText, progressIntroSendConfirmText } from '../lib/of
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { SmsSendersPanel } from './sms-senders-panel';
+import { AligoBalanceCard } from './aligo-balance-card';
 import { smsSenderOptions, type MaskedSmsSender, type SmsSenderOption } from '../lib/sms-senders';
 import { vendorServiceSuggestions } from '../lib/vendor-service';
 import { VendorFolderList } from './vendor-folder-list';
@@ -2185,6 +2186,7 @@ export default function ManagerPage() {
             onDeleteRecord={deleteOfficeRecord}
             onOpenAlimtalk={(site) => setAlimtalkSite(site)}
             onOpenDailyReport={(siteId) => setDailyReportSiteId(siteId)}
+            authHeaders={() => authHeaders()}
           />
         )}
 
@@ -3367,6 +3369,7 @@ function DashboardOverview({
   onDeleteRecord,
   onOpenAlimtalk,
   onOpenDailyReport,
+  authHeaders,
   access,
 }: {
   // What the signed-in account may see or start from the dashboard; the server already empties the data behind it.
@@ -3402,6 +3405,7 @@ function DashboardOverview({
   onDeleteRecord: (id: string, type?: OfficeType) => void;
   onOpenAlimtalk: (site: Site) => void;
   onOpenDailyReport: (siteId: string) => void;
+  authHeaders: () => Record<string, string>;
 }) {
   const activeConsultations = officeData.consultations.filter((item) => item.status !== '완료');
   const estimateCoverage = officeData.sites.length ? Math.round((new Set(officeData.estimates.map((estimate) => estimate.siteId).filter(Boolean)).size / officeData.sites.length) * 100) : 0;
@@ -3584,6 +3588,7 @@ function DashboardOverview({
                 </div>
               </div>
             ))}
+            <AligoBalanceCard authHeaders={authHeaders} />
           </div>
         </Panel>
       </section>
