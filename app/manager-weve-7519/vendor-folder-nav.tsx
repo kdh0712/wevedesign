@@ -16,7 +16,8 @@ export function VendorFolderNav({
   total: number;
   folder: string;
   onChange: (folder: string) => void;
-  // column: a column beside the list on wider screens, a row of buttons on narrow ones (like the 현장 폴더).
+  // column: a column beside the list on wider screens, a row of buttons on narrow ones (like the 현장 폴더). The column
+  // scrolls on its own, as tall as the search box plus the list's 65vh box beside it (vendor-folder-list.tsx).
   // wrap: always a row of buttons (the narrow picker panel).
   layout?: 'column' | 'wrap';
 }) {
@@ -50,7 +51,7 @@ export function VendorFolderNav({
   return (
     <nav
       aria-label="협력업체 폴더"
-      className={column ? 'flex flex-wrap gap-1 md:flex-col md:flex-nowrap md:rounded-lg md:border md:border-[#e3e8eb] md:bg-[#fbfcfc] md:p-1.5' : 'flex flex-wrap gap-1'}
+      className={column ? 'flex flex-wrap gap-1 md:max-h-[calc(65vh+54px)] md:flex-col md:flex-nowrap md:overflow-y-auto md:overscroll-contain md:rounded-lg md:border md:border-[#e3e8eb] md:bg-[#fbfcfc] md:p-1.5' : 'flex flex-wrap gap-1'}
     >
       {item('', '전체', total)}
       {matching.length > 0 && heading('★ 이 공사에 맞는 분야')}

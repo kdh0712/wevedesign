@@ -98,15 +98,18 @@ export function VendorFolderList<V extends FolderVendor>({
         {sections.length === 0 ? (
           <p className="rounded-md border border-dashed border-[#d5dde2] px-3 py-6 text-center text-sm text-[#60717d]">조건에 맞는 협력업체가 없습니다.</p>
         ) : (
-          sections.map((section) => (
-            <section key={section.field} className="grid gap-1.5">
-              <h3 className={`flex items-baseline gap-2 text-sm font-bold ${section.field === NO_VENDOR_FIELD ? 'text-[#87949c]' : 'text-[#267d8c]'}`}>
-                {section.field}
-                <span className="text-xs font-semibold text-[#60717d]">{section.count}곳</span>
-              </h3>
-              <ul className="grid gap-1.5">{section.shown.map((vendor) => row(vendor, section.field))}</ul>
-            </section>
-          ))
+          // The rows scroll in their own box so a long list does not stretch the page; the search stays above it.
+          <div className="grid max-h-[65vh] gap-3 overflow-y-auto overscroll-contain pr-1">
+            {sections.map((section) => (
+              <section key={section.field} className="grid gap-1.5">
+                <h3 className={`flex items-baseline gap-2 text-sm font-bold ${section.field === NO_VENDOR_FIELD ? 'text-[#87949c]' : 'text-[#267d8c]'}`}>
+                  {section.field}
+                  <span className="text-xs font-semibold text-[#60717d]">{section.count}곳</span>
+                </h3>
+                <ul className="grid gap-1.5">{section.shown.map((vendor) => row(vendor, section.field))}</ul>
+              </section>
+            ))}
+          </div>
         )}
       </div>
     </div>
