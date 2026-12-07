@@ -45,6 +45,7 @@ import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { SmsSendersPanel } from './sms-senders-panel';
 import { AligoBalanceCard } from './aligo-balance-card';
+import { DASHBOARD_SITE_PANEL_ID, DashboardInsights } from './dashboard-insights';
 import { smsSenderOptions, type MaskedSmsSender, type SmsSenderOption } from '../lib/sms-senders';
 import { vendorServiceSuggestions } from '../lib/vendor-service';
 import { instagramHandle, instagramProfileUrl } from '../lib/instagram-handle';
@@ -176,7 +177,12 @@ type EstimateSummary = {
   estimateExecutionCostTotal?: number;
   estimatedMarginAmount?: number;
   estimatedMarginRate?: number;
+  // 추가 비용, taken off the 현재 마진 in 업무 현황's 현장별 마진 (dashboard-insights.tsx).
+  additionalCostTotal?: number;
   linesJson?: string;
+  // The 공정표 and 지정 휴일 for 업무 현황's 공정 달력: only on each site's schedule version, trimmed by the server.
+  scheduleJson?: string;
+  holidaysJson?: string;
   updatedAt?: string;
   createdAt?: string;
 };
@@ -3436,6 +3442,9 @@ function DashboardOverview({
             <SummaryMetric label="방문" value={`${visitStats?.todayCount || 0} / ${visitStats?.weekCount || 0}`} sub="오늘 / 이번 주" />
           </div>
         </div>
+        {access.estimates && (
+          <DashboardInsights sites={officeData.sites} estimates={officeData.estimates} selectedSiteId={selectedSiteId} onSelectSite={onSelectSite} />
+        )}
       </section>
 
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -3481,7 +3490,7 @@ function DashboardOverview({
         </Panel>
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-[1fr_0.95fr]">
+      <section id={DASHBOARD_SITE_PANEL_ID} className="grid scroll-mt-4 gap-4 xl:grid-cols-[1fr_0.95fr]">
         <Panel title="현장별 바로 보기">
           <div className="grid gap-3">
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">

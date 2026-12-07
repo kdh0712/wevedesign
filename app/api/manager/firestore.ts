@@ -551,9 +551,11 @@ const byNewest = <T extends Record<string, unknown>>(dateFields: string[]) => (a
 const byText = <T extends Record<string, unknown>>(field: string) => (a: T, b: T) =>
   String(a[field] || '').localeCompare(String(b[field] || ''), 'ko');
 
-// The dashboard only shows estimate summaries (same fields as the Sanity office query). Work lines, schedules,
-// purchase orders and legacy workbooks stay in Firestore until the estimate workspace opens the site.
+// The dashboard only shows estimate summaries (same fields as the Sanity office query). Work lines, purchase orders
+// and legacy workbooks stay in Firestore until the estimate workspace opens the site.
 // linesJson stays: the daily report picks work items from the latest estimate's lines.
+// scheduleJson/holidaysJson feed the 업무 현황 공정 달력; the office route keeps them only on each site's schedule
+// version, trimmed to the calendar's task fields (slimEstimateSchedules).
 const estimateSummaryFields = [
   '_id',
   'siteId',
@@ -569,7 +571,11 @@ const estimateSummaryFields = [
   'estimateExecutionCostTotal',
   'estimatedMarginAmount',
   'estimatedMarginRate',
+  // The 업무 현황 마진 그래프's 현재 마진 takes 추가 비용 off too.
+  'additionalCostTotal',
   'linesJson',
+  'scheduleJson',
+  'holidaysJson',
   'updatedAt',
   'createdAt',
 ];

@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
-import { canReadOffice, canWriteOffice, filterOfficeData } from '../../../lib/manager-permissions';
+import { canReadOffice, canWriteOffice, filterOfficeData, hasAnyPermission } from '../../../lib/manager-permissions';
+import { slimEstimateSchedules } from '../../../lib/dashboard-schedule';
 import { OFFICE_TRACKED_COLLECTIONS, parseOfficeVersionsParam, readableOfficeCollections } from '../../../lib/office-changes';
 import { assertSanityWriteConfigured, getOrCreateCategory, isSanityIdWritable, managerClient } from '../_utils';
 import { requireManager } from '../_session';
@@ -85,7 +86,7 @@ const query = `{
     _id, title, customerName, customerPhone, customerId, consultationId, siteType, address, status, memo, createdAt
   },
   "estimates": *[_type == "siteEstimate"] | order(updatedAt desc, _updatedAt desc)[0...300] {
-    _id, siteId, siteTitle, customerName, versionType, versionLabel, customerEstimateTotal, executionCostTotal, marginAmount, marginRate, estimateExecutionCostTotal, estimatedMarginAmount, estimatedMarginRate, linesJson, updatedAt, createdAt
+    _id, siteId, siteTitle, customerName, versionType, versionLabel, customerEstimateTotal, executionCostTotal, marginAmount, marginRate, estimateExecutionCostTotal, estimatedMarginAmount, estimatedMarginRate, additionalCostTotal, linesJson, scheduleJson, holidaysJson, updatedAt, createdAt
   },
   "sales": *[_type == "officeSale" && !defined(deletedAt)] | order(paymentDate desc, createdAt desc, _createdAt desc)[0...1000] {
     _id, siteId, estimateId, customerName, projectTitle, amount, cost, status, paymentDate, memo, createdAt
@@ -208,6 +209,15 @@ function timedJson(rawPayload: Record<string, unknown>, startedAt: number, label
   });
 }
 
+// What a session gets of the office lists: filterOfficeData, then each site's 공정표 kept only on its schedule version
+// with the calendar's task fields, 업체 names only for accounts that may see estimates or vendors (업무 현황 공정 달력).
+function officeDataFor<T extends Record<string, unknown>>(session: Parameters<typeof filterOfficeData>[0], data: T): T {
+  const filtered = filterOfficeData(session, data);
+  if (!Array.isArray(filtered.estimates)) return filtered;
+  const showVendors = hasAnyPermission(session, ['estimates', 'vendors']);
+  return { ...filtered, estimates: slimEstimateSchedules(filtered.estimates as Array<Record<string, unknown>>, { showVendors }) };
+}
+
 export async function GET(request: Request) {
   const access = requireManager(request);
   if (access.error) return access.error;
@@ -249,7 +259,7 @@ export async function GET(request: Request) {
         ]);
         const listsRead = readable.length - (officeData.unchangedCollections?.length || 0);
         return timedJson(
-          filterOfficeData(session, { ...officeData, ...publicData, visitStats }),
+          officeDataFor(session, { ...officeData, ...publicData, visitStats }),
           startedAt,
           `${isRefresh ? 'firestore refresh' : 'firestore'} (${listsRead}/${OFFICE_TRACKED_COLLECTIONS.length} lists)`,
         );
@@ -264,7 +274,7 @@ export async function GET(request: Request) {
         ]);
 
         return timedJson(
-          filterOfficeData(session, {
+          officeDataFor(session, {
             ...(fallbackData || emptyOfficeData),
             ...publicData,
             visitStats,
@@ -282,7 +292,7 @@ export async function GET(request: Request) {
       delete data.categories;
       delete data.projects;
     }
-    return timedJson(filterOfficeData(session, data), startedAt, isRefresh ? 'sanity refresh' : 'sanity');
+    return timedJson(officeDataFor(session, data), startedAt, isRefresh ? 'sanity refresh' : 'sanity');
   } catch (error) {
     console.error('Office data fetch failed:', error);
     return NextResponse.json({ error: getErrorMessage(error, '업무 데이터를 불러오지 못했습니다.') }, { status: 500 });
