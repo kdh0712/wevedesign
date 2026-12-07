@@ -3232,16 +3232,42 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
         }, []);
   const detailImageCount = imageGroups.reduce((count, group) => count + group.images.length, 0);
   const defaultProjectIntro = '공간의 분위기와 시공 포인트를 사진으로 확인해 보세요.';
+  // A click that both starts and ends on the dark backdrop (not on the panel, not a drag out of it) closes the detail.
+  const pressedOnBackdropRef = useRef(false);
+
+  // Esc closes the detail wherever it is scrolled to.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   return (
-    <div ref={modalScrollRef} className="fixed inset-0 z-[80] overflow-y-auto bg-[#171512]/72 px-4 py-6 backdrop-blur-sm md:px-8">
-      <div className="mx-auto w-full max-w-6xl overflow-hidden bg-[#fffdf8] shadow-2xl">
+    <div
+      ref={modalScrollRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="project-modal-title"
+      className="fixed inset-0 z-[80] overflow-y-auto overscroll-contain bg-[#171512]/72 px-4 py-6 backdrop-blur-sm md:px-8"
+      onMouseDown={(event) => {
+        pressedOnBackdropRef.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedOnBackdropRef.current && event.target === event.currentTarget) onClose();
+        pressedOnBackdropRef.current = false;
+      }}
+    >
+      {/* overflow-clip, not overflow-hidden: hidden makes this box a scroll container, and then the sticky header
+          (with the close button) scrolled away with the photos instead of staying at the top. */}
+      <div className="mx-auto w-full max-w-6xl overflow-clip bg-[#fffdf8] shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#d8d1c5] bg-[#fffdf8]/95 p-5 backdrop-blur">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.02em] text-[#8f6f43]">
               {project.categoryTitle || '시공 사례'}
             </p>
-            <h1 className="mt-1 text-2xl font-semibold">{project.title}</h1>
+            <h1 id="project-modal-title" className="mt-1 text-2xl font-semibold">{project.title}</h1>
           </div>
           <button
             onClick={onClose}
