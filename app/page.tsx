@@ -31,6 +31,8 @@ import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
 import { contactBarVisible, siteLabel } from '@/app/lib/home-design-rules';
+import { HistoryWall } from '@/app/lib/history-wall';
+import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
 
 type Category = {
   title: string;
@@ -137,6 +139,13 @@ type SiteSettings = {
   aboutImage1Caption?: string;
   aboutImage2Caption?: string;
   aboutImage3Caption?: string;
+  historyTitle?: string;
+  historyBody?: string;
+  historyStartYear?: string;
+  historyStartText?: string;
+  historyEndYear?: string;
+  historyEndText?: string;
+  historyItems?: unknown;
   processLabel?: string;
   processTitle?: string;
   locationLabel?: string;
@@ -275,6 +284,13 @@ const defaultSettings: Required<SiteSettings> = {
   aboutImage1Caption: '',
   aboutImage2Caption: '',
   aboutImage3Caption: '',
+  historyTitle: '위브디자인 연혁',
+  historyBody: '',
+  historyStartYear: '',
+  historyStartText: '의왕·안양에서\n위브디자인 시작',
+  historyEndYear: '',
+  historyEndText: '지금도 현장에서',
+  historyItems: [],
   processLabel: 'Process',
   processTitle: '상담부터 마감까지 흐름이 보이게 진행합니다.',
   locationLabel: 'Location',
@@ -776,6 +792,10 @@ export default function WeveDesignLanding({
   const activeHero = heroSlides[activeHeroIndex] || heroSlides[0];
   const naverMapClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID || '';
   const consultationSurveyConfig = useMemo(() => parseConsultationSurveyConfig(settings), [settings]);
+  // 연혁 벽: shown only once the manager has written at least one year (홈페이지 관리 > 연혁).
+  const historyItems = useMemo(() => readHistoryItems(settings.historyItems), [settings.historyItems]);
+  const historyStartYear = settings.historyStartYear || settings.companyStartYear || '2006';
+  const historyEndYear = settings.historyEndYear || historyLatestYear(historyItems, String(new Date().getFullYear()));
   const homepagePopups = useMemo(() => normalizeHomepagePopups(settings), [settings]);
   const visibleHomepagePopups = useMemo(
     () => homepagePopups.filter((popup) => popup.enabled === 'true' && isPopupWithinDateRange(popup.startDate, popup.endDate) && !hiddenHomepagePopupKeys.includes(popup._key || '')),
@@ -1818,6 +1838,31 @@ export default function WeveDesignLanding({
             />
           </div>
         </section>
+
+        {historyItems.length > 0 && (
+          <section id="history" className="scroll-reveal bg-[#f7f4ee] px-4 py-16 md:px-8 md:py-24">
+            <div className="mx-auto max-w-7xl">
+              <p className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">History</p>
+              <h2 data-preview-target="historyTitle" className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
+                {settings.historyTitle || defaultSettings.historyTitle}
+              </h2>
+              <p data-preview-target="historyBody" className="mt-4 max-w-3xl text-base leading-7 text-[#625d54] md:text-lg md:leading-8">
+                {settings.historyBody || `${historyStartYear}년부터 지금까지, 해마다 시공한 현장을 한 줄 위에 놓았습니다.`}
+              </p>
+              <div className="mt-10 md:mt-14">
+                <HistoryWall
+                  responsive
+                  items={historyItems}
+                  startYear={historyStartYear}
+                  startText={settings.historyStartText || defaultSettings.historyStartText}
+                  endYear={historyEndYear}
+                  endText={settings.historyEndText || defaultSettings.historyEndText}
+                  photoSrc={(src) => optimizedImage(src, 400, 80) || src}
+                />
+              </div>
+            </div>
+          </section>
+        )}
 
         <section
           ref={methodSectionRef}

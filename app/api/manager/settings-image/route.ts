@@ -5,7 +5,7 @@ import { ABOUT_IMAGE_FIELDS } from '../../../lib/about-showcase-rules';
 
 export const runtime = 'nodejs';
 
-const imageFields = new Set(['heroImage', 'heroImage2', 'heroImage3', ...ABOUT_IMAGE_FIELDS, 'popupImage', 'popupUpload']);
+const imageFields = new Set(['heroImage', 'heroImage2', 'heroImage3', ...ABOUT_IMAGE_FIELDS, 'popupImage', 'popupUpload', 'historyUpload']);
 
 export async function POST(request: Request) {
   const access = requireManager(request, { anyOf: ['portfolio'] });
@@ -36,7 +36,8 @@ export async function POST(request: Request) {
       contentType: file.type,
     });
 
-    if (field === 'popupUpload') {
+    // Popup and 연혁 photos are kept in their own rows, so the upload only returns the new image's address.
+    if (field === 'popupUpload' || field === 'historyUpload') {
       return NextResponse.json({ assetUrl: asset.url });
     }
 

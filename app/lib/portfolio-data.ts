@@ -72,6 +72,13 @@ export type SiteSettings = {
   aboutImage1Caption?: string;
   aboutImage2Caption?: string;
   aboutImage3Caption?: string;
+  historyTitle?: string;
+  historyBody?: string;
+  historyStartYear?: string;
+  historyStartText?: string;
+  historyEndYear?: string;
+  historyEndText?: string;
+  historyItems?: unknown;
   processLabel?: string;
   processTitle?: string;
   locationLabel?: string;
@@ -177,6 +184,13 @@ export const settingsQuery = `coalesce(*[_id == "siteSettings"][0], *[_type == "
   aboutImage1Caption,
   aboutImage2Caption,
   aboutImage3Caption,
+  historyTitle,
+  historyBody,
+  historyStartYear,
+  historyStartText,
+  historyEndYear,
+  historyEndText,
+  historyItems[]{_key, year, sites, x, side, len, photo},
   processLabel,
   processTitle,
   locationLabel,

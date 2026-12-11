@@ -877,3 +877,340 @@ img {
   background: #171512;
   color: #ffffff;
 }
+
+/* Homepage 연혁 벽 (app/lib/history-wall.tsx, 시안 I). Wide: one horizontal line, past on the left and now on the right;
+   each year hangs above or below it on a thin line. On the homepage (.is-responsive) a wall narrower than 900px turns
+   into a vertical line down the middle, years alternating left and right, oldest at the top. */
+.history-wall {
+  --hw-bg: #f7f4ee;
+  --hw-ink: #171512;
+}
+
+.history-wall.is-responsive {
+  container-type: inline-size;
+}
+
+.hw-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.hw-board {
+  position: relative;
+  min-width: 1100px;
+  height: calc(var(--hw-top) + var(--hw-bottom));
+}
+
+.hw-axis {
+  position: absolute;
+  top: var(--hw-top);
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--hw-ink) 0 90%, transparent 90%);
+}
+
+.hw-axis::after {
+  position: absolute;
+  top: 0;
+  left: 90%;
+  right: 0;
+  border-top: 2px dotted var(--hw-ink);
+  content: "";
+}
+
+.hw-end {
+  position: absolute;
+  top: calc(var(--hw-top) + 18px);
+  line-height: 1;
+}
+
+.hw-end b {
+  display: block;
+  font-size: 64px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--hw-ink);
+}
+
+.hw-end span {
+  display: block;
+  max-width: 180px;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #625d54;
+  white-space: pre-line;
+}
+
+.hw-start {
+  left: 0;
+}
+
+.hw-now {
+  right: 0;
+  text-align: right;
+}
+
+.hw-now b {
+  color: #8f6f43;
+}
+
+.hw-now span {
+  margin-left: auto;
+}
+
+.hw-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hw-item {
+  position: absolute;
+  width: 180px;
+  border-left: 1px solid var(--hw-ink);
+}
+
+.hw-item.up {
+  bottom: calc(100% - var(--hw-top));
+  padding-bottom: var(--len);
+}
+
+.hw-item.down {
+  top: calc(var(--hw-top) + 2px);
+  padding-top: var(--len);
+}
+
+.hw-item::after {
+  position: absolute;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--hw-ink);
+  border-radius: 50%;
+  background: var(--hw-bg);
+  content: "";
+}
+
+.hw-item.up::after {
+  bottom: -5px;
+}
+
+.hw-item.down::after {
+  top: -6px;
+}
+
+.hw-item.now::after {
+  border-color: #e7ba63;
+  background: #e7ba63;
+  box-shadow: 0 0 0 4px #fff1d2;
+}
+
+.hw-blk {
+  display: grid;
+  gap: 6px;
+  padding-left: 12px;
+  justify-items: start;
+}
+
+.hw-blk img {
+  display: block;
+  width: 150px;
+  height: 100px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.hw-year {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--hw-ink);
+}
+
+.hw-item.now .hw-year {
+  color: #8f6f43;
+}
+
+.hw-site {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--hw-ink);
+}
+
+/* Manager editor: blocks are grabbed and moved; the chosen one is outlined. */
+.history-wall.is-editing .hw-blk {
+  margin-left: -1px;
+  padding: 6px 8px 6px 12px;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.history-wall.is-editing .hw-blk:hover {
+  border-color: #b9c6cd;
+  background: rgb(255 255 255 / 0.6);
+}
+
+.history-wall.is-editing .hw-item.is-selected .hw-blk {
+  border: 1px solid #38bcd4;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(56 188 212 / 0.2);
+}
+
+.history-wall.is-editing .hw-empty {
+  font-weight: 500;
+  color: #9aa7ae;
+}
+
+@container (max-width: 899px) {
+  .hw-scroll {
+    overflow: visible;
+  }
+
+  .hw-board {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: auto;
+  }
+
+  .hw-axis {
+    top: 96px;
+    bottom: 96px;
+    left: calc(50% - 1px);
+    right: auto;
+    width: 2px;
+    height: auto;
+    background: linear-gradient(180deg, var(--hw-ink) 0 94%, transparent 94%);
+  }
+
+  .hw-axis::after {
+    top: 94%;
+    bottom: 0;
+    left: 0;
+    right: auto;
+    border-top: 0;
+    border-left: 2px dotted var(--hw-ink);
+  }
+
+  .hw-end {
+    position: relative;
+    z-index: 1;
+    top: auto;
+    left: auto;
+    right: auto;
+    align-self: center;
+    padding: 0 12px;
+    background: var(--hw-bg);
+    text-align: center;
+  }
+
+  .hw-end b {
+    font-size: 46px;
+  }
+
+  .hw-end span,
+  .hw-now span {
+    margin: 10px auto 0;
+  }
+
+  .hw-start {
+    padding-bottom: 22px;
+  }
+
+  .hw-now {
+    padding-top: 18px;
+  }
+
+  .hw-items {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* .history-wall prefix: beats the desktop .hw-item.up/.down offsets so items stack in reading order. */
+  .history-wall .hw-item {
+    position: relative;
+    left: auto !important;
+    top: auto;
+    bottom: auto;
+    width: 50%;
+    margin: 0 0 22px;
+    padding: 0 !important;
+    border-left: 0;
+  }
+
+  .hw-item + .hw-item {
+    margin-top: -6px;
+  }
+
+  .hw-item.up {
+    align-self: flex-start;
+    padding-right: 24px !important;
+    text-align: right;
+  }
+
+  .hw-item.down {
+    align-self: flex-end;
+    padding-left: 24px !important;
+  }
+
+  .hw-item::before {
+    position: absolute;
+    top: 10px;
+    width: 16px;
+    border-top: 1px solid var(--hw-ink);
+    content: "";
+  }
+
+  .hw-item.up::before {
+    right: 0;
+  }
+
+  .hw-item.down::before {
+    left: 0;
+  }
+
+  .hw-item::after,
+  .hw-item.up::after,
+  .hw-item.down::after {
+    top: 6px;
+    bottom: auto;
+  }
+
+  .hw-item.up::after {
+    left: auto;
+    right: -5px;
+  }
+
+  .hw-item.down::after {
+    left: -4px;
+  }
+
+  .hw-blk {
+    padding-left: 0;
+  }
+
+  .hw-item.up .hw-blk {
+    justify-items: end;
+  }
+
+  .hw-blk img {
+    order: 9;
+    width: 100%;
+    max-width: 170px;
+    height: 96px;
+    margin-top: 4px;
+  }
+
+  .hw-year {
+    font-size: 20px;
+  }
+}
