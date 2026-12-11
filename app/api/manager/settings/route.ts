@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { managerClient } from '../_utils';
 import { requireManager } from '../_session';
 import { readClearAboutImages } from '../../../lib/about-showcase-rules';
+import { readHistoryItems, toStoredHistoryItems } from '../../../lib/history-wall-rules';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
 
   try {
     const settings = await managerClient.fetch(
-      'coalesce(*[_id == "siteSettings"][0], *[_type == "siteSettings"][0]){consultationEmail, representativeName, businessNumber, companyStartYear, phone, safePhone, companyPhone, address, lotAddress, locationLabel, locationTitle, heroLabel, heroTitle, heroDescription, primaryButtonLabel, secondaryButtonLabel, statementLabel, statementTitle, statementBody, projectSectionTitle, projectButtonLabel, portfolioTitle, aboutLabel, aboutTitle, aboutBody, processLabel, processTitle, contactLabel, contactTitle, contactBody, consultationPropertyQuestion, consultationPropertyOptions, consultationAreaQuestion, consultationAreaOptions, consultationStatusQuestion, consultationStatusOptions, consultationReasonQuestion, consultationReasonOptions, consultationBudgetQuestion, consultationBudgetOptions, consultationTimelineQuestion, consultationTimelineOptions, consultationPrivacyText, consultationSurveyConfig, kakaoUrl, kakaoChannelManagerUrl, instagramUrl, blogUrl, naverPlaceUrl, kakaoUnreadCount, naverUnreadCount, popupEnabled, popupLayout, popupPosition, popupWidth, popupImageFit, popupStartDate, popupEndDate, popupTitle, popupBody, popupButtonLabel, popupButtonUrl, popups[]{"_key": _key, enabled, layout, position, width, imageFit, startDate, endDate, title, body, buttonLabel, buttonUrl, imageUrl, "image": coalesce(image.asset->url, imageUrl), elements[]{"_key": _key, type, label, url, src, x, y, width, height, background, color, borderColor, borderRadius, fontSize, opacity}}, "heroImage": heroImage.asset->url, "heroImage2": heroImage2.asset->url, "heroImage3": heroImage3.asset->url, "aboutImage1": aboutImage1.asset->url, "aboutImage2": aboutImage2.asset->url, "aboutImage3": aboutImage3.asset->url, aboutImage1Caption, aboutImage2Caption, aboutImage3Caption, "popupImage": popupImage.asset->url}',
+      'coalesce(*[_id == "siteSettings"][0], *[_type == "siteSettings"][0]){consultationEmail, representativeName, businessNumber, companyStartYear, phone, safePhone, companyPhone, address, lotAddress, locationLabel, locationTitle, heroLabel, heroTitle, heroDescription, primaryButtonLabel, secondaryButtonLabel, statementLabel, statementTitle, statementBody, projectSectionTitle, projectButtonLabel, portfolioTitle, aboutLabel, aboutTitle, aboutBody, processLabel, processTitle, contactLabel, contactTitle, contactBody, consultationPropertyQuestion, consultationPropertyOptions, consultationAreaQuestion, consultationAreaOptions, consultationStatusQuestion, consultationStatusOptions, consultationReasonQuestion, consultationReasonOptions, consultationBudgetQuestion, consultationBudgetOptions, consultationTimelineQuestion, consultationTimelineOptions, consultationPrivacyText, consultationSurveyConfig, kakaoUrl, kakaoChannelManagerUrl, instagramUrl, blogUrl, naverPlaceUrl, kakaoUnreadCount, naverUnreadCount, popupEnabled, popupLayout, popupPosition, popupWidth, popupImageFit, popupStartDate, popupEndDate, popupTitle, popupBody, popupButtonLabel, popupButtonUrl, popups[]{"_key": _key, enabled, layout, position, width, imageFit, startDate, endDate, title, body, buttonLabel, buttonUrl, imageUrl, "image": coalesce(image.asset->url, imageUrl), elements[]{"_key": _key, type, label, url, src, x, y, width, height, background, color, borderColor, borderRadius, fontSize, opacity}}, "heroImage": heroImage.asset->url, "heroImage2": heroImage2.asset->url, "heroImage3": heroImage3.asset->url, "aboutImage1": aboutImage1.asset->url, "aboutImage2": aboutImage2.asset->url, "aboutImage3": aboutImage3.asset->url, aboutImage1Caption, aboutImage2Caption, aboutImage3Caption, historyTitle, historyBody, historyStartYear, historyStartText, historyEndYear, historyEndText, historyItems[]{_key, year, sites, x, side, len, photo}, "popupImage": popupImage.asset->url}',
     );
     return NextResponse.json({ settings: settings || null });
   } catch (error) {
@@ -56,6 +57,12 @@ export async function PATCH(request: Request) {
       'aboutImage1Caption',
       'aboutImage2Caption',
       'aboutImage3Caption',
+      'historyTitle',
+      'historyBody',
+      'historyStartYear',
+      'historyStartText',
+      'historyEndYear',
+      'historyEndText',
       'processLabel',
       'processTitle',
       'contactLabel',
@@ -144,6 +151,11 @@ export async function PATCH(request: Request) {
             : [],
         };
       });
+    }
+
+    // 연혁 벽: years, site names, where each sits on the wall and an optional photo (app/lib/history-wall-rules.ts).
+    if (Array.isArray(body.historyItems)) {
+      updates.historyItems = toStoredHistoryItems(readHistoryItems(body.historyItems));
     }
 
     if (typeof updates.consultationEmail === 'string' && updates.consultationEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.consultationEmail)) {

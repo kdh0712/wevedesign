@@ -68,6 +68,8 @@ import { EstimateSitePicker } from './estimate/site-picker';
 import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList } from '../lib/site-list-filter';
 import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
+import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
+import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
 
 type ManagerApiResponse = {
   error?: string;
@@ -88,7 +90,7 @@ type TabKey =
   | 'accounts'
   | 'trash';
 
-type HomepageTabKey = 'basic' | 'hero' | 'sections' | 'contact' | 'popup' | 'projects' | 'survey';
+type HomepageTabKey = 'basic' | 'hero' | 'sections' | 'history' | 'contact' | 'popup' | 'projects' | 'survey';
 
 type ManagerUser = {
   id: string;
@@ -613,6 +615,13 @@ export default function ManagerPage() {
     aboutImage1Caption: '',
     aboutImage2Caption: '',
     aboutImage3Caption: '',
+    historyTitle: '',
+    historyBody: '',
+    historyStartYear: '',
+    historyStartText: '',
+    historyEndYear: '',
+    historyEndText: '',
+    historyItems: [] as HistoryItem[],
     popupEnabled: 'false',
     popupLayout: 'imageTop',
     popupPosition: 'center',
@@ -1197,6 +1206,13 @@ export default function ManagerPage() {
         aboutImage1Caption: settings.aboutImage1Caption || '',
         aboutImage2Caption: settings.aboutImage2Caption || '',
         aboutImage3Caption: settings.aboutImage3Caption || '',
+        historyTitle: settings.historyTitle || '',
+        historyBody: settings.historyBody || '',
+        historyStartYear: settings.historyStartYear || '',
+        historyStartText: settings.historyStartText || '',
+        historyEndYear: settings.historyEndYear || '',
+        historyEndText: settings.historyEndText || '',
+        historyItems: readHistoryItems(settings.historyItems),
         popupEnabled: settings.popupEnabled || 'false',
         popupLayout: settings.popupLayout || 'imageTop',
         popupPosition: settings.popupPosition || 'center',
@@ -1937,6 +1953,26 @@ export default function ManagerPage() {
       setError(caught instanceof Error ? caught.message : '이미지 저장 중 오류가 발생했습니다.');
     } finally {
       setSavingEmail(false);
+    }
+  };
+
+  // 연혁 벽: uploads one year's photo and hands back its address; the year keeps it once the settings are saved.
+  const uploadHistoryPhoto = async (file: File): Promise<string> => {
+    setError('');
+    setStatus('');
+    if (!requirePassword()) return '';
+    try {
+      const formData = new FormData();
+      formData.append('field', 'historyUpload');
+      formData.append('file', file);
+      const response = await fetch('/api/manager/settings-image', { method: 'POST', headers: authHeaders(), body: formData });
+      const data = await readJsonResponse<{ assetUrl?: string; error?: string }>(response);
+      if (!response.ok || !data.assetUrl) throw new Error(data.error || '사진을 올리지 못했습니다.');
+      setStatus('연혁 사진을 올렸습니다. [홈페이지 설정 저장]을 눌러야 홈페이지에 반영됩니다.');
+      return data.assetUrl;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '사진을 올리는 중 오류가 발생했습니다.');
+      return '';
     }
   };
 
@@ -2840,6 +2876,7 @@ export default function ManagerPage() {
                 { key: 'basic', label: '기본 정보' },
                 { key: 'hero', label: '첫 화면' },
                 { key: 'sections', label: '섹션 문구' },
+                { key: 'history', label: '연혁' },
                 { key: 'contact', label: '상담/위치' },
                 { key: 'popup', label: '팝업 관리' },
                 { key: 'projects', label: '시공 사례' },
@@ -2859,7 +2896,7 @@ export default function ManagerPage() {
             </div>
             {homepageTab !== 'projects' && (
             <Panel title="홈페이지 관리">
-                <div className={`grid gap-5 ${homepageTab === 'popup' ? '' : '2xl:grid-cols-[minmax(0,1fr)_460px]'}`}>
+                <div className={`grid gap-5 ${homepageTab === 'popup' || homepageTab === 'history' ? '' : '2xl:grid-cols-[minmax(0,1fr)_460px]'}`}>
                   <div className="grid gap-5">
                     {homepageTab === 'basic' && (
                       <section className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-4">
@@ -3009,6 +3046,16 @@ export default function ManagerPage() {
                       />
                     )}
 
+                    {homepageTab === 'history' && (
+                      <HistoryWallEditor
+                        draft={homepageSettings}
+                        companyStartYear={homepageSettings.companyStartYear}
+                        projects={officeData.projects.filter((project) => !isTrashedProject(project))}
+                        onChange={(patch: Partial<HistoryDraft>) => setHomepageSettings((current) => ({ ...current, ...patch }))}
+                        onUploadPhoto={uploadHistoryPhoto}
+                      />
+                    )}
+
                     {homepageTab === 'survey' && (
                       <section className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3023,7 +3070,7 @@ export default function ManagerPage() {
                       </section>
                     )}
                   </div>
-                  {homepageTab !== 'popup' && <HomepageLivePreview activeTarget={activePreviewTarget} />}
+                  {homepageTab !== 'popup' && homepageTab !== 'history' && <HomepageLivePreview activeTarget={activePreviewTarget} />}
                 </div>
                 <button
                   onClick={saveHomepageSettings}

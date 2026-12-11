@@ -399,6 +399,34 @@ const siteSettings = defineType({
       group: 'sections',
       description: '소개 사진 3을 올렸을 때 사진 아래에 작게 보이는 글입니다. 예: 실제 시공 · 인덕삼성 거실',
     }),
+    // 연혁 벽 (홈페이지 ABOUT WEVE 아래). Edited in the manager's 홈페이지 관리 > 연혁 tab by dragging each year on the wall.
+    defineField({ name: 'historyTitle', title: '연혁 큰 제목', type: 'string', group: 'sections' }),
+    defineField({ name: 'historyBody', title: '연혁 설명', type: 'text', rows: 2, group: 'sections' }),
+    defineField({ name: 'historyStartYear', title: '연혁 왼쪽 끝 연도', type: 'string', group: 'sections' }),
+    defineField({ name: 'historyStartText', title: '연혁 왼쪽 끝 문구', type: 'string', group: 'sections' }),
+    defineField({ name: 'historyEndYear', title: '연혁 오른쪽 끝 연도', type: 'string', group: 'sections' }),
+    defineField({ name: 'historyEndText', title: '연혁 오른쪽 끝 문구', type: 'string', group: 'sections' }),
+    defineField({
+      name: 'historyItems',
+      title: '연혁 연도',
+      type: 'array',
+      group: 'sections',
+      description: '관리자 화면의 연혁 탭에서 벽 위에 끌어 놓아 고치는 것을 권합니다.',
+      of: [
+        {
+          type: 'object',
+          fields: [
+            defineField({ name: 'year', title: '연도', type: 'string' }),
+            defineField({ name: 'sites', title: '현장명(한 줄에 하나)', type: 'text', rows: 4 }),
+            defineField({ name: 'x', title: '가로 위치(%)', type: 'number' }),
+            defineField({ name: 'side', title: '선 위/아래(up/down)', type: 'string' }),
+            defineField({ name: 'len', title: '세로선 길이(px)', type: 'number' }),
+            defineField({ name: 'photo', title: '사진 주소', type: 'url' }),
+          ],
+          preview: { select: { title: 'year', subtitle: 'sites' } },
+        },
+      ],
+    }),
     defineField({
       name: 'processLabel',
       title: '진행 과정 작은 제목',
