@@ -3,6 +3,7 @@ import type { MobileSite } from './mobile-overview.ts';
 import { SITE_COLORS, buildMonthSchedule, buildWeekSchedule, type MonthDay } from './mobile-schedule.ts';
 import { addDays, isDateKey, isTaskWorkDay, layoutCalendarWeek, monthWeekStarts, sundayOf, type CalendarBar } from './schedule-calendar.ts';
 import { pickScheduleEstimate } from './site-progress.ts';
+import { isActiveEstimate } from './site-estimate-trash.ts';
 
 // The fields a calendar task needs; vendor names only for accounts that may see estimates or vendors.
 const TASK_FIELDS = ['id', 'name', 'startDate', 'endDate', 'durationDays', 'progress', 'skipWeekends'];
@@ -39,7 +40,7 @@ export function slimEstimateSchedules<T extends Record<string, unknown>>(estimat
   const bySite = new Map<string, Array<T & { versionType?: string; updatedAt?: string; createdAt?: string }>>();
   for (const estimate of estimates) {
     const siteId = typeof estimate.siteId === 'string' ? estimate.siteId : '';
-    if (!siteId || estimate.deletedAt) continue;
+    if (!siteId || !isActiveEstimate(estimate)) continue;
     bySite.set(siteId, [...(bySite.get(siteId) || []), estimate as T & { versionType?: string }]);
   }
   const picked = new Set<T>();

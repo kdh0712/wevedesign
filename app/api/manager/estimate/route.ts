@@ -15,11 +15,13 @@ import {
   canUseFirestoreOnServer,
   deleteEstimateFromFirestore,
   deleteMaterialFromFirestore,
+  getOfficeRecordFromFirestore,
   isFirestoreConflictError,
   readEstimateDataFromFirestore,
   readEstimateMaterialMetaFromFirestore,
   readEstimateMaterialSettingsForUpdate,
   readEstimateMaterialsFromFirestore,
+  readSiteEstimateFromFirestore,
   readSiteEstimatesFromFirestore,
   saveEstimateIfUnchangedInFirestore,
   saveMaterialToFirestore,
@@ -42,9 +44,11 @@ import {
   estimateSaveConflictMessage,
   linkMaterialToEstimateCategory,
   removeMaterialFromSettings,
+  type EstimateSaveConflict,
   type MaterialSettings,
   type MaterialSettingsChange,
 } from '../../../lib/estimate-save-safety';
+import { TRASHED_SITE_ESTIMATE_DELETE_REFUSED, TRASHED_SITE_ESTIMATE_SAVE_REFUSED, isActiveEstimate, newEstimateSiteRefusal } from '../../../lib/site-estimate-trash';
 import { normalizeWorkLines, unseenPhoneLines, workLineTotals } from '../../../lib/estimate-work-lines';
 import { normalizeDetailDisplay } from '../../../lib/estimate-detail-display';
 
@@ -209,8 +213,9 @@ const estimateProjection = `{
     actualExecutionCostTotal, actualMarginAmount, actualMarginRate, additionalCostTotal,
     memo, updatedAt, createdAt
   }`;
-const allEstimatesGroq = `*[_type == "siteEstimate"] | order(updatedAt desc, _updatedAt desc)[0...300] ${estimateProjection}`;
-const siteEstimatesGroq = `*[_type == "siteEstimate" && siteId == $siteId] | order(updatedAt desc, _updatedAt desc) ${estimateProjection}`;
+// Versions that went to the 휴지통 with their site (deletedAt) stay out, like the Firestore reads (app/lib/site-estimate-trash.ts).
+const allEstimatesGroq = `*[_type == "siteEstimate" && !defined(deletedAt)] | order(updatedAt desc, _updatedAt desc)[0...300] ${estimateProjection}`;
+const siteEstimatesGroq = `*[_type == "siteEstimate" && siteId == $siteId && !defined(deletedAt)] | order(updatedAt desc, _updatedAt desc) ${estimateProjection}`;
 const newestSiteIdGroq = `*[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0]._id`;
 const materialsGroq = `*[_type == "estimateMaterial"] | order(category asc, process asc, name asc)[0...5000] {
     _id, category, process, name, spec, unit, unitPrice, executionUnitPrice, note, sourceSheet, updatedAt, defined(commonOptions) => { commonOptions }
@@ -354,13 +359,20 @@ export async function POST(request: Request) {
     if (action === 'deleteEstimate') {
       const id = String(body?.id || '').trim();
       if (!id) return NextResponse.json({ error: '삭제할 견적 버전을 선택해주세요.' }, { status: 400 });
+      // A version that went to the 휴지통 with its site is read-only: a workspace left open elsewhere cannot delete it, so
+      // restoring the site still brings it back.
+      const trashedRefusal = () => NextResponse.json({ error: TRASHED_SITE_ESTIMATE_DELETE_REFUSED }, { status: 409 });
       if (shouldUseFirestoreErp() && canUseFirestoreForRequest(request)) {
+        const stored = await readSiteEstimateFromFirestore(request, id);
+        if (stored && !isActiveEstimate(stored)) return trashedRefusal();
         await deleteEstimateFromFirestore(request, id);
         return NextResponse.json({ ok: true });
       }
       if ((await checkSanityDocumentType(id, 'siteEstimate')) !== 'ok') {
         return NextResponse.json({ error: '삭제할 견적 버전을 찾을 수 없습니다.' }, { status: 404 });
       }
+      const stored = await managerClient.fetch<{ deletedAt?: string } | null>('*[_id == $id][0]{deletedAt}', { id });
+      if (stored && !isActiveEstimate(stored)) return trashedRefusal();
       await managerClient.delete(id);
       return NextResponse.json({ ok: true });
     }
@@ -470,13 +482,21 @@ async function saveEstimate(body: Record<string, unknown>, request: Request) {
   };
 
   // An existing version saves only if it is still what the editor loaded (baseUpdatedAt); otherwise the page asks
-  // whether to save a new version or reload, instead of one computer silently overwriting another's work.
-  const conflictOf = (stored: { updatedAt?: unknown } | null) => estimateSaveConflict(stored, { existingId, baseUpdatedAt: body.baseUpdatedAt });
+  // whether to save a new version or reload, instead of one computer silently overwriting another's work. A version that
+  // went to the 휴지통 with its site is refused ('trashed'), and so is a new version of a site in the 휴지통 or of a site
+  // that cannot be found.
+  const conflictOf = (stored: { updatedAt?: unknown; deletedAt?: unknown } | null) =>
+    estimateSaveConflict(stored, { existingId, baseUpdatedAt: body.baseUpdatedAt });
+  const useFirestore = shouldUseFirestoreErp() && canUseFirestoreForRequest(request);
+  if (!existingId) {
+    const refusal = newEstimateSiteRefusal(await readSiteTrashState(request, siteId, useFirestore));
+    if (refusal) return NextResponse.json({ error: refusal }, { status: refusal === TRASHED_SITE_ESTIMATE_SAVE_REFUSED ? 409 : 404 });
+  }
   // The editor keeps editing what it sent without reloading, so it gets the saved version back the way the list holds
   // it (legacy workbooks inline) and sends its updatedAt as the base of the next save.
   const record = decodeLegacyWorkbooksRecord(doc);
 
-  if (shouldUseFirestoreErp() && canUseFirestoreForRequest(request)) {
+  if (useFirestore) {
     // Phone lines (spec 2026-11-24-phone-work-lines) that arrived while this editor was open are put back, with the
     // totals they change; the answer carries them so the editor shows them too.
     const seenIds = Array.isArray(body.seenWorkLineIds)
@@ -498,7 +518,7 @@ async function saveEstimate(body: Record<string, unknown>, request: Request) {
     return NextResponse.json({ error: '저장할 견적 버전이 올바르지 않습니다.' }, { status: 400 });
   }
 
-  const stored = await managerClient.fetch<{ _rev?: string; updatedAt?: string } | null>(`*[_id == $id][0]{_rev, updatedAt}`, { id });
+  const stored = await managerClient.fetch<{ _rev?: string; updatedAt?: string; deletedAt?: string } | null>(`*[_id == $id][0]{_rev, updatedAt, deletedAt}`, { id });
   const conflict = conflictOf(stored);
   if (conflict) return estimateConflictResponse(conflict);
   try {
@@ -546,8 +566,19 @@ async function saveTemplate(input: Record<string, unknown>, by: string) {
   }
 }
 
-function estimateConflictResponse(conflict: 'changed' | 'deleted') {
+// 'trashed' goes back without a conflict key: the page shows the message instead of offering to save a new version, which
+// the site in the 휴지통 would refuse too.
+function estimateConflictResponse(conflict: Exclude<EstimateSaveConflict, ''>) {
+  if (conflict === 'trashed') return NextResponse.json({ error: TRASHED_SITE_ESTIMATE_SAVE_REFUSED }, { status: 409 });
   return NextResponse.json({ error: estimateSaveConflictMessage(conflict), conflict }, { status: 409 });
+}
+
+// The site a new version is saved to, as far as newEstimateSiteRefusal needs it: null when it cannot be found (견적 작업
+// always saves to a site from its list), with deletedAt when it is in the 휴지통.
+async function readSiteTrashState(request: Request, siteId: string, useFirestore: boolean): Promise<{ deletedAt?: unknown } | null> {
+  return useFirestore
+    ? await getOfficeRecordFromFirestore(request, 'site', siteId)
+    : await managerClient.fetch<{ deletedAt?: string } | null>('*[_type == "officeSite" && _id == $id][0]{_id, deletedAt}', { id: siteId });
 }
 
 // Sanity answers 409 when ifRevisionId no longer matches or create finds the document already there.

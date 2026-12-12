@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { NotifyLogEntry, ProgressUpdate, StoredProgressPhoto } from '../../lib/site-progress';
+import { activeEstimates } from '../../lib/site-estimate-trash';
 import type { ProgressAccessState } from '../progress/_access';
 import { needsCustomerRecordPhone, pickCustomerPhone } from './_customer-phone';
 import { readStoredPhoto } from './_progress-request';
@@ -163,7 +164,8 @@ export async function saveSiteProgressFields(
   });
 }
 
-// Every estimate version of the site; the customer view picks the schedule from them.
+// Every live estimate version of the site (versions in the 휴지통 are left out); the customer view picks the schedule
+// from them.
 export async function listSiteEstimates(siteId: string): Promise<Array<Record<string, unknown>>> {
-  return queryFirestoreCollectionByField<Record<string, unknown>>(SITE_ESTIMATES_COLLECTION, 'siteId', siteId);
+  return activeEstimates(await queryFirestoreCollectionByField<Record<string, unknown>>(SITE_ESTIMATES_COLLECTION, 'siteId', siteId));
 }

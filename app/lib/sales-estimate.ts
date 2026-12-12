@@ -2,6 +2,7 @@
 // sums. Staff pick it per site in 견적 관리 → 견적 요약 (officeSites.salesEstimateId, written only by
 // /api/manager/sales-estimate). Without a pick, or when the picked version was deleted, it is 변경견적, then 최종안, 수정안,
 // 초안, the newest of a kind first. A sale already saved keeps its amount. Pure, so the tests load it directly.
+import { isActiveEstimate } from './site-estimate-trash.ts';
 
 const PRIORITY: Record<string, number> = { change: 0, final: 1, revision: 2, draft: 3 };
 
@@ -33,6 +34,6 @@ export function pickSalesEstimate<T extends Version>(versions: readonly T[], cho
 export function salesEstimateRefusal(siteId: string, estimate: { siteId?: unknown; deletedAt?: unknown } | null): string | null {
   if (!estimate) return '견적 버전을 찾을 수 없습니다.';
   if (estimate.siteId !== siteId) return '이 현장의 견적이 아닙니다.';
-  if (estimate.deletedAt) return '삭제된 견적 버전은 매출 기준으로 정할 수 없습니다.';
+  if (!isActiveEstimate(estimate)) return '삭제된 견적 버전은 매출 기준으로 정할 수 없습니다.';
   return null;
 }

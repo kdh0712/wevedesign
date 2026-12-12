@@ -15,18 +15,34 @@ import { buildProjectPatch, isSanityRevisionConflict, publishBlockReason } from 
 import { readProjectOrder } from '../../../lib/project-order';
 import { isTrashedProject, planProjectTrashBatch, projectTrashBlock, readProjectTrashAction, readProjectTrashIds } from '../../../lib/project-trash';
 import {
+  ESTIMATE_TRASH_FIELDS,
+  SITE_ESTIMATE_COUNT_FAILED,
+  deleteSiteForeverWithEstimates,
+  estimateRestoreFields,
+  estimateTrashFields,
+  estimatesToDeleteWithSite,
+  estimatesToRestoreWithSite,
+  estimatesToTrashWithSite,
+  restoreSiteWithEstimates,
+  sweepLiveEstimates,
+  trashSiteWithEstimates,
+} from '../../../lib/site-estimate-trash';
+import {
   canUseFirestoreForRequest,
+  deleteEstimateFromFirestore,
   deleteOfficeRecordFromFirestore,
   getFirestoreDocument,
   getOfficeRecordFromFirestore,
-  listFirestoreCollection,
   officeFirestoreCollections,
   patchOfficeRecordFields,
   queryFirestoreCollectionByField,
   readOfficeDataWithVersionsFromFirestore,
   readOfficeTrashFromFirestore,
+  readSiteEstimateTrashRowsFromFirestore,
   saveOfficeRecordToFirestoreWithPrevious,
   setOfficeRecordTrashInFirestore,
+  setSiteEstimateTrashFieldsInFirestore,
+  setSiteTrashFieldsInFirestore,
   shouldUseFirestoreErp,
   type PrivateOfficeType,
 } from '../firestore';
@@ -85,7 +101,7 @@ const query = `{
   "sites": *[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...200] {
     _id, title, customerName, customerPhone, customerId, consultationId, siteType, address, status, memo, createdAt
   },
-  "estimates": *[_type == "siteEstimate"] | order(updatedAt desc, _updatedAt desc)[0...300] {
+  "estimates": *[_type == "siteEstimate" && !defined(deletedAt)] | order(updatedAt desc, _updatedAt desc)[0...300] {
     _id, siteId, siteTitle, customerName, versionType, versionLabel, customerEstimateTotal, executionCostTotal, marginAmount, marginRate, estimateExecutionCostTotal, estimatedMarginAmount, estimatedMarginRate, additionalCostTotal, linesJson, scheduleJson, holidaysJson, updatedAt, createdAt
   },
   "sales": *[_type == "officeSale" && !defined(deletedAt)] | order(paymentDate desc, createdAt desc, _createdAt desc)[0...1000] {
@@ -111,11 +127,15 @@ const publicQuery = `{
 }`;
 
 const trashProjection = '{ _id, name, phone, title, customerName, projectTitle, amount, itemName, deletedAt, deletedBy, createdAt }';
+// A site row also says how many estimate versions went to the 휴지통 with it and how many 영구 삭제 removes with it
+// (app/lib/site-estimate-trash.ts).
+const siteTrashProjection =
+  '{ _id, name, phone, title, customerName, projectTitle, amount, itemName, deletedAt, deletedBy, createdAt, "trashedEstimateCount": count(*[_type == "siteEstimate" && trashedWithSite == ^._id && defined(deletedAt)]), "siteEstimateCount": count(*[_type == "siteEstimate" && (siteId == ^._id || trashedWithSite == ^._id)]) }';
 
 const trashQuery = `{
   "consultations": *[_type == "officeConsultation" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection},
   "customers": *[_type == "officeCustomer" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection},
-  "sites": *[_type == "officeSite" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection},
+  "sites": *[_type == "officeSite" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${siteTrashProjection},
   "sales": *[_type == "officeSale" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection},
   "inventory": *[_type == "officeInventoryItem" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection},
   "vendors": *[_type == "officeVendor" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection}
@@ -227,6 +247,10 @@ export async function GET(request: Request) {
   // (spec docs/superpowers/specs/2026-11-26-site-quick-edit-design.md).
   const siteEditParam = new URL(request.url).searchParams.get('siteEdit');
   if (siteEditParam !== null) return readSiteForQuickEdit(request, session, siteEditParam);
+
+  // ?estimateCount=<id>: how many live estimate versions go to the 휴지통 with the site, for the 삭제 question.
+  const estimateCountParam = new URL(request.url).searchParams.get('estimateCount');
+  if (estimateCountParam !== null) return readSiteEstimateCount(request, session, estimateCountParam);
 
   const startedAt = Date.now();
   // The dashboard's periodic refresh sends scope=refresh: it keeps the portfolio (projects, categories) it has.
@@ -567,16 +591,6 @@ export async function DELETE(request: Request) {
       if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
     }
 
-    if (type === 'site') {
-      const linkedEstimateCount = await countSiteEstimates(request, id, useFirestore);
-      if (linkedEstimateCount > 0) {
-        return NextResponse.json(
-          { error: `이 현장에 견적 버전 ${linkedEstimateCount}개가 연결되어 있어 삭제할 수 없습니다. 견적 작업에서 견적 버전을 먼저 삭제해 주세요.` },
-          { status: 409 },
-        );
-      }
-    }
-
     const existing = await findOfficeRecord(request, type, id, useFirestore);
     if (!existing) {
       return NextResponse.json({ error: '이미 삭제되었거나 찾을 수 없는 항목입니다.' }, { status: 404 });
@@ -596,23 +610,43 @@ export async function DELETE(request: Request) {
         return NextResponse.json({ error: '휴지통에 있는 항목만 영구 삭제할 수 있습니다.' }, { status: 409 });
       }
 
-      // A site's customer progress records and their photos go with it; otherwise the photos would stay in the private
-      // bucket with nothing pointing at them. Records first, then the site; the photos are removed after the answer
-      // (a photo that cannot be deleted is only logged, as with a single record delete). Its staff notes and todos go too,
-      // and its 현장 영수증함 receipts with their photos.
-      if (type === 'site' && isProgressStoreReady()) {
-        const updates = await listProgressUpdates(id);
-        for (const update of updates) await deleteProgressUpdate(update._id);
-        await deleteSiteNotesOfSite(id);
-        const receiptPathnames = await deleteReceiptsOfSite(id);
-        const pathnames = updates.flatMap((update) => update.photos.map((photo) => photo.pathname));
-        if (pathnames.length) after(() => deleteProgressPhotos(pathnames));
-        if (receiptPathnames.length) after(() => deleteReceiptPhotos(receiptPathnames));
+      const deleteRecordForGood = async () => {
+        // A site's customer progress records and their photos go with it; otherwise the photos would stay in the private
+        // bucket with nothing pointing at them. Records first, then the site; the photos are removed after the answer
+        // (a photo that cannot be deleted is only logged, as with a single record delete). Its staff notes and todos go too,
+        // and its 현장 영수증함 receipts with their photos.
+        if (type === 'site' && isProgressStoreReady()) {
+          const updates = await listProgressUpdates(id);
+          for (const update of updates) await deleteProgressUpdate(update._id);
+          await deleteSiteNotesOfSite(id);
+          const receiptPathnames = await deleteReceiptsOfSite(id);
+          const pathnames = updates.flatMap((update) => update.photos.map((photo) => photo.pathname));
+          if (pathnames.length) after(() => deleteProgressPhotos(pathnames));
+          if (receiptPathnames.length) after(() => deleteReceiptPhotos(receiptPathnames));
+        }
+
+        if (useFirestore) await deleteOfficeRecordFromFirestore(request, type, id);
+        else await managerClient.delete(id);
+      };
+
+      if (type !== 'site') {
+        await deleteRecordForGood();
+        return NextResponse.json({ ok: true });
       }
 
-      if (useFirestore) await deleteOfficeRecordFromFirestore(request, type, id);
-      else await managerClient.delete(id);
-      return NextResponse.json({ ok: true });
+      // Every estimate version of the site (the ones that went to the 휴지통 with it and any left live) is deleted first, so
+      // one that fails leaves the site in the 휴지통 and another 영구 삭제 finishes (app/lib/site-estimate-trash.ts).
+      const estimateIds = estimatesToDeleteWithSite(await readSiteEstimateRows(request, id, 'siteId', useFirestore), id);
+      const result = await deleteSiteForeverWithEstimates({
+        estimateIds,
+        deleteEstimate: (estimateId) => (useFirestore ? deleteEstimateFromFirestore(request, estimateId) : managerClient.delete(estimateId)),
+        deleteSiteAndRecords: deleteRecordForGood,
+      });
+      if (!result.ok) {
+        console.error('Site permanent delete stopped at its estimate versions:', result.cause);
+        return NextResponse.json({ error: result.error }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, estimates: result.estimates });
     }
 
     const trash = {
@@ -620,6 +654,8 @@ export async function DELETE(request: Request) {
       // Who deleted it comes from the signed session, not from anything the browser sends.
       deletedBy: (access.session.name || access.session.loginId).slice(0, 80),
     };
+
+    if (type === 'site') return await trashSiteAndEstimates(request, id, trash, useFirestore);
 
     if (useFirestore) await setOfficeRecordTrashInFirestore(request, type, id, existing, trash);
     else await managerClient.patch(id).set(trash).commit();
@@ -656,6 +692,8 @@ export async function PATCH(request: Request) {
       const sanityError = assertSanityWriteConfigured();
       if (sanityError) return sanityError;
     }
+
+    if (type === 'site') return await restoreSiteAndEstimates(request, id, existing, useFirestore);
 
     if (useFirestore) await setOfficeRecordTrashInFirestore(request, type, id, existing, null);
     else await managerClient.patch(id).unset(['deletedAt', 'deletedBy']).commit();
@@ -771,13 +809,108 @@ async function syncCustomerToSites(body: Record<string, unknown>) {
   return NextResponse.json({ updated });
 }
 
-async function countSiteEstimates(request: Request, siteId: string, useFirestore: boolean) {
-  if (useFirestore) {
-    const estimates = await listFirestoreCollection<{ siteId?: string }>('siteEstimates', request.headers.get('x-firebase-token') || '');
-    return estimates.filter((estimate) => estimate.siteId === siteId).length;
+// A site's estimate versions with only their site and trash fields: by siteId (its versions, live or not) or by
+// trashedWithSite (the ones that went to the 휴지통 with it). The rules in app/lib/site-estimate-trash.ts pick from these,
+// on both storage paths.
+async function readSiteEstimateRows(request: Request, siteId: string, by: 'siteId' | 'trashedWithSite', useFirestore: boolean) {
+  if (useFirestore) return readSiteEstimateTrashRowsFromFirestore(request, by, siteId);
+  return managerClient.fetch<Array<Record<string, unknown>>>(
+    `*[_type == "siteEstimate" && ${by} == $siteId]{ _id, siteId, deletedAt, deletedBy, trashedWithSite }`,
+    { siteId },
+  );
+}
+
+// Asked right before the 삭제 question by anyone who may delete sites, so the question counts every live version that goes
+// too, also for an account that does not receive the estimate lists. One query on the site's versions, never on a refresh.
+async function readSiteEstimateCount(request: Request, session: Parameters<typeof canWriteOffice>[0], rawId: string) {
+  if (!canWriteOffice(session, 'site')) return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 });
+  const id = rawId.trim();
+  if (!id) return NextResponse.json({ error: '현장을 찾을 수 없습니다.' }, { status: 404 });
+  try {
+    const useFirestore = shouldUseFirestoreErp() && canUseFirestoreForRequest(request);
+    const rows = await readSiteEstimateRows(request, id, 'siteId', useFirestore);
+    return NextResponse.json({ count: estimatesToTrashWithSite(rows, id).length });
+  } catch (error) {
+    console.error('Site estimate count failed:', error);
+    return NextResponse.json({ error: SITE_ESTIMATE_COUNT_FAILED }, { status: 500 });
+  }
+}
+
+// 현장 → 휴지통 with its live estimate versions: each gets the site's deletedAt and deletedBy and trashedWithSite = the site.
+// Sanity: one transaction. Firestore: the versions first, then the site; if the site (or a version) cannot be written the
+// versions tried are put back (trashSiteWithEstimates explains the order). On both paths a version saved while this ran is
+// moved afterwards too (sweepLiveEstimates).
+async function trashSiteAndEstimates(
+  request: Request,
+  siteId: string,
+  trash: { deletedAt: string; deletedBy: string },
+  useFirestore: boolean,
+) {
+  const liveEstimateIds = async () => estimatesToTrashWithSite(await readSiteEstimateRows(request, siteId, 'siteId', useFirestore), siteId);
+  const estimateIds = await liveEstimateIds();
+  if (!useFirestore) {
+    const transaction = managerClient.transaction();
+    for (const estimateId of estimateIds) transaction.patch(estimateId, (patch) => patch.set(estimateTrashFields(trash, siteId)));
+    transaction.patch(siteId, (patch) => patch.set(trash));
+    await transaction.commit();
+    const sweep = await sweepLiveEstimates({
+      liveEstimateIds,
+      trashEstimate: (estimateId) => managerClient.patch(estimateId).set(estimateTrashFields(trash, siteId)).commit(),
+    });
+    logSiteTrashLeftovers(siteId, sweep);
+    return NextResponse.json({ ok: true, ...trash, estimates: estimateIds.length + sweep.swept });
   }
 
-  return managerClient.fetch<number>('count(*[_type == "siteEstimate" && siteId == $siteId])', { siteId });
+  const result = await trashSiteWithEstimates({
+    estimateIds,
+    trashEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateTrashFields(trash, siteId)),
+    untrashEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateRestoreFields()),
+    trashSite: () => setSiteTrashFieldsInFirestore(request, siteId, trash),
+    siteIsTrashed: async () => Boolean((await getOfficeRecordFromFirestore(request, 'site', siteId))?.deletedAt),
+    liveEstimateIds,
+  });
+  if (!result.ok) {
+    console.error('Site trash failed:', result.cause, result.stillHidden.length ? `versions left in the 휴지통: ${result.stillHidden.join(', ')}` : '');
+    return NextResponse.json({ error: result.error }, { status: 500 });
+  }
+  logSiteTrashLeftovers(siteId, result);
+  return NextResponse.json({ ok: true, ...trash, estimates: result.estimates });
+}
+
+// The site is in the 휴지통 either way, so these are only logged; 영구 삭제 removes a version left live with the site.
+function logSiteTrashLeftovers(siteId: string, outcome: { siteWriteError?: unknown; unswept?: string[]; sweepError?: unknown }) {
+  if (outcome.siteWriteError) {
+    console.warn(`Site ${siteId}: the trash write answered with an error, but the site is in the 휴지통:`, outcome.siteWriteError);
+  }
+  if (outcome.sweepError) {
+    const ids = outcome.unswept?.length ? `: ${outcome.unswept.join(', ')}` : '';
+    console.error(`Site ${siteId} is in the 휴지통, but estimate versions saved meanwhile may still be live${ids}`, outcome.sweepError);
+  }
+}
+
+// 복구 of a site: the site, then exactly the versions marked trashedWithSite = the site. On a site that is already live it
+// only retries the versions still in the 휴지통, so a second 복구 finishes one that stopped part way.
+async function restoreSiteAndEstimates(request: Request, siteId: string, existing: Record<string, unknown>, useFirestore: boolean) {
+  const estimateIds = estimatesToRestoreWithSite(await readSiteEstimateRows(request, siteId, 'trashedWithSite', useFirestore), siteId);
+  if (!useFirestore) {
+    const transaction = managerClient.transaction();
+    transaction.patch(siteId, (patch) => patch.unset(['deletedAt', 'deletedBy']));
+    for (const estimateId of estimateIds) transaction.patch(estimateId, (patch) => patch.unset([...ESTIMATE_TRASH_FIELDS]));
+    await transaction.commit();
+    return NextResponse.json({ ok: true, estimates: estimateIds.length });
+  }
+
+  const result = await restoreSiteWithEstimates({
+    siteTrashed: Boolean(existing.deletedAt),
+    estimateIds,
+    restoreSite: () => setSiteTrashFieldsInFirestore(request, siteId, null),
+    restoreEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateRestoreFields()),
+  });
+  if (!result.ok) {
+    console.error(`Site restore left estimate versions in the 휴지통: ${result.failed.join(', ')}`, result.cause);
+    return NextResponse.json({ error: result.error, partial: true }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true, estimates: result.estimates });
 }
 
 // A site saved into 완료 closes its customer progress link. The site is already saved, so a failure here is logged and never

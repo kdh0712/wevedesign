@@ -68,6 +68,7 @@ import { EstimateSitePicker } from './estimate/site-picker';
 import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList } from '../lib/site-list-filter';
 import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
+import { SITE_ESTIMATE_COUNT_FAILED, officeDeleteConfirmText, trashDeleteForeverConfirmText, trashedEstimatesNote } from '../lib/site-estimate-trash';
 import { CONSULTATION_PRIVACY_TEXT } from '../lib/consultation-guard';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
@@ -286,12 +287,16 @@ type OfficeData = {
 type TrashType = Exclude<OfficeType, 'project'>;
 
 type TrashFields = { deletedAt?: string; deletedBy?: string };
+type SiteTrashCounts = { trashedEstimateCount?: number; siteEstimateCount?: number; partlyRestored?: boolean };
 
 // GET /api/manager/office?view=trash, keyed like OfficeData so the record shapes and name lookup are shared.
 type OfficeTrashData = {
   consultations: Array<Consultation & TrashFields>;
   customers: Array<Customer & TrashFields>;
-  sites: Array<Site & TrashFields>;
+  // trashedEstimateCount: the estimate versions that went to the 휴지통 with the site; siteEstimateCount: every version 영구 삭제
+  // removes with it; partlyRestored: a live site listed only because some versions are still in the 휴지통
+  // (app/lib/site-estimate-trash.ts).
+  sites: Array<Site & TrashFields & SiteTrashCounts>;
   sales: Array<Sale & TrashFields>;
   inventory: Array<InventoryItem & TrashFields>;
   vendors: Array<Vendor & TrashFields>;
@@ -785,13 +790,16 @@ export default function ManagerPage() {
     const lookup = { ...emptyOfficeData, ...trashData };
     return trashGroups
       .flatMap((group) => {
-        const records: Array<{ _id: string } & TrashFields> = trashData[group.key];
+        const records: Array<{ _id: string } & SiteTrashCounts & TrashFields> = trashData[group.key];
         return records.map((record) => ({
           ...group,
           id: record._id,
           name: officeRecordDisplayName(lookup, record._id, group.type),
           deletedAt: record.deletedAt,
           deletedBy: record.deletedBy,
+          estimateCount: Number(record.trashedEstimateCount || 0),
+          deleteEstimateCount: Number(record.siteEstimateCount || 0),
+          partlyRestored: Boolean(record.partlyRestored),
         }));
       })
       .sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
@@ -1393,27 +1401,36 @@ export default function ManagerPage() {
     }
   };
 
-  const confirmOfficeRecordDelete = (id: string, type?: OfficeType) => {
+  // A site's linked estimate versions go to the 휴지통 with it; the one question says how many (app/lib/site-estimate-trash.ts).
+  const confirmOfficeRecordDelete = (id: string, type?: OfficeType, estimateCount = 0) => {
     const name = officeRecordDisplayName(officeData, id, type);
     const target = `${name ? `'${name}'` : '선택한'} ${type ? officeRecordDeleteLabels[type] : '항목을'}`;
+    return window.confirm(officeDeleteConfirmText({ target, isAdmin: currentUser?.role === 'admin', estimateCount }));
+  };
 
-    if (type === 'site') {
-      const linkedEstimateCount = officeData.estimates.filter((estimate) => estimate.siteId === id).length;
-      if (linkedEstimateCount > 0) {
-        window.alert(`${name ? `'${name}'` : '이'} 현장에 견적 버전 ${linkedEstimateCount}개가 연결되어 있어 삭제할 수 없습니다.\n견적 작업에서 견적 버전을 먼저 삭제한 뒤 다시 시도해 주세요.`);
-        return false;
-      }
+  // The live estimate versions that would go with the site, counted by the server right before the question: the page's
+  // own list holds only the newest 300 versions, and none for an account without the estimate or sales permission.
+  const readSiteEstimateCount = async (siteId: string): Promise<number | { error: string }> => {
+    try {
+      const response = await fetch(`/api/manager/office?estimateCount=${encodeURIComponent(siteId)}`, { headers: authHeaders() });
+      const data = await readJsonResponse<{ count?: unknown; error?: string }>(response);
+      if (response.ok && typeof data.count === 'number') return data.count;
+      return { error: data.error || SITE_ESTIMATE_COUNT_FAILED };
+    } catch {
+      return { error: SITE_ESTIMATE_COUNT_FAILED };
     }
-
-    const restoreHint = currentUser?.role === 'admin' ? '휴지통에서 복구할 수 있습니다.' : '총괄 관리자가 휴지통에서 복구할 수 있습니다.';
-    return window.confirm(`${target} 삭제할까요?\n삭제한 항목은 휴지통으로 옮겨지며 ${restoreHint}`);
   };
 
   const deleteOfficeRecord = async (id: string, type?: OfficeType) => {
     setError('');
     setStatus('');
     if (!requirePassword()) return;
-    if (!confirmOfficeRecordDelete(id, type)) return;
+    const estimateCount = type === 'site' ? await readSiteEstimateCount(id) : 0;
+    if (typeof estimateCount !== 'number') {
+      setError(estimateCount.error);
+      return;
+    }
+    if (!confirmOfficeRecordDelete(id, type, estimateCount)) return;
 
     setSavingOffice(true);
     try {
@@ -1460,16 +1477,17 @@ export default function ManagerPage() {
     }
   };
 
-  // 복구 clears deletedAt (PATCH); 영구 삭제 removes the record for good (DELETE with permanent).
+  // 복구 clears deletedAt (PATCH); 영구 삭제 removes the record for good (DELETE with permanent). A site brings back, or
+  // takes along, the estimate versions that went to the 휴지통 with it.
   const updateTrashRecord = async (id: string, type: TrashType, action: 'restore' | 'permanent') => {
     setError('');
     setStatus('');
     if (!requirePassword()) return;
 
-    const name = trashRows.find((row) => row.id === id && row.type === type)?.name || '';
+    const row = trashRows.find((item) => item.id === id && item.type === type);
+    const name = row?.name || '';
     const target = `${name ? `'${name}'` : '선택한'} ${officeRecordDeleteLabels[type]}`;
-    const siteNote = type === 'site' ? '\n이 현장의 고객 진행 현황 기록과 사진도 함께 삭제됩니다.' : '';
-    if (action === 'permanent' && !window.confirm(`${target} 영구 삭제할까요?\n영구 삭제한 항목은 휴지통에서도 사라지며 되돌릴 수 없습니다.${siteNote}`)) return;
+    if (action === 'permanent' && !window.confirm(trashDeleteForeverConfirmText({ target, isSite: type === 'site', estimateCount: row?.deleteEstimateCount }))) return;
 
     setSavingOffice(true);
     try {
@@ -1481,9 +1499,14 @@ export default function ManagerPage() {
         },
         body: JSON.stringify({ id, type, ...(action === 'permanent' ? { permanent: true } : {}) }),
       });
-      const result = await readJsonResponse<{ error?: string }>(response);
+      const result = await readJsonResponse<{ error?: string; partial?: boolean }>(response);
 
-      if (!response.ok) throw new Error(result.error || (action === 'restore' ? '복구에 실패했습니다.' : '영구 삭제에 실패했습니다.'));
+      if (!response.ok) {
+        // A site's 복구 or 영구 삭제 may have changed part of it (the site came back but not every version, or some versions
+        // were deleted), so the 휴지통 (and, after 복구, the lists) are read again; the 휴지통 keeps what is left for another try.
+        if (type === 'site') await Promise.all([loadTrash(), action === 'restore' ? loadOfficeData(password, { silent: true }) : null]);
+        throw new Error(result.error || (action === 'restore' ? '복구에 실패했습니다.' : '영구 삭제에 실패했습니다.'));
+      }
       await Promise.all([loadTrash(), action === 'restore' ? loadOfficeData(password, { silent: true }) : null]);
       setStatus(`${target} ${action === 'restore' ? '복구했습니다.' : '영구 삭제했습니다.'}`);
     } catch (caught) {
@@ -2819,7 +2842,7 @@ export default function ManagerPage() {
                 .map((row) => ({
                   key: `${row.type}-${row.id}`,
                   title: `${row.label} · ${row.name || '이름 없음'}`,
-                  meta: `삭제 ${formatDate(row.deletedAt)} · ${row.deletedBy || '삭제한 사람 기록 없음'}`,
+                  meta: [`삭제 ${formatDate(row.deletedAt)}`, row.deletedBy || '삭제한 사람 기록 없음', trashedEstimatesNote(row.estimateCount)].filter(Boolean).join(' · '),
                   action: (
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -2830,14 +2853,17 @@ export default function ManagerPage() {
                       >
                         복구
                       </button>
-                      <button
-                        type="button"
-                        disabled={savingOffice}
-                        onClick={() => updateTrashRecord(row.id, row.type, 'permanent')}
-                        className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600 disabled:opacity-50"
-                      >
-                        영구 삭제
-                      </button>
+                      {/* A live site listed only for its versions still in the 휴지통 can only be restored. */}
+                      {!row.partlyRestored && (
+                        <button
+                          type="button"
+                          disabled={savingOffice}
+                          onClick={() => updateTrashRecord(row.id, row.type, 'permanent')}
+                          className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600 disabled:opacity-50"
+                        >
+                          영구 삭제
+                        </button>
+                      )}
                     </div>
                   ),
                 }))}
