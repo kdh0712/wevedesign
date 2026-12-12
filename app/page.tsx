@@ -30,7 +30,7 @@ import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
-import { contactBarVisible, siteLabel } from '@/app/lib/home-design-rules';
+import { consultationSpaceForCategory, contactBarVisible, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
 import { consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
@@ -1359,6 +1359,23 @@ export default function WeveDesignLanding({
     resetSubmitMessage();
   };
 
+  // 사례 상세의 '이 사례처럼 상담 신청': close the detail, go to the form, and fill what the project tells us. The space
+  // (공간 종류) only when the category maps to it for certain; the note '관심 사례: …' in 요청사항, where it can be edited.
+  const consultAboutProject = (project: Project) => {
+    const space = consultationSpaceForCategory(project, consultationSurveyConfig.propertyStep.options);
+    const spaceChanged = Boolean(space) && formData.propertyType !== space;
+    setFormData((current) => ({
+      ...current,
+      // A different space changes the questions that follow, so its answers start over, as when the customer picks it.
+      ...(spaceChanged ? { propertyType: space, areaRange: '', homeStatus: '', reason: '', budget: '', timeline: '' } : {}),
+      message: withInterestNote(current.message, project.title),
+    }));
+    if (spaceChanged) setConsultationStep(0);
+    setIsSubmitted(false);
+    resetSubmitMessage();
+    scrollToSection('contact');
+  };
+
   const isCurrentStepComplete = () => {
     // 상세 주소 (동·호수) is optional; the base address from the postcode search is not.
     if (consultationStep === consultationTotalSteps - 1) return consultationContactComplete(formData);
@@ -1553,7 +1570,9 @@ export default function WeveDesignLanding({
           visible={contactBarVisible({ heroButtonsOnScreen: false, inConsultation: false, projectOpen: Boolean(selectedProject) })}
           onContactClick={() => scrollToSection('contact')}
         />
-        {selectedProject && <ProjectModal project={selectedProject} onClose={closeProject} />}
+        {selectedProject && (
+          <ProjectModal project={selectedProject} phone={safePhone} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
+        )}
       </div>
     );
   }
@@ -2477,7 +2496,9 @@ export default function WeveDesignLanding({
         </div>
       </footer>
 
-      {selectedProject && <ProjectModal project={selectedProject} onClose={closeProject} />}
+      {selectedProject && (
+        <ProjectModal project={selectedProject} phone={safePhone} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
+      )}
     </div>
   );
 }
@@ -3235,7 +3256,17 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
   );
 }
 
-function ProjectModal({ project, onClose }: { project: Project; onClose: () => void }) {
+function ProjectModal({
+  project,
+  phone,
+  onClose,
+  onConsult,
+}: {
+  project: Project;
+  phone: string;
+  onClose: () => void;
+  onConsult: () => void;
+}) {
   const modalScrollRef = useRef<HTMLDivElement | null>(null);
   const legacyImages =
     project.gallery
@@ -3354,7 +3385,7 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
                     href={project.blogUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn btn-primary hover-shine self-start px-5 py-3 text-sm font-bold"
+                    className="btn-link self-start text-sm text-[#514c43] transition hover:text-[#171512]"
                   >
                     블로그에서 자세히 보기
                     <ArrowUpRight size={16} className="shrink-0" />
@@ -3398,6 +3429,42 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
               </div>
             </section>
           )}
+
+          {/* Desktop: the consultation block at the end of the detail. Phones get the bar below instead. */}
+          <section
+            aria-labelledby="project-consult-title"
+            className="hidden flex-wrap items-center justify-between gap-6 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-8 md:flex"
+          >
+            <div className="min-w-0">
+              <h3 id="project-consult-title" className="text-xl font-semibold">이 사례처럼 진행하고 싶으신가요?</h3>
+              <p className="mt-2 leading-7 text-[#625d54]">상담 신청서에 이 사례를 미리 적어 드립니다.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <a href={`tel:${phone}`} className="btn btn-secondary px-5 py-3">
+                <Phone size={18} />
+                전화 상담
+                <span className="font-medium text-[#625d54]">{phone}</span>
+              </a>
+              <button type="button" onClick={onConsult} className="btn btn-primary hover-shine px-6 py-3">
+                이 사례처럼 상담 신청
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Phones: a consultation bar that stays at the bottom of the screen while the detail scrolls. It is sticky inside
+            the panel, like the header with the close button at the top, so it ends with the panel. */}
+        <div className="sticky -bottom-6 z-10 border-t border-[#eadfcd] bg-[#fffdf8]/96 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_30px_rgba(23,21,18,0.08)] backdrop-blur md:hidden">
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <a href={`tel:${phone}`} aria-label={`전화 상담 ${phone}`} className="btn btn-secondary h-[50px] border-[#d8d1c5] px-4 text-[15px] font-bold">
+              <Phone size={18} />
+              전화 상담
+            </a>
+            <button type="button" onClick={onConsult} className="btn btn-primary h-[50px] px-3 text-[15px] font-bold">
+              이 사례처럼 상담 신청
+            </button>
+          </div>
         </div>
       </div>
     </div>
