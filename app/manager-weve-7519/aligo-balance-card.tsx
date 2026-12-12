@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
-import { ALIGO_UNIT_POINTS, approxPointsLabel, isLowAligoBalance, type AligoCounts } from '../lib/aligo-balance';
+import { ALIGO_UNIT_POINTS, aligoBalanceSessionKey, approxPointsLabel, isLowAligoBalance, type AligoCounts } from '../lib/aligo-balance';
 
 // 외부 채널: 알리고 잔여 포인트 (spec docs/superpowers/specs/2026-12-07-aligo-balance-design.md). Asks once when the
 // dashboard opens and again on '다시 조회'; the 30-second dashboard refresh does not call Aligo. One row, the 건수 under the
@@ -32,37 +32,49 @@ export function AligoBalanceCard({ authHeaders }: { authHeaders: () => Record<st
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const mounted = useRef(true);
   const headers = useRef(authHeaders);
   useEffect(() => {
     headers.current = authHeaders;
   });
+  // The card mounts with the dashboard, which can be before the login or the session restore has finished. It asked
+  // once then, got "다시 로그인" for the empty token and kept showing it after the login (brief F6). Now it asks whenever
+  // the session changes and not at all while logged out.
+  const sessionKey = aligoBalanceSessionKey(authHeaders());
+  // Only the newest request's answer shows; a session change or closing the card drops the rest.
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError('');
     try {
       const response = await fetch('/api/manager/aligo-balance', { headers: { ...headers.current() }, cache: 'no-store' });
       const data = (await response.json().catch(() => ({}))) as Partial<Balance> & { error?: string };
+      if (id !== requestId.current) return;
       if (!response.ok || !data.counts) throw new Error(data.error || '알리고 잔여 포인트를 불러오지 못했습니다.');
-      if (mounted.current) setBalance({ counts: data.counts, points: data.points ?? null, checkedAt: data.checkedAt || new Date().toISOString() });
+      setBalance({ counts: data.counts, points: data.points ?? null, checkedAt: data.checkedAt || new Date().toISOString() });
     } catch (loadError) {
-      if (mounted.current) {
-        setBalance(null);
-        setError(loadError instanceof Error ? loadError.message : '알리고 잔여 포인트를 불러오지 못했습니다.');
-      }
+      if (id !== requestId.current) return;
+      setBalance(null);
+      setError(loadError instanceof Error ? loadError.message : '알리고 잔여 포인트를 불러오지 못했습니다.');
     } finally {
-      if (mounted.current) setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    mounted.current = true;
+    if (!sessionKey) {
+      requestId.current += 1;
+      setBalance(null);
+      setError('');
+      setLoading(false);
+      return;
+    }
     void load();
     return () => {
-      mounted.current = false;
+      requestId.current += 1;
     };
-  }, [load]);
+  }, [sessionKey, load]);
 
   useEffect(() => {
     if (!open) return;

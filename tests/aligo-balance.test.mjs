@@ -8,6 +8,7 @@ import {
   estimateAligoPoints,
   isLowAligoBalance,
   parseAligoHeartInfo,
+  aligoBalanceSessionKey,
 } from '../app/lib/aligo-balance.ts';
 
 // The counts on the 대표's Aligo screen on 2026-12-07 (잔여포인트 49,844.2P).
@@ -78,4 +79,13 @@ test('ALIGO_HEARTINFO_URL wins; anything else falls back to Aligo itself', () =>
   // A relay address without the alimtalk path only knows how to send: the lookup cannot be worked out from it.
   assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'https://relay.example.com/send-alimtalk' }), DEFAULT_ALIGO_HEARTINFO_URL);
   assert.equal(aligoHeartInfoUrl({ ALIGO_API_URL: 'not a url' }), DEFAULT_ALIGO_HEARTINFO_URL);
+});
+
+// brief F6: the card asks again whenever the session changes, and never while logged out.
+test('aligoBalanceSessionKey is the signed-in session token, or empty while logged out', () => {
+  assert.equal(aligoBalanceSessionKey({ Authorization: 'Bearer token-1' }), 'token-1');
+  assert.equal(aligoBalanceSessionKey({ Authorization: 'Bearer token-1', 'x-firebase-token': 'firebase' }), 'token-1');
+  assert.equal(aligoBalanceSessionKey({ Authorization: 'Bearer ' }), '');
+  assert.equal(aligoBalanceSessionKey({ Authorization: 'Bearer   ' }), '');
+  assert.equal(aligoBalanceSessionKey({}), '');
 });

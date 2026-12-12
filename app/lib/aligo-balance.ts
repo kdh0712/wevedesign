@@ -77,3 +77,9 @@ export function approxPointsLabel(points: number | null): string {
 export function isLowAligoBalance(points: number | null): boolean {
   return points !== null && points < ALIGO_LOW_POINTS;
 }
+
+// The session the dashboard card asks with: the signed manager token in its Authorization header, '' while logged out.
+// The card asks again whenever this changes and does not ask at all while it is ''.
+export function aligoBalanceSessionKey(headers: Record<string, string>): string {
+  return (headers.Authorization || '').replace(/^Bearer\s*/i, '').trim();
+}
