@@ -33,6 +33,7 @@ import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
 import { consultationSpaceForCategory, contactBarVisible, projectListState, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
 import { consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
+import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
 
 type Category = {
@@ -1569,7 +1570,11 @@ export default function WeveDesignLanding({
               ))}
             </div>
 
-            <section className="mt-16 grid gap-x-7 gap-y-12 md:grid-cols-2 lg:grid-cols-3" aria-busy={portfolioListState === 'loading' || undefined}>
+            {/* Phones: two compact cards a row, so a screen shows several projects. From md up: as before. */}
+            <section
+              className="mt-10 grid grid-cols-2 gap-x-3 gap-y-6 md:mt-16 md:gap-x-7 md:gap-y-12 lg:grid-cols-3"
+              aria-busy={portfolioListState === 'loading' || undefined}
+            >
               {filteredProjects.map((project) => (
                 <PortfolioGalleryCard key={project.id} project={project} onClick={() => openProject(project)} />
               ))}
@@ -1746,14 +1751,21 @@ export default function WeveDesignLanding({
                   {settings.primaryButtonLabel || defaultSettings.primaryButtonLabel}
                   <ChevronRight size={18} />
                 </a>
-                <button
-                  onClick={showPortfolio}
+                {/* A link like 상담 신청 beside it, so the two get the same size and weight: on a <button> the global
+                    font reset in globals.css overrides text-sm and the .btn weight. */}
+                <a
+                  href="/portfolio"
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    showPortfolio();
+                  }}
                   data-preview-target="secondaryButtonLabel"
                   className="btn btn-secondary hover-shine border-white px-5 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)]"
                 >
                   {siteLabel(settings.secondaryButtonLabel, defaultSettings.secondaryButtonLabel)}
                   <ArrowUpRight size={18} />
-                </button>
+                </a>
               </div>
               <div className="mt-7 flex items-center gap-3">
                 <span className="h-px w-14 bg-[#d7b877]/72" />
@@ -3185,7 +3197,7 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
           <img
             src={optimizedImage(project.mainImage, 900, 82)}
             srcSet={responsiveImageSrcSet(project.mainImage, [480, 900, 1400], 82)}
-            sizes="(max-width: 767px) 100vw, 33vw"
+            sizes="(max-width: 767px) 50vw, 33vw"
             width={1400}
             height={1050}
             alt={project.mainImageAlt || project.title}
@@ -3204,10 +3216,15 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
           </span>
         </div>
       </div>
-      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-1 py-5 transition group-hover:border-[#8f6f43]">
-        <p className="text-sm font-semibold text-[#8f6f43]">{project.categoryTitle || '시공 사례'}</p>
-        <h3 className="mt-2 text-[19px] font-semibold tracking-normal text-[#171512] md:text-[22px]">{project.title}</h3>
-        <div className="mt-3 flex flex-wrap gap-3 text-sm text-[#625d54]">
+      {/* Phones (two a row): a category chip, the title on at most two lines, smaller details. From md up: as before. */}
+      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-0.5 py-3 transition group-hover:border-[#8f6f43] md:px-1 md:py-5">
+        <p className="inline-block rounded-full bg-[#fff7df] px-2 py-0.5 text-xs font-semibold text-[#8f6f43] md:block md:rounded-none md:bg-transparent md:p-0 md:text-sm">
+          {project.categoryTitle || '시공 사례'}
+        </p>
+        <h3 className="mt-1.5 line-clamp-2 text-[15px] font-semibold leading-snug tracking-normal text-[#171512] wrap-anywhere md:mt-2 md:line-clamp-none md:text-[22px] md:leading-normal">
+          {project.title}
+        </h3>
+        <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[#625d54] wrap-anywhere md:mt-3 md:gap-3 md:text-sm">
           {Number(project.area) > 0 && (
             <span className="inline-flex items-center gap-1">
               <Ruler size={15} />
@@ -3231,10 +3248,10 @@ function PortfolioGalleryCardSkeleton() {
   return (
     <div aria-hidden="true" className="block w-full animate-pulse motion-reduce:animate-none">
       <div className="aspect-[4/3] bg-[#ede6da]" />
-      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-1 py-5">
-        <div className="h-5 w-16 rounded bg-[#ede6da]" />
-        <div className="mt-2 h-7 w-2/3 rounded bg-[#ede6da]" />
-        <div className="mt-3 h-5 w-1/3 rounded bg-[#f3eee6]" />
+      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-0.5 py-3 md:px-1 md:py-5">
+        <div className="h-5 w-14 rounded bg-[#ede6da] md:w-16" />
+        <div className="mt-1.5 h-10 w-full rounded bg-[#ede6da] md:mt-2 md:h-7 md:w-2/3" />
+        <div className="mt-2 h-4 w-1/2 rounded bg-[#f3eee6] md:mt-3 md:h-5 md:w-1/3" />
       </div>
     </div>
   );
@@ -3355,14 +3372,47 @@ function ProjectModal({
   // A click that both starts and ends on the dark backdrop (not on the panel, not a drag out of it) closes the detail.
   const pressedOnBackdropRef = useRef(false);
 
-  // Esc closes the detail wherever it is scrolled to.
+  // 사진 크게 보기: every photo of the detail in the order it shows them (대표 사진, 시공 전, then each space's photos).
+  const viewerPhotoSrc = (url: string) => optimizedImage(url, 1600, 85);
+  const viewerPhotos: LightboxPhoto[] = [
+    ...(project.mainImage ? [{ src: viewerPhotoSrc(project.mainImage), alt: project.mainImageAlt || project.title, caption: '대표 사진' }] : []),
+    ...(project.beforeImage ? [{ src: viewerPhotoSrc(project.beforeImage), alt: `${project.title} 시공 전`, caption: '시공 전' }] : []),
+    ...imageGroups.flatMap((group) =>
+      group.images.map((image) => ({ src: viewerPhotoSrc(image.url || ''), alt: image.alt || project.title, caption: group.title })),
+    ),
+  ];
+  const beforeViewerIndex = project.mainImage ? 1 : 0;
+  const groupViewerStarts = imageGroups.reduce<number[]>(
+    (starts, group, groupIndex) => [...starts, groupIndex === 0 ? beforeViewerIndex + (project.beforeImage ? 1 : 0) : starts[groupIndex - 1] + imageGroups[groupIndex - 1].images.length],
+    [],
+  );
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const viewerOpenerRef = useRef<HTMLElement | null>(null);
+  const openViewer = (index: number, opener: HTMLElement) => {
+    viewerOpenerRef.current = opener;
+    pushPhotoViewerEntry();
+    setViewerIndex(index);
+  };
+  const viewerClosed = () => {
+    setViewerIndex(null);
+    viewerOpenerRef.current?.focus();
+  };
+  // 이 사례처럼 상담 신청 is a link to /consultation (so it renders like 전화 상담 beside it, see globals.css on <button>),
+  // but a plain click fills the form on this page instead. A click with a modifier key opens the link as usual.
+  const consultClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onConsult();
+  };
+
+  // Esc closes the detail wherever it is scrolled to; while a photo is open full screen, Esc closes only that.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && viewerIndex === null) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, viewerIndex]);
 
   return (
     <div
@@ -3402,16 +3452,23 @@ function ProjectModal({
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="min-w-0 overflow-hidden rounded-[10px] bg-[#ded7cc]">
               {project.mainImage ? (
-                <img
-                  src={optimizedImage(project.mainImage, 1200, 84)}
-                  srcSet={responsiveImageSrcSet(project.mainImage, [640, 960, 1200], 84)}
-                  sizes="(max-width: 1023px) 100vw, 60vw"
-                  width={1500}
-                  height={844}
-                  alt={project.mainImageAlt || project.title}
-                  className="block aspect-video w-full object-cover"
-                  style={{ objectPosition: imageObjectPosition(project.mainImagePosition, project.mainImagePositionX, project.mainImagePositionY) }}
-                />
+                <button
+                  type="button"
+                  onClick={(event) => openViewer(0, event.currentTarget)}
+                  aria-label="대표 사진 크게 보기"
+                  className="block w-full cursor-zoom-in"
+                >
+                  <img
+                    src={optimizedImage(project.mainImage, 1200, 84)}
+                    srcSet={responsiveImageSrcSet(project.mainImage, [640, 960, 1200], 84)}
+                    sizes="(max-width: 1023px) 100vw, 60vw"
+                    width={1500}
+                    height={844}
+                    alt={project.mainImageAlt || project.title}
+                    className="block aspect-video w-full object-cover"
+                    style={{ objectPosition: imageObjectPosition(project.mainImagePosition, project.mainImagePositionX, project.mainImagePositionY) }}
+                  />
+                </button>
               ) : (
                 <div className="flex aspect-video items-center justify-center text-[#8d8578]">
                   <Camera size={48} />
@@ -3456,7 +3513,14 @@ function ProjectModal({
             <section>
               <h3 className="mb-4 text-xl font-semibold">시공 전 사진</h3>
               <div className="overflow-hidden rounded-[10px] bg-[#ded7cc]">
-                <img src={optimizedImage(project.beforeImage, 1200, 84)} width={1500} height={1000} alt={`${project.title} 시공 전`} className="max-h-[72vh] w-full object-contain" loading="lazy" />
+                <button
+                  type="button"
+                  onClick={(event) => openViewer(beforeViewerIndex, event.currentTarget)}
+                  aria-label="시공 전 사진 크게 보기"
+                  className="block w-full cursor-zoom-in"
+                >
+                  <img src={optimizedImage(project.beforeImage, 1200, 84)} width={1500} height={1000} alt={`${project.title} 시공 전`} className="max-h-[72vh] w-full object-contain" loading="lazy" />
+                </button>
               </div>
             </section>
           )}
@@ -3465,7 +3529,7 @@ function ProjectModal({
             <section>
               <h3 className="mb-4 text-xl font-semibold">상세 사진</h3>
               <div className="grid gap-8">
-                {imageGroups.map((group) => (
+                {imageGroups.map((group, groupIndex) => (
                   <div key={group.roomType} className="min-w-0">
                     <div className="mb-4 flex items-center gap-3">
                       <span className="h-px flex-1 bg-[#d8d1c5]" />
@@ -3475,7 +3539,11 @@ function ProjectModal({
                       </h4>
                       <span className="h-px flex-1 bg-[#d8d1c5]" />
                     </div>
-                    <ProjectImageSlider group={group} projectTitle={project.title} />
+                    <ProjectImageSlider
+                      group={group}
+                      projectTitle={project.title}
+                      onOpen={(imageIndex, opener) => openViewer(groupViewerStarts[groupIndex] + imageIndex, opener)}
+                    />
                   </div>
                 ))}
               </div>
@@ -3497,10 +3565,10 @@ function ProjectModal({
                 전화 상담
                 <span className="font-medium text-[#625d54]">{phone}</span>
               </a>
-              <button type="button" onClick={onConsult} className="btn btn-primary hover-shine px-6 py-3">
+              <a href="/consultation" onClick={consultClick} className="btn btn-primary hover-shine px-6 py-3">
                 이 사례처럼 상담 신청
                 <ArrowRight size={18} />
-              </button>
+              </a>
             </div>
           </section>
         </div>
@@ -3513,12 +3581,14 @@ function ProjectModal({
               <Phone size={18} />
               전화 상담
             </a>
-            <button type="button" onClick={onConsult} className="btn btn-primary h-[50px] px-3 text-[15px] font-bold">
+            <a href="/consultation" onClick={consultClick} className="btn btn-primary h-[50px] px-3 text-[15px] font-bold">
               이 사례처럼 상담 신청
-            </button>
+            </a>
           </div>
         </div>
       </div>
+
+      {viewerIndex !== null && <PhotoLightbox photos={viewerPhotos} startIndex={viewerIndex} onClosed={viewerClosed} />}
     </div>
   );
 }
@@ -3526,9 +3596,12 @@ function ProjectModal({
 function ProjectImageSlider({
   group,
   projectTitle,
+  onOpen,
 }: {
   group: { roomType: string; title: string; images: GalleryImage[] };
   projectTitle: string;
+  // Opens 사진 크게 보기 at this space's photo; the opener gets focus back when it closes.
+  onOpen: (imageIndex: number, opener: HTMLElement) => void;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const activeImage = group.images[Math.min(activeIndex, group.images.length - 1)];
@@ -3551,16 +3624,24 @@ function ProjectImageSlider({
   return (
     <figure className="overflow-hidden rounded-[10px] bg-white shadow-sm">
       <div className="relative flex aspect-[4/3] items-center justify-center bg-[#f6f1e8]">
-        <img
-          src={optimizedImage(activeImage.url, 1200, 84)}
-          srcSet={responsiveImageSrcSet(activeImage.url, [640, 960, 1200], 84)}
-          sizes="(max-width: 767px) 100vw, 1100px"
-          width={1400}
-          height={1050}
-          alt={activeImage.alt || projectTitle}
-          className="block h-full w-full object-contain"
-          loading="lazy"
-        />
+        {/* The photo opens 사진 크게 보기; the ‹ › strips and the dots on top of it still move within this space. */}
+        <button
+          type="button"
+          onClick={(event) => onOpen(Math.min(activeIndex, group.images.length - 1), event.currentTarget)}
+          aria-label={`${group.title} 사진 크게 보기`}
+          className="block h-full w-full cursor-zoom-in"
+        >
+          <img
+            src={optimizedImage(activeImage.url, 1200, 84)}
+            srcSet={responsiveImageSrcSet(activeImage.url, [640, 960, 1200], 84)}
+            sizes="(max-width: 767px) 100vw, 1100px"
+            width={1400}
+            height={1050}
+            alt={activeImage.alt || projectTitle}
+            className="block h-full w-full object-contain"
+            loading="lazy"
+          />
+        </button>
         {canSlide && (
           <>
             <button
