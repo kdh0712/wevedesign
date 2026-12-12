@@ -1,4 +1,4 @@
-// Small rules for the public homepage (app/page.tsx) that are worth testing on their own.
+// Small rules for the public homepage (app/lib/weve-design-landing.tsx) that are worth testing on their own.
 
 /**
  * The homepage calls its project gallery '시공 사례' everywhere. Older defaults said 'Project', and the manager settings

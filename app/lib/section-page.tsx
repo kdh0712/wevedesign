@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import WeveDesignLanding from '@/app/page';
+import WeveDesignLanding from '@/app/lib/weve-design-landing';
 
 export type SectionKey = 'statement' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
 

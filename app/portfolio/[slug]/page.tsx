@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
-import WeveDesignLanding from '@/app/page';
+import WeveDesignLanding from '@/app/lib/weve-design-landing';
 import { getProjectBySlug, getProjects } from '@/app/lib/portfolio-data';
 import { absoluteUrl, canonicalRedirectPath, findProjectByOldSlug, projectDetailText, projectPath, projectSlug, siteUrl } from '@/app/lib/seo-utils';
 
