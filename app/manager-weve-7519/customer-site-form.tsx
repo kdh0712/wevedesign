@@ -2,7 +2,7 @@
 
 // The left side of the 고객·현장 tab: a new site, or one site being edited. A site is saved with the customer it is linked to;
 // saving never looks the customer up again by name or number (spec 2026-11-21-customer-site-merge-design.md §4.2–4.3).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   customerEditTouchesOpenSite,
   isSeparatePhone,
@@ -12,6 +12,7 @@ import {
   type SiteFormValues,
 } from '../lib/customer-match';
 import { CustomerPicker, unconfirmedSamePhone, type PickedCustomer } from './customer-picker';
+import { FieldError, invalidFieldClass } from './field-error';
 import type { Customer, Site } from './office-types';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
 
@@ -89,6 +90,16 @@ export function CustomerSiteForm({
   const [choosingCustomer, setChoosingCustomer] = useState(false);
   const separateAtOpen = useRef(Boolean(site && linkedAtOpen && isSeparatePhone(site.customerPhone, linkedAtOpen.phone)));
   const savingRef = useRef(false);
+  // The field a save was refused for: marked under the field (the toast says it too) and focused.
+  const [problem, setProblem] = useState<{ field: 'title' | 'customer'; text: string } | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const customerFieldRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  const refuse = (field: 'title' | 'customer', text: string) => {
+    setError(text);
+    setProblem({ field, text });
+    (field === 'title' ? titleRef : customerFieldRef).current?.focus();
+  };
   // The customer before "다른 고객으로 바꾸기", restored by [취소].
   const beforeChoosing = useRef<PickedCustomer | null>(null);
   const startChoosing = () => {
@@ -115,9 +126,13 @@ export function CustomerSiteForm({
   );
   const suggestion = mode === 'edit' && site && !picked ? suggestLinkForUnlinkedSite(site, customers) : undefined;
 
-  const set = (patch: Partial<SiteFields>) => setFields((value) => ({ ...value, ...patch }));
+  const set = (patch: Partial<SiteFields>) => {
+    if ('title' in patch && problem?.field === 'title') setProblem(null);
+    setFields((value) => ({ ...value, ...patch }));
+  };
 
   const pick = (value: PickedCustomer | null) => {
+    if (problem?.field === 'customer') setProblem(null);
     setPicked(value);
     if (value?.kind === 'existing') setChoosingCustomer(false);
     // A site keeps its own number only when it has one and it is not the picked customer's; a new customer takes it over.
@@ -135,7 +150,7 @@ export function CustomerSiteForm({
     if (picked?.kind !== 'new') return null;
     const name = picked.name.trim();
     if (!name) {
-      setError('새 고객의 이름을 입력해 주세요.');
+      refuse('customer', '새 고객의 이름을 입력해 주세요.');
       return null;
     }
     const samePhone = unconfirmedSamePhone(picked, customers);
@@ -149,13 +164,14 @@ export function CustomerSiteForm({
   const submit = async () => {
     if (savingRef.current || saving) return;
     if (!fields.title.trim()) {
-      setError('현장명을 입력해 주세요.');
+      refuse('title', '현장명을 입력해 주세요.');
       return;
     }
     if (mode === 'new' && !picked) {
-      setError('고객을 고르거나 새 고객으로 등록해 주세요.');
+      refuse('customer', '고객을 고르거나 새 고객으로 등록해 주세요.');
       return;
     }
+    setProblem(null);
 
     savingRef.current = true;
     try {
@@ -291,6 +307,8 @@ export function CustomerSiteForm({
             onChange={pick}
             disabled={busy}
             onCancel={mode === 'edit' && choosingCustomer ? cancelChoosing : undefined}
+            fieldRef={customerFieldRef}
+            error={problem?.field === 'customer' ? { id: errorId, text: problem.text } : undefined}
           />
         )}
       </section>
@@ -298,10 +316,22 @@ export function CustomerSiteForm({
       <section className="grid gap-3" aria-label="현장">
         <p className="text-sm font-bold text-[#273541]">현장</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className={label}>
-            현장명 *
-            <input className={input} value={fields.title} onChange={(event) => set({ title: event.target.value })} placeholder="예: 평촌 어바인퍼스트 101동" disabled={busy} />
-          </label>
+          <div className="grid content-start gap-1">
+            <label className={label}>
+              현장명 *
+              <input
+                ref={titleRef}
+                className={problem?.field === 'title' ? `${input} ${invalidFieldClass}` : input}
+                value={fields.title}
+                onChange={(event) => set({ title: event.target.value })}
+                placeholder="예: 평촌 어바인퍼스트 101동"
+                disabled={busy}
+                aria-invalid={problem?.field === 'title' || undefined}
+                aria-describedby={problem?.field === 'title' ? errorId : undefined}
+              />
+            </label>
+            {problem?.field === 'title' && <FieldError id={errorId} text={problem.text} />}
+          </div>
           <label className={label}>
             현장 종류
             <select className={input} value={fields.siteType} onChange={(event) => set({ siteType: event.target.value })} disabled={busy}>

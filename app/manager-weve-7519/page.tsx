@@ -71,6 +71,9 @@ import { isTrashedProject } from '../lib/project-trash';
 import { CONSULTATION_PRIVACY_TEXT } from '../lib/consultation-guard';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
+import { latestToastText } from '../lib/manager-toast';
+import { ToastRegion, useToasts } from './toast';
+import { FieldError, invalidFieldClass } from './field-error';
 
 type ManagerApiResponse = {
   error?: string;
@@ -634,8 +637,12 @@ export default function ManagerPage() {
     popupImage: '',
     popups: [] as PopupItemDraft[],
   });
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  // Messages show in the fixed toast region (./toast.tsx): setStatus for a success, setError for an error; '' clears that
+  // tone. The login form still shows the latest error under its button.
+  const { toasts, setText: setMessage, dismiss: dismissMessage } = useToasts();
+  const setStatus = (text: string) => setMessage('success', text);
+  const setError = (next: string | ((current: string) => string)) => setMessage('error', next);
+  const error = latestToastText(toasts, 'error');
   const [uploading, setUploading] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [kakaoSyncStatus, setKakaoSyncStatus] = useState<KakaoSyncStatus | null>(null);
@@ -2025,6 +2032,7 @@ export default function ManagerPage() {
   });
 
   return (
+    <>
     <main className="min-h-[calc(100dvh/0.9)] bg-[#eef3f5] text-[#171512] [zoom:0.9]">
       {!isUnlocked && isRestoringSession && <ManagerLoadingScreen message="관리자 화면을 여는 중입니다" />}
       {!isUnlocked && !isRestoringSession && (
@@ -3109,12 +3117,6 @@ export default function ManagerPage() {
 
           </div>
 
-        {(status || error) && (
-          <section className="mt-5 rounded-lg border border-[#d9cdbb] bg-white p-5 shadow-sm">
-            {status && <p className="font-semibold text-[#2f7d45]">{status}</p>}
-            {error && <p className="font-semibold text-red-600">{error}</p>}
-          </section>
-        )}
         {isSurveyEditorOpen && (
           <SurveyEditorModal
             config={surveyDraft}
@@ -3181,6 +3183,9 @@ export default function ManagerPage() {
         </section>
       </div>
     </main>
+    {/* Outside the 0.9 zoom so the close buttons keep their full size. */}
+    {isUnlocked && <ToastRegion toasts={toasts} onDismiss={dismissMessage} />}
+    </>
   );
 }
 
@@ -3732,6 +3737,12 @@ function DailyReportModal({
   const [generatingReport, setGeneratingReport] = useState(false);
   const [isDraggingPhotos, setIsDraggingPhotos] = useState(false);
   const [logoDataUrl, setLogoDataUrl] = useState('');
+  // [보고서 이미지 생성] refused for an empty field: marked under it until it is filled.
+  const [inputProblem, setInputProblem] = useState<'workDetail' | 'photos' | null>(null);
+  const workDetailRef = useRef<HTMLTextAreaElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const workDetailError = inputProblem === 'workDetail' && !workDetail.trim() ? '상세 작업 내역을 입력해주세요.' : '';
+  const photosError = inputProblem === 'photos' && photos.length === 0 ? '현장 사진을 첨부해주세요.' : '';
   const lines = useMemo(() => parseEstimateLines(estimate), [estimate]);
   const processOptions = useMemo(() => {
     const values = new Set<string>();
@@ -3856,13 +3867,16 @@ function DailyReportModal({
 
   const generateReportImage = async () => {
     if (!workDetail.trim()) {
-      alert('상세 작업 내역을 입력해주세요.');
+      setInputProblem('workDetail');
+      workDetailRef.current?.focus();
       return;
     }
     if (photos.length === 0) {
-      alert('현장 사진을 첨부해주세요.');
+      setInputProblem('photos');
+      photoInputRef.current?.focus();
       return;
     }
+    setInputProblem(null);
     setGeneratingReport(true);
     try {
       const createdRecords: DailyReportRecord[] = [];
@@ -3989,13 +4003,21 @@ function DailyReportModal({
               <label className="mt-4 grid gap-1 text-sm font-bold text-[#4d473f]">
                 상세 작업 내역
                 <textarea
+                  ref={workDetailRef}
                   value={workDetail}
                   onChange={(event) => setWorkDetail(event.target.value)}
                   rows={8}
                   placeholder="견적 내역을 클릭하거나 직접 작업 내용을 입력하세요."
-                  className="rounded-md border border-[#d5dde2] bg-[#f7fafb] px-4 py-3 font-normal leading-7 outline-none focus:border-[#38a9bd]"
+                  aria-invalid={Boolean(workDetailError) || undefined}
+                  aria-describedby={workDetailError ? 'daily-report-work-error' : undefined}
+                  className={`rounded-md border border-[#d5dde2] bg-[#f7fafb] px-4 py-3 font-normal leading-7 outline-none focus:border-[#38a9bd] ${workDetailError ? invalidFieldClass : ''}`}
                 />
               </label>
+              {workDetailError && (
+                <div className="mt-1">
+                  <FieldError id="daily-report-work-error" text={workDetailError} />
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {processOptions
                   .filter((option) => option !== '전체')
@@ -4008,7 +4030,7 @@ function DailyReportModal({
               </div>
               <section
                 className={`mt-5 rounded-xl border-2 border-dashed p-8 text-center transition ${
-                  isDraggingPhotos ? 'border-[#c8a96e] bg-[#faf7f2]' : 'border-[#d0d0d0] bg-[#f7f7f7]'
+                  isDraggingPhotos ? 'border-[#c8a96e] bg-[#faf7f2]' : photosError ? 'border-[#b42318] bg-[#f7f7f7]' : 'border-[#d0d0d0] bg-[#f7f7f7]'
                 }`}
                 onDragOver={(event) => {
                   event.preventDefault();
@@ -4018,7 +4040,16 @@ function DailyReportModal({
                 onDrop={handlePhotoDrop}
               >
                 <label className="relative block cursor-pointer">
-                  <input type="file" accept="image/*" multiple className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={(event) => handlePhotoUpload(event.target.files)} />
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    aria-invalid={Boolean(photosError) || undefined}
+                    aria-describedby={photosError ? 'daily-report-photos-error' : undefined}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onChange={(event) => handlePhotoUpload(event.target.files)}
+                  />
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#171512] text-[#f1c76a]">
                     <UploadCloud size={24} />
                   </span>
@@ -4038,6 +4069,11 @@ function DailyReportModal({
                   </div>
                 )}
               </section>
+              {photosError && (
+                <div className="mt-1">
+                  <FieldError id="daily-report-photos-error" text={photosError} />
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" onClick={generateReportImage} disabled={generatingReport} className="rounded-md bg-[#f1c76a] px-4 py-2 text-sm font-bold text-[#171512] disabled:opacity-50">
                   {generatingReport ? '보고서 생성 중' : '보고서 이미지 생성/다운로드'}
