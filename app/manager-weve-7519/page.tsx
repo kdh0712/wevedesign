@@ -40,7 +40,7 @@ import { salesTotals, shouldAutoSyncKakao } from '../lib/dashboard-rules';
 import { findSiteCustomer } from '../lib/site-customer';
 import type { Customer, Site } from './office-types';
 import { Panel, SITE_STATUSES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
-import { contractSendConfirmText, progressIntroSendConfirmText } from '../lib/office-format';
+import { consultationCompleteResult, contractSendConfirmText, progressIntroSendConfirmText } from '../lib/office-format';
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { SmsSendersPanel } from './sms-senders-panel';
@@ -1533,10 +1533,12 @@ export default function ManagerPage() {
 
     setSavingOffice(true);
     try {
-      await saveOfficeRecord('consultation', { status: '완료' }, consultation._id);
+      // A failed save leaves the consultation and both windows as they were; saveOfficeRecord has shown the error.
+      const result = consultationCompleteResult(await saveOfficeRecord('consultation', { status: '완료' }, consultation._id));
+      if (!result.closeWindows) return;
       setCompletionConsultation(null);
       setSelectedConsultation(null);
-      setStatus('상담을 완료했습니다.');
+      setStatus(result.status);
     } finally {
       setSavingOffice(false);
     }

@@ -58,3 +58,9 @@ export function registrationNotice(consultationDone: boolean): { tone: 'status' 
     ? { tone: 'status', text: '고객과 현장을 등록하고 상담을 완료했습니다.' }
     : { tone: 'error', text: '현장은 저장했지만 상담을 완료하지 못했습니다. 상담 요청에서 완료로 바꿔 주세요.' };
 }
+
+// 등록 없이 완료: the saved record, or null when the save failed. Only a saved completion closes the windows and says so;
+// a failed one leaves the consultation and its windows as they were (the save has already shown the error).
+export function consultationCompleteResult(saved: unknown): { closeWindows: boolean; status: string } {
+  return saved ? { closeWindows: true, status: '상담을 완료했습니다.' } : { closeWindows: false, status: '' };
+}
