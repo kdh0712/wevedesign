@@ -176,8 +176,9 @@ type TrashOk = { ok: true; estimates: number; siteWriteError?: unknown; unswept?
 // If a version or the site cannot be written, every version tried is put back (a write that failed may still have been
 // saved, and putting back one that was not changes nothing), so the site stays live with all its versions. A site write that
 // fails is checked by reading the site again: if it is in the 휴지통 after all (the answer was lost), the versions stay with
-// it; if that read fails too, the versions are put back and the answer says the outcome is unknown. Only if putting a version
-// back fails does a live site keep hidden versions; the answer says so, the 휴지통 lists the site (sitesForTrashView), and
+// it; if that read fails too, the versions stay in the 휴지통 and the answer says the outcome is unknown (put back, they could
+// be live under a site that did go to the 휴지통; kept, they are either with their site or hidden under a live one). A live site
+// with hidden versions (that, or a version that could not be put back) is told, listed in the 휴지통 (sitesForTrashView), and
 // either another 삭제 or a 복구 there finishes it. Versions go first because a trashed site whose versions are still live
 // would show them on every screen with no site to hold them.
 export async function trashSiteWithEstimates(steps: {
@@ -211,10 +212,11 @@ export async function trashSiteWithEstimates(steps: {
     }
   }
 
+  if (siteUnknown) return { ok: false, error: SITE_TRASH_UNKNOWN, cause, stillHidden: tried };
+
   const undo = await Promise.allSettled(tried.map((id) => steps.untrashEstimate(id)));
   const stillHidden = rejectedIds(tried, undo);
-  const error = siteUnknown ? SITE_TRASH_UNKNOWN : stillHidden.length > 0 ? SITE_TRASH_PARTIAL : SITE_TRASH_FAILED;
-  return { ok: false, error, cause, stillHidden };
+  return { ok: false, error: stillHidden.length > 0 ? SITE_TRASH_PARTIAL : SITE_TRASH_FAILED, cause, stillHidden };
 }
 
 // 복구: the site first (a failure there throws and changes nothing), then every version that went with it, all at once, each

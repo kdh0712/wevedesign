@@ -288,14 +288,15 @@ test('trash: a site write that failed but was saved (a lost answer) leaves the s
   assert.deepEqual(rec.calls, ['trash:a', 'trash:b', 'site', 'site?', 'live']);
 });
 
-test('trash: when the site cannot be read again either, the versions are put back and the answer says it is unknown', async () => {
+test('trash: when the site cannot be read again either, the versions stay in the 휴지통 and the answer says it is unknown', async () => {
   const rec = recorder(new Set(['site', 'site?']));
   const result = await trashSiteWithEstimates(trashPlan(rec, ['a']));
   assert.equal(result.ok, false);
   assert.equal(result.error, SITE_TRASH_UNKNOWN);
   assert.equal(SITE_TRASH_UNKNOWN, '현장을 휴지통으로 옮겼는지 확인하지 못했습니다. 화면을 새로 고친 뒤 현장이 남아 있으면 다시 삭제해 주세요.');
   assert.doesNotMatch(result.error, /바뀐 것은 없/);
-  assert.deepEqual(rec.calls, ['trash:a', 'site', 'site?', 'untrash:a']);
+  assert.deepEqual(result.stillHidden, ['a']);
+  assert.deepEqual(rec.calls, ['trash:a', 'site', 'site?']);
 });
 
 test('trash: a version that cannot be moved stops it before the site, and every version tried goes back', async () => {
