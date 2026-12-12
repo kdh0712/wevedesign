@@ -84,10 +84,12 @@ import {
   editSettings,
   isSettingsDirty,
   receiveServerSettings,
+  sameDraftValue,
   settingsSaved,
   startSettingsDraft,
 } from '../lib/settings-draft';
 import { UnsavedChangesMarker } from './unsaved-marker';
+import { UnsavedChangesProvider, useUnsavedChanges, useUnsavedChangesStore } from './unsaved-changes';
 
 type ManagerApiResponse = {
   error?: string;
@@ -657,6 +659,10 @@ export default function ManagerPage() {
   const setHomepageSettings = (next: typeof homepageSettings | ((current: typeof homepageSettings) => typeof homepageSettings)) =>
     setSettingsDraft((state) => editSettings(state, typeof next === 'function' ? next(state.draft) : next));
   const homepageDirty = useMemo(() => isSettingsDirty(settingsDraft), [settingsDraft]);
+  // 저장하지 않은 변경 (./unsaved-changes.tsx): a tab change asks while a form inside the tab is unsaved; closing or
+  // reloading the page asks while anything is. The homepage settings stay across tab changes, so only the page counts.
+  const unsavedChanges = useUnsavedChangesStore();
+  useUnsavedChanges('homepage-settings', homepageDirty, { scope: 'page', store: unsavedChanges });
   // Messages show in the fixed toast region (./toast.tsx): setStatus for a success, setError for an error; '' clears that
   // tone. The login form still shows the latest error under its button.
   const { toasts, setText: setMessage, dismiss: dismissMessage } = useToasts();
@@ -686,6 +692,19 @@ export default function ManagerPage() {
   const [isSurveyEditorOpen, setIsSurveyEditorOpen] = useState(false);
   const [surveyEditorTab, setSurveyEditorTab] = useState(0);
   const [surveyDraft, setSurveyDraft] = useState<SurveyConfig>(defaultSurveyConfig);
+  // The survey editor's draft is unsaved until its 저장 puts it into the homepage settings.
+  useUnsavedChanges(
+    'survey-editor',
+    isSurveyEditorOpen && !sameDraftValue(surveyDraft, parseSurveyConfig(homepageSettings.consultationSurveyConfig)),
+    { scope: 'page', store: unsavedChanges },
+  );
+  // Every manager tab change goes through here: an unsaved form inside the current tab would be lost, so it asks first.
+  // true when the page shows next (or already did).
+  const switchTab = (next: TabKey) => {
+    if (!unsavedChanges.confirmTabChange(activeTab, next)) return false;
+    setActiveTab(next);
+    return true;
+  };
   const [saleForm, setSaleForm] = useState({ siteId: '', estimateId: '', customerName: '', projectTitle: '', amount: '', cost: '', status: '견적', paymentDate: '', memo: '' });
   const [inventoryForm, setInventoryForm] = useState({ itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' });
   const [vendorForm, setVendorForm] = useState({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' });
@@ -1569,6 +1588,7 @@ export default function ManagerPage() {
   // "고객·현장 등록" from a consultation (the list, its detail window or the 완료 window): the 고객·현장 tab opens a new-site
   // form filled from it, and saving that form completes the consultation.
   const startRegistrationFromConsultation = (consultation: Consultation) => {
+    if (!switchTab('sites')) return;
     setConsultationDraft({
       consultationId: consultation._id,
       name: consultation.name || '',
@@ -1579,7 +1599,6 @@ export default function ManagerPage() {
     });
     setSelectedConsultation(null);
     setCompletionConsultation(null);
-    setActiveTab('sites');
   };
 
   // true when the consultation was marked 완료 (the tab says so, or that it still needs doing).
@@ -1748,8 +1767,8 @@ export default function ManagerPage() {
   };
 
   const startSaleFromSite = (siteId: string) => {
+    if (!switchTab('sales')) return;
     applySiteToSaleForm(siteId);
-    setActiveTab('sales');
     scrollToForm(saleFormRef);
   };
 
@@ -2065,7 +2084,7 @@ export default function ManagerPage() {
   });
 
   return (
-    <>
+    <UnsavedChangesProvider store={unsavedChanges}>
     <main className="min-h-[calc(100dvh/0.9)] bg-[#eef3f5] text-[#171512] [zoom:0.9]">
       {!isUnlocked && isRestoringSession && <ManagerLoadingScreen message="관리자 화면을 여는 중입니다" />}
       {!isUnlocked && !isRestoringSession && (
@@ -2136,7 +2155,7 @@ export default function ManagerPage() {
             {visibleSections.map((section) => (
               <button
                 key={section.key}
-                onClick={() => setActiveTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
+                onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
                 className={`flex items-center gap-3 rounded-md px-4 py-3 text-left text-sm font-semibold transition ${
                   section.tabs.includes(activeTab) ? 'bg-[#38bcd4] text-white' : 'text-[#dfe8ed] hover:bg-white/8 hover:text-white'
                 }`}
@@ -2197,7 +2216,7 @@ export default function ManagerPage() {
                 {visibleSections.map((section) => (
                   <button
                     key={section.key}
-                    onClick={() => setActiveTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
+                    onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
                     className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold ${
                       section.tabs.includes(activeTab) ? 'bg-[#171512] text-white' : 'bg-white text-[#4d5d66]'
                     }`}
@@ -2221,7 +2240,7 @@ export default function ManagerPage() {
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setActiveTab(tab.key)}
+                  onClick={() => switchTab(tab.key)}
                   className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold transition ${
                     activeTab === tab.key ? 'bg-[#273541] text-white' : 'text-[#4d5d66] hover:bg-[#edf2f5] hover:text-[#171512]'
                   }`}
@@ -2258,7 +2277,7 @@ export default function ManagerPage() {
             lowStockCount={lowStockCount}
             contractedSiteCount={contractedSiteCount}
             onSelectSite={setSelectedDashboardSiteId}
-            onOpenTab={setActiveTab}
+            onOpenTab={switchTab}
             onOpenEstimate={(siteId) => {
               window.location.href = `/manager-weve-7519/estimate?siteId=${encodeURIComponent(siteId)}`;
             }}
@@ -2370,7 +2389,7 @@ export default function ManagerPage() {
           <EstimateSitesPanel
             sites={officeData.sites}
             estimates={officeData.estimates}
-            onCreateSite={() => setActiveTab('sites')}
+            onCreateSite={() => switchTab('sites')}
             onSetSalesEstimate={setSalesEstimate}
           />
         )}
@@ -2927,7 +2946,11 @@ export default function ManagerPage() {
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setHomepageTab(item.key as HomepageTabKey)}
+                  onClick={() => {
+                    // Leaving 시공 사례 closes its project form, so an unsaved one asks first.
+                    if (homepageTab === 'projects' && item.key !== 'projects' && !unsavedChanges.confirmLeave('tab')) return;
+                    setHomepageTab(item.key as HomepageTabKey);
+                  }}
                   className={`rounded-md px-4 py-2 text-sm font-semibold transition ${
                     homepageTab === item.key ? 'bg-[#171512] text-white' : 'bg-[#f7fafb] text-[#4d5d66] hover:bg-[#edf2f5]'
                   }`}
@@ -3225,7 +3248,7 @@ export default function ManagerPage() {
     </main>
     {/* Outside the 0.9 zoom so the close buttons keep their full size. */}
     {isUnlocked && <ToastRegion toasts={toasts} onDismiss={dismissMessage} />}
-    </>
+    </UnsavedChangesProvider>
   );
 }
 
@@ -3801,6 +3824,7 @@ function DailyReportModal({
   // The input the last report image was made from (or posted to the customer page): closing asks only when it changed.
   const [savedInput, setSavedInput] = useState<ReportInputSnapshot | null>(null);
   const inputUnsaved = reportInputUnsaved(reportInputSnapshot(workDetail, photos), savedInput);
+  useUnsavedChanges('daily-report', inputUnsaved, { scope: 'page' });
   const requestClose = () => {
     const check = reportCloseCheck({ busy: progressBusy, unsaved: inputUnsaved });
     if (check === 'busy' && !window.confirm(PROGRESS_BUSY_CLOSE_CONFIRM)) return;

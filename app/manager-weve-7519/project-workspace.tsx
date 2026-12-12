@@ -22,6 +22,7 @@ import { moveInOrder, sortProjectsByOrder } from '../lib/project-order';
 import { pickedProjectNames, splitTrashedProjects, type ProjectTrashAction } from '../lib/project-trash';
 import type { CategoryOption, ManagedProject } from './project-types';
 import { shrinkPhotoForUpload } from './project-upload-files';
+import { useUnsavedChanges } from './unsaved-changes';
 
 const input = 'w-full rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm outline-none focus:border-[#273541]';
 const label = 'grid content-start gap-1 text-xs font-semibold text-[#4d5d66]';
@@ -94,6 +95,8 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const dirty = Boolean(form && initial && (isProjectFormDirty(initial, form) || newCategory.trim() !== ''));
+  // The manager's tab change and page close ask first while the form is unsaved (./unsaved-changes.tsx).
+  useUnsavedChanges('project-form', dirty);
 
   const listed = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/\s+/g, '');
