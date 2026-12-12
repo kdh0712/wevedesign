@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FirestoreConflictError,
+  buildFieldEqualityQuery,
   buildPatchQuery,
   buildPreconditionQuery,
   isFirestoreConflictError,
@@ -118,4 +119,22 @@ test('FirestoreConflictError can be told apart from other errors', () => {
   assert.equal(isFirestoreConflictError(new TypeError('fetch failed')), false);
   assert.equal(isFirestoreConflictError(null), false);
   assert.equal(isFirestoreConflictError('FirestoreConflictError'), false);
+});
+
+test('an equality query on one string field, with only the selected fields when asked', () => {
+  const where = { fieldFilter: { field: { fieldPath: 'siteId' }, op: 'EQUAL', value: { stringValue: 'site-1' } } };
+  assert.deepEqual(buildFieldEqualityQuery('siteEstimates', 'siteId', 'site-1'), {
+    structuredQuery: { from: [{ collectionId: 'siteEstimates' }], where },
+  });
+  assert.deepEqual(buildFieldEqualityQuery('siteEstimates', 'siteId', 'site-1', ['siteId', 'deletedAt', 'trashed-with']), {
+    structuredQuery: {
+      select: { fields: [{ fieldPath: 'siteId' }, { fieldPath: 'deletedAt' }, { fieldPath: '`trashed-with`' }] },
+      from: [{ collectionId: 'siteEstimates' }],
+      where,
+    },
+  });
+  // An empty selection would return names only, which no caller wants by accident.
+  assert.deepEqual(buildFieldEqualityQuery('siteEstimates', 'siteId', 'site-1', []), {
+    structuredQuery: { from: [{ collectionId: 'siteEstimates' }], where },
+  });
 });

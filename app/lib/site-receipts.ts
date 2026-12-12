@@ -4,6 +4,7 @@
 import { hasAnyPermission, type ManagerIdentity } from './manager-permissions.ts';
 import { isOfficeRecordId } from './mobile-overview.ts';
 import { siteStage } from './site-folders.ts';
+import { isActiveEstimate } from './site-estimate-trash.ts';
 import type { ProgressPhotoView, StoredProgressPhoto } from './site-progress.ts';
 
 export const SITE_RECEIPTS_COLLECTION = 'siteReceipts';
@@ -244,7 +245,7 @@ export function receiptIdsOfWorkLines(workLinesJson: unknown): string[] {
 export function lockedReceiptIds(estimates: ReadonlyArray<Record<string, unknown>>, siteId?: string): Set<string> {
   const ids = new Set<string>();
   for (const estimate of estimates) {
-    if (estimate.deletedAt) continue;
+    if (!isActiveEstimate(estimate)) continue;
     if (siteId !== undefined && estimate.siteId !== siteId) continue;
     for (const id of receiptIdsOfWorkLines(estimate.workLinesJson)) ids.add(id);
   }

@@ -2,6 +2,7 @@
 // Pure functions only, shared by GET /api/manager/mobile/overview, the consultation API and the phone screens.
 import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
 import { scheduleTaskEnd } from './schedule-calendar.ts';
+import { isActiveEstimate } from './site-estimate-trash.ts';
 
 export type MobileTab = 'today' | 'sites' | 'schedule' | 'report' | 'consultations';
 
@@ -131,7 +132,7 @@ export function buildMobileSites(input: {
   const estimatesBySite = new Map<string, Array<Record<string, unknown>>>();
   for (const estimate of input.estimates) {
     const siteId = str(estimate.siteId);
-    if (!siteId || estimate.deletedAt) continue;
+    if (!siteId || !isActiveEstimate(estimate)) continue;
     estimatesBySite.set(siteId, [...(estimatesBySite.get(siteId) || []), estimate]);
   }
 

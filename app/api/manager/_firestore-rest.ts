@@ -21,6 +21,18 @@ export function buildPatchQuery(fieldKeys: readonly string[], precondition?: Fir
   return params.join('&');
 }
 
+// The runQuery body of an equality query on one string field. selectFields, when given, makes Firestore return only those
+// fields (the document name still comes back), so large JSON fields are not read or sent.
+export function buildFieldEqualityQuery(collection: string, fieldPath: string, value: string, selectFields?: readonly string[]) {
+  return {
+    structuredQuery: {
+      ...(selectFields?.length ? { select: { fields: selectFields.map((field) => ({ fieldPath: quoteFieldPath(field) })) } } : {}),
+      from: [{ collectionId: collection }],
+      where: { fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: { stringValue: value } } },
+    },
+  };
+}
+
 // The precondition part of a write or delete query string.
 export function buildPreconditionQuery(precondition: FirestorePrecondition): string {
   if ('updateTime' in precondition) {

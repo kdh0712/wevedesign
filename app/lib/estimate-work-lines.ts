@@ -3,6 +3,7 @@
 import { isOfficeRecordId } from './mobile-overview.ts';
 import { parseReceiptAmount } from './site-receipts.ts';
 import { normalizeReceiptId } from './site-receipts.ts';
+import { isActiveEstimate } from './site-estimate-trash.ts';
 
 export type WorkLineInput = {
   id?: string;
@@ -120,7 +121,7 @@ const timeOf = (value: unknown) => {
 // The version a phone line goes into: the newest live 최종안 (final), else the newest live version — the version the
 // phone's schedule uses too.
 export function pickWorkLineTarget<T extends { versionType?: unknown; updatedAt?: unknown; createdAt?: unknown; deletedAt?: unknown }>(estimates: readonly T[]): T | null {
-  const live = estimates.filter((estimate) => !estimate.deletedAt);
+  const live = estimates.filter((estimate) => isActiveEstimate(estimate));
   const finals = live.filter((estimate) => estimate.versionType === 'final');
   const pool = finals.length > 0 ? finals : live;
   return pool.reduce<T | null>((best, item) => (!best || timeOf(item.updatedAt || item.createdAt) > timeOf(best.updatedAt || best.createdAt) ? item : best), null);

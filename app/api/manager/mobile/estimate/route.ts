@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { toCustomerEstimateView } from '../../../../lib/mobile-estimate';
 import { isOfficeRecordId } from '../../../../lib/mobile-overview';
 import { pickScheduleEstimate } from '../../../../lib/site-progress';
+import { activeEstimates } from '../../../../lib/site-estimate-trash';
 import { MOBILE_STORE_MISSING } from '../../_mobile-devices';
 import { isProgressStoreReady } from '../../_progress-store';
 import { requireManager } from '../../_session';
@@ -23,8 +24,7 @@ export async function GET(request: Request) {
   try {
     const estimates = (await readSiteEstimatesFromFirestore(request, siteId)) as Array<Record<string, unknown>>;
     const picked = pickScheduleEstimate(
-      estimates
-        .filter((estimate) => !estimate.deletedAt)
+      activeEstimates(estimates)
         .map((estimate) => ({
           ...estimate,
           versionType: typeof estimate.versionType === 'string' ? estimate.versionType : undefined,

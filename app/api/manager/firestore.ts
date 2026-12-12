@@ -16,9 +16,11 @@ import {
 import { hashId } from './_utils';
 import { saveIfUnchanged } from '../../lib/conditional-save';
 import { materialFieldsToKeep } from '../../lib/estimate-save-safety';
+import { ESTIMATE_TRASH_FIELDS, activeEstimates, sitesForTrashView } from '../../lib/site-estimate-trash';
 import { PROTECTED_SITE_FIELDS, SERVER_OWNED_SITE_FIELDS, dropBrowserSiteFields, stripServerOwnedSiteFields } from './_site-fields';
 import {
   FirestoreConflictError,
+  buildFieldEqualityQuery,
   buildPatchQuery,
   buildPreconditionQuery,
   isFirestoreConflictError,
@@ -335,21 +337,18 @@ export async function listFirestoreCollection<T extends Record<string, unknown>>
 type FirestoreRunQueryResponse = Array<{ document?: FirestoreDocument; error?: { message?: string } }>;
 
 // Equality query on one string field. Single-field indexes are automatic, so no composite index is needed.
+// selectFields returns only those fields of each document (its _id still comes from the document name).
 export async function queryFirestoreCollectionByField<T extends Record<string, unknown>>(
   collection: string,
   fieldPath: string,
   value: string,
   idToken?: string,
+  selectFields?: readonly string[],
 ) {
   const response = await fetch(`${docBaseUrl()}:runQuery`, {
     method: 'POST',
     headers: await firestoreHeaders(idToken),
-    body: JSON.stringify({
-      structuredQuery: {
-        from: [{ collectionId: collection }],
-        where: { fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: { stringValue: value } } },
-      },
-    }),
+    body: JSON.stringify(buildFieldEqualityQuery(collection, fieldPath, value, selectFields)),
     cache: 'no-store',
   });
   const data = (await response.json().catch(() => null)) as FirestoreRunQueryResponse | { error?: { message?: string } } | null;
@@ -580,12 +579,13 @@ const estimateSummaryFields = [
   'createdAt',
 ];
 
+// deletedAt is read only to leave out the versions in the 휴지통 (app/lib/site-estimate-trash.ts); it is not sent.
 async function listEstimateSummariesFromFirestore(idToken: string) {
-  const rows = await listFirestoreCollection('siteEstimates', idToken, 1000, estimateSummaryFields).catch((error) => {
+  const rows = await listFirestoreCollection('siteEstimates', idToken, 1000, [...estimateSummaryFields, 'deletedAt']).catch((error) => {
     console.warn('Firestore estimate field mask failed, reading full documents instead:', error);
     return listFirestoreCollection('siteEstimates', idToken);
   });
-  return rows.map((row) =>
+  return activeEstimates(rows).map((row) =>
     Object.fromEntries(estimateSummaryFields.filter((field) => field in row).map((field) => [field, row[field]])),
   );
 }
@@ -664,16 +664,20 @@ export async function readOfficeDataWithVersionsFromFirestore(
   );
 }
 
+// The 휴지통 (admin-only, opened rarely) also reads the estimate versions' trash fields, so each site row says how many
+// versions went with it, and a live site whose versions did not all come back on 복구 is listed for another 복구.
 export async function readOfficeTrashFromFirestore(request: Request) {
   const idToken = requestIdToken(request);
+  const newestTrashed = <T extends Record<string, unknown>>(rows: T[]) => rows.sort(byNewest(['deletedAt'])).slice(0, 200);
   const trashed = (collection: string) =>
-    listFirestoreCollection(collection, idToken).then((rows) =>
-      rows.filter((row) => Boolean(row.deletedAt)).sort(byNewest(['deletedAt'])).slice(0, 200),
-    );
+    listFirestoreCollection(collection, idToken).then((rows) => newestTrashed(rows.filter((row) => Boolean(row.deletedAt))));
   const [consultations, customers, sites, sales, inventory, vendors] = await Promise.all([
     trashed('officeConsultations'),
     trashed('officeCustomers'),
-    trashed('officeSites').then((rows) => rows.map(stripServerOwnedSiteFields)),
+    Promise.all([
+      listFirestoreCollection('officeSites', idToken),
+      listFirestoreCollection('siteEstimates', idToken, 1000, ['siteId', ...ESTIMATE_TRASH_FIELDS]),
+    ]).then(([siteRows, estimateRows]) => newestTrashed(sitesForTrashView(siteRows, estimateRows)).map(stripServerOwnedSiteFields)),
     trashed('officeSales'),
     trashed('officeInventoryItems'),
     trashed('officeVendors'),
@@ -827,7 +831,8 @@ const sortMaterials = (materials: Array<Record<string, unknown>>) =>
       .localeCompare([String(b.category || ''), String(b.process || ''), String(b.name || '')].join('|'), 'ko'),
   ).slice(0, 5000);
 
-// Every version of one site, in full. Falls back to listing the whole collection if the query is rejected.
+// Every live version of one site, in full (versions in the 휴지통 are left out). Falls back to listing the whole
+// collection if the query is rejected.
 export async function readSiteEstimatesFromFirestore(request: Request, siteId: string) {
   if (!siteId) return [];
   const idToken = requestIdToken(request);
@@ -836,7 +841,23 @@ export async function readSiteEstimatesFromFirestore(request: Request, siteId: s
     const all = await listFirestoreCollection('siteEstimates', idToken);
     return all.filter((estimate) => estimate.siteId === siteId);
   });
-  return estimates.sort(byNewest(['updatedAt', 'createdAt']));
+  return activeEstimates(estimates).sort(byNewest(['updatedAt', 'createdAt']));
+}
+
+// A site's versions with only their site and trash fields, for moving them with the site: its versions (by siteId) or the
+// ones that went to the 휴지통 with it (by trashedWithSite). The rules in app/lib/site-estimate-trash.ts pick from these.
+export async function readSiteEstimateTrashRowsFromFirestore(request: Request, by: 'siteId' | 'trashedWithSite', siteId: string) {
+  return queryFirestoreCollectionByField<Record<string, unknown>>('siteEstimates', by, siteId, requestIdToken(request), ['siteId', ...ESTIMATE_TRASH_FIELDS]);
+}
+
+// Writes only the trash fields of one version, while it exists (FirestoreConflictError otherwise); every other field stays.
+// patchFirestoreFields bumps the estimates change marker, so dashboards re-read the list.
+export async function setSiteEstimateTrashFieldsInFirestore(
+  request: Request,
+  id: string,
+  fields: { deletedAt: string | null; deletedBy: string | null; trashedWithSite: string | null },
+) {
+  await patchFirestoreFields('siteEstimates', id, fields, { idToken: requestIdToken(request), precondition: { exists: true } });
 }
 
 export async function readEstimateMaterialsFromFirestore(request: Request) {
@@ -874,7 +895,7 @@ export async function readEstimateDataFromFirestore(
     estimatesSiteIdRequest,
     isSiteScoped
       ? estimatesSiteIdRequest.then((siteId) => readSiteEstimatesFromFirestore(request, siteId))
-      : listFirestoreCollection('siteEstimates', idToken).then((rows) => rows.sort(byNewest(['updatedAt', 'createdAt'])).slice(0, 300)),
+      : listFirestoreCollection('siteEstimates', idToken).then((rows) => activeEstimates(rows).sort(byNewest(['updatedAt', 'createdAt'])).slice(0, 300)),
     listFirestoreCollection('officeVendors', idToken),
     readEstimateMaterialMetaFromFirestore(request),
     readEstimateMaterialSettingsFromFirestore(request),
@@ -926,6 +947,11 @@ export async function saveEstimateIfUnchangedInFirestore<C extends string, R ext
     isConflict: isFirestoreConflictError,
   });
   return { conflict: result.conflict, written: result.written ?? record };
+}
+
+// One version as stored (null when missing), to check its trash state before a delete.
+export async function readSiteEstimateFromFirestore(request: Request, id: string) {
+  return getFirestoreDocument<Record<string, unknown>>('siteEstimates', id, requestIdToken(request));
 }
 
 export async function deleteEstimateFromFirestore(request: Request, id: string) {

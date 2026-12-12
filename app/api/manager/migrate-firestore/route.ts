@@ -35,7 +35,8 @@ const migrationQuery = `{
   },
   "estimates": *[_type == "siteEstimate"] | order(updatedAt desc, _updatedAt desc)[0...1000] {
     _id, _type, siteId, siteTitle, customerName, versionType, versionLabel, linesJson, workLinesJson, scheduleJson, holidaysJson,
-    customerEstimateTotal, executionCostTotal, marginAmount, marginRate, memo, updatedAt, createdAt
+    customerEstimateTotal, executionCostTotal, marginAmount, marginRate, memo, updatedAt, createdAt,
+    defined(deletedAt) => { deletedAt, deletedBy, trashedWithSite }
   },
   "materials": *[_type == "estimateMaterial"] | order(category asc, process asc, name asc)[0...10000] {
     _id, _type, category, process, name, spec, unit, unitPrice, executionUnitPrice, note, sourceSheet, updatedAt

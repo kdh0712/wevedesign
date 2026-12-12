@@ -1,7 +1,8 @@
 // Pure rules that keep estimate saves from losing data: the estimate-DB settings document (estimate categories,
 // material links and order) and the check that an estimate version was not changed elsewhere since it was loaded.
-// Its only import is a relative .ts file, so node tests load it directly; the route does the reading and writing.
+// Its imports are relative .ts files, so node tests load it directly; the route does the reading and writing.
 import { estimateLineAmount } from './estimate-reference.ts';
+import { TRASHED_SITE_ESTIMATE_SAVE_REFUSED, isActiveEstimate } from './site-estimate-trash.ts';
 
 export type MaterialSettings = {
   estimateCategories: string[];
@@ -174,16 +175,18 @@ export async function changeMaterialSettingsSafely<V>(
   }
 }
 
-export type EstimateSaveConflict = '' | 'changed' | 'deleted';
+export type EstimateSaveConflict = '' | 'changed' | 'deleted' | 'trashed';
 
 // An existing version saves only if it is still what the editor loaded: its stored updatedAt must equal the one the
 // page sent (baseUpdatedAt). A new version has nothing to compare. A page that sends no base (opened before this
-// check shipped) is let through, as before.
+// check shipped) is let through, as before. A version that went to the 휴지통 with its site is never saved to, base or not
+// (a workspace left open in another tab).
 export function estimateSaveConflict(
-  stored: { updatedAt?: unknown } | null,
+  stored: { updatedAt?: unknown; deletedAt?: unknown } | null,
   request: { existingId: string; baseUpdatedAt?: unknown },
 ): EstimateSaveConflict {
   if (!request.existingId) return '';
+  if (stored && !isActiveEstimate(stored)) return 'trashed';
   const baseUpdatedAt = typeof request.baseUpdatedAt === 'string' ? request.baseUpdatedAt.trim() : '';
   if (!baseUpdatedAt) return '';
   if (!stored) return 'deleted';
@@ -191,6 +194,7 @@ export function estimateSaveConflict(
 }
 
 export function estimateSaveConflictMessage(conflict: EstimateSaveConflict) {
+  if (conflict === 'trashed') return TRASHED_SITE_ESTIMATE_SAVE_REFUSED;
   if (conflict === 'deleted') return '이 견적 버전은 다른 곳에서 삭제되었습니다. 새 버전으로 저장해 주세요.';
   if (conflict === 'changed') return '다른 컴퓨터에서 이 견적 버전을 먼저 저장했습니다. 새 버전으로 저장하거나 다시 불러와 주세요.';
   return '';

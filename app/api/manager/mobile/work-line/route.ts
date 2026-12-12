@@ -10,6 +10,7 @@ import {
   type WorkLineInput,
 } from '../../../../lib/estimate-work-lines';
 import { isOfficeRecordId } from '../../../../lib/mobile-overview';
+import { isActiveEstimate } from '../../../../lib/site-estimate-trash';
 import { MOBILE_STORE_MISSING } from '../../_mobile-devices';
 import { isProgressStoreReady } from '../../_progress-store';
 import { requireManager } from '../../_session';
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
       if (!target) return fail(NO_ESTIMATE, 409);
       const id = String(target._id);
       const current = await getFirestoreDocumentWithVersion<Row>(ESTIMATES, id);
-      if (!current || current.record.deletedAt) continue;
+      if (!current || !isActiveEstimate(current.record)) continue;
       const stored = (() => {
         try {
           const parsedLines = JSON.parse(str(current.record.workLinesJson) || '[]');
