@@ -43,6 +43,8 @@ export type PortfolioProject = {
   gallery?: GalleryImage[];
   updatedAt?: string;
   createdAt?: string;
+  // Only on the projects of the first HTML (getInitialPortfolio): their detail photos come with the browser's own load.
+  detailPhotosLeftOut?: boolean;
 };
 
 export type SiteSettings = {
@@ -275,6 +277,34 @@ export async function getPortfolioData() {
 
 export async function getProjects() {
   return client.fetch<PortfolioProject[]>(projectQuery, {}, { next: { revalidate: revalidateSeconds } });
+}
+
+export type InitialPortfolio = { projects: PortfolioProject[]; categories: Category[] };
+
+const withoutDetailPhotos = (project: PortfolioProject): PortfolioProject => {
+  const card: PortfolioProject = { ...project, detailPhotosLeftOut: true };
+  delete card.galleryGroups;
+  delete card.gallery;
+  return card;
+};
+
+/**
+ * The projects and categories the public pages put in their first HTML, so the cards are there before any script runs
+ * (crawlers and slow phones used to see '준비 중인 시공 사례가 없습니다'). The detail photos are left out to keep the page
+ * light; the browser's own refresh from /api/portfolio brings them, as before. Same 60-second cache as the rest of this
+ * file. null when Sanity cannot be reached: the page still renders and the browser loads the projects itself.
+ */
+export async function getInitialPortfolio(): Promise<InitialPortfolio | null> {
+  try {
+    const [projects, categories] = await Promise.all([
+      getProjects(),
+      client.fetch<Category[]>(categoryQuery, {}, { next: { revalidate: revalidateSeconds } }),
+    ]);
+    return { projects: (projects || []).map(withoutDetailPhotos), categories: categories || [] };
+  } catch (error) {
+    console.error('Could not load the projects for the first HTML; the browser will load them.', error);
+    return null;
+  }
 }
 
 export async function getProjectBySlug(slug: string) {

@@ -68,6 +68,7 @@ import { EstimateSitePicker } from './estimate/site-picker';
 import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList } from '../lib/site-list-filter';
 import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
+import { CONSULTATION_PRIVACY_TEXT } from '../lib/consultation-guard';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
 
@@ -440,9 +441,6 @@ const defaultSurveyConfig: SurveyConfig = {
     },
   ],
 };
-
-const defaultPrivacyText =
-  '수집 항목: 이름, 연락처, 시공 주소, 상담 설문 답변, 요청사항\n수집 목적: 인테리어 상담, 실측 및 견적 안내, 고객 문의 응대\n보유 기간: 상담 완료 후 1년 또는 고객 삭제 요청 시까지\n제공받는 자: WEVE DESIGN 상담 및 시공 담당자\n동의를 거부할 권리가 있으나, 동의하지 않을 경우 상담 신청이 제한될 수 있습니다.';
 
 const parseSurveyConfig = (value?: string): SurveyConfig => {
   if (!value) return defaultSurveyConfig;
@@ -1188,7 +1186,7 @@ export default function ManagerPage() {
         consultationBudgetOptions: settings.consultationBudgetOptions || parsedSurveyConfig.commonSteps[0]?.options.join('\n') || '',
         consultationTimelineQuestion: settings.consultationTimelineQuestion || parsedSurveyConfig.commonSteps[1]?.title || '',
         consultationTimelineOptions: settings.consultationTimelineOptions || parsedSurveyConfig.commonSteps[1]?.options.join('\n') || '',
-        consultationPrivacyText: settings.consultationPrivacyText || defaultPrivacyText,
+        consultationPrivacyText: settings.consultationPrivacyText || CONSULTATION_PRIVACY_TEXT,
         consultationSurveyConfig: savedSurveyConfig,
         kakaoUrl: settings.kakaoUrl || '',
         kakaoChannelManagerUrl: settings.kakaoChannelManagerUrl || '',
@@ -3120,7 +3118,7 @@ export default function ManagerPage() {
         {isSurveyEditorOpen && (
           <SurveyEditorModal
             config={surveyDraft}
-            privacyText={homepageSettings.consultationPrivacyText || defaultPrivacyText}
+            privacyText={homepageSettings.consultationPrivacyText || CONSULTATION_PRIVACY_TEXT}
             activeTab={surveyEditorTab}
             onTabChange={setSurveyEditorTab}
             onChange={setSurveyDraft}
@@ -4482,7 +4480,7 @@ function SurveyEditorModal({
 
             {activeTab === 4 && (
               <div>
-                <h3 className="text-xl font-semibold">개인정보 제3자 제공 동의 내용</h3>
+                <h3 className="text-xl font-semibold">개인정보 수집·이용 동의 내용</h3>
                 <p className="mt-2 text-sm text-[#60717d]">상담 신청 마지막 단계에서 고객이 버튼을 눌러 확인하는 내용입니다.</p>
                 <textarea
                   value={privacyText}

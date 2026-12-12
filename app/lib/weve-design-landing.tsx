@@ -30,8 +30,10 @@ import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
-import { contactBarVisible, siteLabel } from '@/app/lib/home-design-rules';
+import { consultationSpaceForCategory, contactBarVisible, detailPhotosView, projectConsultationSpace, projectListState, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
+import { CONSULTATION_PRIVACY_TEXT, consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
+import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
 
 type Category = {
@@ -74,6 +76,8 @@ export type Project = {
   beforeImage?: string;
   galleryGroups?: GalleryGroup[];
   gallery?: GalleryImage[];
+  // Set on the projects of the first HTML, which come without their detail photos (app/lib/portfolio-data.ts).
+  detailPhotosLeftOut?: boolean;
 };
 
 type HomepagePopupItem = {
@@ -325,8 +329,7 @@ const defaultSettings: Required<SiteSettings> = {
   consultationBudgetOptions: '5백만원 이하\n1천만원 이하\n2천만원 이하\n3천만원 이하\n4천만원 이하\n5천만원 이하\n6천만원 이하\n7천만원 이하\n1억원 이하\n1억원 이상\n아직 미정이에요',
   consultationTimelineQuestion: '인테리어가 언제 시작되길 희망하시나요?',
   consultationTimelineOptions: '1개월 이내\n2개월 이내\n3개월 이내\n3개월 이후\n6개월 이후',
-  consultationPrivacyText:
-    '수집 항목: 이름, 연락처, 시공 주소, 상담 설문 답변, 요청사항\n수집 목적: 인테리어 상담, 실측 및 견적 안내, 고객 문의 응대\n보유 기간: 상담 완료 후 1년 또는 고객 삭제 요청 시까지\n제공받는 자: WEVE DESIGN 상담 및 시공 담당자\n동의를 거부할 권리가 있으나, 동의하지 않을 경우 상담 신청이 제한될 수 있습니다.',
+  consultationPrivacyText: CONSULTATION_PRIVACY_TEXT,
   consultationSurveyConfig: '',
   kakaoUrl: '',
   kakaoChannelManagerUrl: '',
@@ -684,10 +687,22 @@ const imageObjectPosition = (value?: string, x?: number, y?: number) => {
 
 type LandingSection = 'home' | 'statement' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
 
+// Projects and categories the server page loaded for the first HTML (without detail photos). null or missing when it
+// could not load them; the browser then loads them, as it also does to refresh them.
+export type InitialPortfolio = { projects: Project[]; categories: Category[] };
+
 type WeveDesignLandingProps = {
   initialProject?: Project;
+  initialPortfolio?: InitialPortfolio | null;
   initialSection?: LandingSection;
   initialViewMode?: 'main' | 'portfolio';
+};
+
+// The list to start with: the server's list, with a project page's own project (which has its photos) in its place.
+const firstProjects = (list: Project[] | undefined, project: Project | undefined): Project[] => {
+  if (!list) return project ? [project] : [];
+  if (!project) return list;
+  return list.some((item) => item.id === project.id) ? list.map((item) => (item.id === project.id ? project : item)) : [project, ...list];
 };
 
 const sectionPaths: Record<LandingSection, string> = {
@@ -716,22 +731,27 @@ const sectionBreadcrumbNames: Record<LandingSection, string> = {
 
 export default function WeveDesignLanding({
   initialProject,
+  initialPortfolio,
   initialSection = 'home',
   initialViewMode = 'main',
 }: WeveDesignLandingProps = {}) {
   const isDirectConsultation = initialSection === 'contact';
   const [viewMode, setViewMode] = useState<'main' | 'portfolio'>(initialViewMode);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProject?.id || null);
-  const [projects, setProjects] = useState<Project[]>(initialProject ? [initialProject] : []);
+  const [projects, setProjects] = useState<Project[]>(() => firstProjects(initialPortfolio?.projects, initialProject));
+  // True once the project list has really arrived: from the server page, or from the browser's own load below.
+  const [projectsLoaded, setProjectsLoaded] = useState(Boolean(initialPortfolio));
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [sectionNavigationReady, setSectionNavigationReady] = useState(initialSection === 'home' || initialViewMode === 'portfolio');
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(initialPortfolio?.categories || []);
   const [filter, setFilter] = useState('all');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'home' | 'about' | 'portfolio' | 'location' | 'contact'>('home');
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
   const [consultationStep, setConsultationStep] = useState(0);
   const [formData, setFormData] = useState<ConsultationData>(initialConsultationData);
+  // The 공간 종류 that '이 사례처럼 상담 신청' filled in, '' once the customer picks one themselves.
+  const autoFilledSpaceRef = useRef('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submitStatus, setSubmitStatus] = useState('');
@@ -923,6 +943,7 @@ export default function WeveDesignLanding({
 
         if (!response.ok) throw new Error(data.error || 'Portfolio request failed.');
         setProjects(data.projects || (initialProject ? [initialProject] : []));
+        setProjectsLoaded(true);
         setCategories(data.categories || []);
         setSettings({ ...defaultSettings, ...(data.settings || {}) });
       } catch (error) {
@@ -1065,6 +1086,8 @@ export default function WeveDesignLanding({
     [featuredProjects],
   );
   const projectMarqueeDuration = `${Math.max(featuredProjects.length, 1) * 8.5}s`;
+  const portfolioListState = projectListState({ loaded: projectsLoaded, count: filteredProjects.length });
+  const featuredListState = projectListState({ loaded: projectsLoaded, count: featuredProjects.length });
   const categoriesWithCounts = useMemo(
     () =>
       categories.map((category) => ({
@@ -1340,6 +1363,8 @@ export default function WeveDesignLanding({
   };
 
   const selectConsultationOption = (key: ConsultationStepKey, value: string) => {
+    // A space the customer picks is theirs: no later project clears it (projectConsultationSpace).
+    if (key === 'propertyType') autoFilledSpaceRef.current = '';
     setFormData((current) => {
       if (key === 'propertyType' && current.propertyType !== value) {
         return {
@@ -1358,16 +1383,29 @@ export default function WeveDesignLanding({
     resetSubmitMessage();
   };
 
+  // 사례 상세의 '이 사례처럼 상담 신청': close the detail, go to the form, and fill what the project tells us. The space
+  // (공간 종류) only when the category maps to it for certain; the note '관심 사례: …' in 요청사항, where it can be edited.
+  // A space a project filled in, unlike one the customer picked, goes again when a project without a space comes next.
+  const consultAboutProject = (project: Project) => {
+    const mapped = consultationSpaceForCategory(project, consultationSurveyConfig.propertyStep.options);
+    const { space, autoFilled } = projectConsultationSpace(formData.propertyType, autoFilledSpaceRef.current, mapped);
+    autoFilledSpaceRef.current = autoFilled;
+    const spaceChanged = formData.propertyType !== space;
+    setFormData((current) => ({
+      ...current,
+      // A different space changes the questions that follow, so its answers start over, as when the customer picks it.
+      ...(spaceChanged ? { propertyType: space, areaRange: '', homeStatus: '', reason: '', budget: '', timeline: '' } : {}),
+      message: withInterestNote(current.message, project.title),
+    }));
+    if (spaceChanged) setConsultationStep(0);
+    setIsSubmitted(false);
+    resetSubmitMessage();
+    scrollToSection('contact');
+  };
+
   const isCurrentStepComplete = () => {
-    if (consultationStep === consultationTotalSteps - 1) {
-      return Boolean(
-        formData.name.trim() &&
-          formData.phone.trim() &&
-          formData.address.trim() &&
-          formData.detailAddress.trim() &&
-          formData.privacyAgreed,
-      );
-    }
+    // 상세 주소 (동·호수) is optional; the base address from the postcode search is not.
+    if (consultationStep === consultationTotalSteps - 1) return consultationContactComplete(formData);
 
     return Boolean(formData[currentConsultationStep.key]);
   };
@@ -1431,18 +1469,7 @@ export default function WeveDesignLanding({
       startedAt: formOpenedAtRef.current,
     };
 
-    if (
-      !isCurrentStepComplete() ||
-      !payload.propertyType ||
-      !payload.areaRange ||
-      !payload.homeStatus ||
-      !payload.reason ||
-      !payload.budget ||
-      !payload.timeline ||
-      !payload.address ||
-      !payload.detailAddress ||
-      !payload.privacyAgreed
-    ) {
+    if (!isCurrentStepComplete() || !consultationComplete(payload)) {
       setSubmitStatus('missing');
       return;
     }
@@ -1551,11 +1578,17 @@ export default function WeveDesignLanding({
               ))}
             </div>
 
-            <section className="mt-16 grid gap-x-7 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+            {/* Phones: two compact cards a row, so a screen shows several projects. From md up: as before. */}
+            <section
+              className="mt-10 grid grid-cols-2 gap-x-3 gap-y-6 md:mt-16 md:gap-x-7 md:gap-y-12 lg:grid-cols-3"
+              aria-busy={portfolioListState === 'loading' || undefined}
+            >
               {filteredProjects.map((project) => (
                 <PortfolioGalleryCard key={project.id} project={project} onClick={() => openProject(project)} />
               ))}
-              {filteredProjects.length === 0 && (
+              {portfolioListState === 'loading' &&
+                Array.from({ length: 6 }, (_, index) => <PortfolioGalleryCardSkeleton key={index} />)}
+              {portfolioListState === 'empty' && (
                 <div className="col-span-full border border-dashed border-[#cfc6b8] bg-white p-10 text-center text-[#625d54]">
                   준비 중인 시공 사례가 없습니다.
                 </div>
@@ -1570,7 +1603,9 @@ export default function WeveDesignLanding({
           visible={contactBarVisible({ heroButtonsOnScreen: false, inConsultation: false, projectOpen: Boolean(selectedProject) })}
           onContactClick={() => scrollToSection('contact')}
         />
-        {selectedProject && <ProjectModal project={selectedProject} onClose={closeProject} />}
+        {selectedProject && (
+          <ProjectModal project={selectedProject} phone={safePhone} listLoading={!isDataLoaded} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
+        )}
       </div>
     );
   }
@@ -1724,14 +1759,21 @@ export default function WeveDesignLanding({
                   {settings.primaryButtonLabel || defaultSettings.primaryButtonLabel}
                   <ChevronRight size={18} />
                 </a>
-                <button
-                  onClick={showPortfolio}
+                {/* A link like 상담 신청 beside it, so the two get the same size and weight: on a <button> the global
+                    font reset in globals.css overrides text-sm and the .btn weight. */}
+                <a
+                  href="/portfolio"
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    showPortfolio();
+                  }}
                   data-preview-target="secondaryButtonLabel"
                   className="btn btn-secondary hover-shine border-white px-5 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)]"
                 >
                   {siteLabel(settings.secondaryButtonLabel, defaultSettings.secondaryButtonLabel)}
                   <ArrowUpRight size={18} />
-                </button>
+                </a>
               </div>
               <div className="mt-7 flex items-center gap-3">
                 <span className="h-px w-14 bg-[#d7b877]/72" />
@@ -1790,7 +1832,7 @@ export default function WeveDesignLanding({
               </button>
             </div>
 
-            <div className="project-marquee -mx-4 overflow-hidden px-4 pb-4 md:-mx-8 md:px-8">
+            <div className="project-marquee -mx-4 overflow-hidden px-4 pb-4 md:-mx-8 md:px-8" aria-busy={featuredListState === 'loading' || undefined}>
               <div
                 className={`flex items-stretch gap-5 ${featuredProjects.length > 1 ? 'project-marquee-track' : ''}`}
                 style={{ '--project-marquee-duration': projectMarqueeDuration } as React.CSSProperties}
@@ -1803,8 +1845,14 @@ export default function WeveDesignLanding({
                     />
                   </div>
                 ))}
+                {featuredListState === 'loading' &&
+                  Array.from({ length: 3 }, (_, index) => (
+                    <div key={index} className="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]">
+                      <ProjectCardSkeleton />
+                    </div>
+                  ))}
               </div>
-              {featuredProjects.length === 0 && (
+              {featuredListState === 'empty' && (
                 <div className="border border-dashed border-[#cfc6b8] bg-white p-10 text-[#625d54]">
                   준비 중인 시공 사례가 없습니다.
                 </div>
@@ -2295,14 +2343,19 @@ export default function WeveDesignLanding({
                       </label>
                       <div className="grid gap-3">
                         <span className="font-semibold">시공 주소 <span className="text-red-500">*</span></span>
-                        <p className="text-sm text-[#8b8276]">우편번호 검색으로 주소를 찾은 뒤 상세 주소를 입력해주세요.</p>
+                        <p className="text-sm text-[#8b8276]">우편번호 검색으로 주소를 찾아주세요. 동·호수가 있으면 상세 주소에 적어주세요.</p>
                         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                          {/* Shows the postcode the search filled in; a click opens the same search. Keyboard users have
+                              the 우편번호 검색 button right beside it, so this one stays out of the tab order. */}
                           <input
                             type="text"
                             name="postcode"
                             value={formData.postcode}
                             readOnly
-                            className="w-full bg-[#f7f7f7] px-5 py-4 font-medium text-[#625d54] outline-none"
+                            tabIndex={-1}
+                            onClick={openPostcodeSearch}
+                            aria-label="우편번호"
+                            className="w-full cursor-pointer border border-[#d8d1c5] bg-white px-5 py-4 font-medium text-[#171512] outline-none transition hover:border-[#171512]"
                             placeholder="우편번호"
                           />
                           <button
@@ -2314,21 +2367,25 @@ export default function WeveDesignLanding({
                             우편번호 검색
                           </button>
                         </div>
-                        <input
-                          type="text"
-                          name="address"
-                          value={formData.address}
-                          readOnly
-                          className="w-full bg-[#f7f7f7] px-5 py-4 font-medium text-[#625d54] outline-none"
-                          placeholder="주소 입력"
-                        />
+                        {/* The address comes only from the postcode search, so it is a button that opens it, not a dead input. */}
+                        <button
+                          type="button"
+                          onClick={openPostcodeSearch}
+                          aria-label={formData.address ? `시공 주소 ${formData.address}, 눌러서 주소 다시 검색` : '주소 검색'}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 border border-[#d8d1c5] bg-white px-5 py-4 text-left font-medium outline-none transition hover:border-[#171512] focus-visible:border-[#171512]"
+                        >
+                          <span className={formData.address ? 'text-[#171512]' : 'text-[#8b8276]'}>{formData.address || '주소 검색'}</span>
+                          <Search size={18} className="shrink-0 text-[#625d54]" aria-hidden="true" />
+                        </button>
                         <input
                           type="text"
                           name="detailAddress"
                           value={formData.detailAddress}
                           onChange={handleChange}
-                          className="w-full bg-[#f7f7f7] px-5 py-4 font-medium outline-none transition focus:bg-white focus:ring-1 focus:ring-[#171512]"
-                          placeholder="상세 주소"
+                          maxLength={120}
+                          aria-label="상세 주소 (선택)"
+                          className="w-full border border-[#d8d1c5] bg-white px-5 py-4 font-medium outline-none transition focus:border-[#171512]"
+                          placeholder="상세 주소 (선택)"
                         />
                       </div>
                       <label className="grid gap-2">
@@ -2364,7 +2421,7 @@ export default function WeveDesignLanding({
                             onChange={handleChange}
                             className="h-5 w-5 accent-[#171512]"
                           />
-                          <span><span className="text-red-500">(필수)</span> 개인정보 제3자 제공 동의</span>
+                          <span><span className="text-red-500">(필수)</span> 개인정보 수집·이용 동의</span>
                         </label>
                         <button
                           type="button"
@@ -2414,7 +2471,7 @@ export default function WeveDesignLanding({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#8f6f43]">Privacy</p>
-                <h3 className="mt-2 text-2xl font-semibold">개인정보 제3자 제공 동의</h3>
+                <h3 className="mt-2 text-2xl font-semibold">개인정보 수집·이용 동의</h3>
               </div>
               <button
                 type="button"
@@ -2485,7 +2542,9 @@ export default function WeveDesignLanding({
         </div>
       </footer>
 
-      {selectedProject && <ProjectModal project={selectedProject} onClose={closeProject} />}
+      {selectedProject && (
+        <ProjectModal project={selectedProject} phone={safePhone} listLoading={!isDataLoaded} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
+      )}
     </div>
   );
 }
@@ -3097,10 +3156,20 @@ function MobileContactBar({
             카톡
           </a>
         )}
-        <button type="button" onClick={onContactClick} className="btn btn-primary h-[50px] text-[15px] font-bold">
+        {/* A link like 전화 and 카톡, so all three get the same size and weight (globals.css resets the font on <button>).
+            A plain click goes to the form on this page; a click with a modifier key opens /consultation as usual. */}
+        <a
+          href="/consultation"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onContactClick();
+          }}
+          className="btn btn-primary h-[50px] text-[15px] font-bold"
+        >
           상담 신청
           <ArrowRight size={18} />
-        </button>
+        </a>
       </div>
     </nav>
   );
@@ -3146,7 +3215,7 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
           <img
             src={optimizedImage(project.mainImage, 900, 82)}
             srcSet={responsiveImageSrcSet(project.mainImage, [480, 900, 1400], 82)}
-            sizes="(max-width: 767px) 100vw, 33vw"
+            sizes="(max-width: 767px) 50vw, 33vw"
             width={1400}
             height={1050}
             alt={project.mainImageAlt || project.title}
@@ -3165,10 +3234,15 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
           </span>
         </div>
       </div>
-      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-1 py-5 transition group-hover:border-[#8f6f43]">
-        <p className="text-sm font-semibold text-[#8f6f43]">{project.categoryTitle || '시공 사례'}</p>
-        <h3 className="mt-2 text-[19px] font-semibold tracking-normal text-[#171512] md:text-[22px]">{project.title}</h3>
-        <div className="mt-3 flex flex-wrap gap-3 text-sm text-[#625d54]">
+      {/* Phones (two a row): a category chip, the title on at most two lines, smaller details. From md up: as before. */}
+      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-0.5 py-3 transition group-hover:border-[#8f6f43] md:px-1 md:py-5">
+        <p className="inline-block rounded-full bg-[#fff7df] px-2 py-0.5 text-xs font-semibold text-[#8f6f43] md:block md:rounded-none md:bg-transparent md:p-0 md:text-sm">
+          {project.categoryTitle || '시공 사례'}
+        </p>
+        <h3 className="mt-1.5 line-clamp-2 text-[15px] font-semibold leading-snug tracking-normal text-[#171512] wrap-anywhere md:mt-2 md:line-clamp-none md:text-[22px] md:leading-normal">
+          {project.title}
+        </h3>
+        <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[#625d54] wrap-anywhere md:mt-3 md:gap-3 md:text-sm">
           {Number(project.area) > 0 && (
             <span className="inline-flex items-center gap-1">
               <Ruler size={15} />
@@ -3184,6 +3258,32 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
         </div>
       </div>
     </a>
+  );
+}
+
+// Placeholders the size of the cards, shown only while a list that the server could not send is loading (projectListState).
+function PortfolioGalleryCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="block w-full animate-pulse motion-reduce:animate-none">
+      <div className="aspect-[4/3] bg-[#ede6da]" />
+      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-0.5 py-3 md:px-1 md:py-5">
+        <div className="h-5 w-14 rounded bg-[#ede6da] md:w-16" />
+        <div className="mt-1.5 h-10 w-full rounded bg-[#ede6da] md:mt-2 md:h-7 md:w-2/3" />
+        <div className="mt-2 h-4 w-1/2 rounded bg-[#f3eee6] md:mt-3 md:h-5 md:w-1/3" />
+      </div>
+    </div>
+  );
+}
+
+function ProjectCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex h-full w-full animate-pulse flex-col overflow-hidden rounded-[10px] bg-white motion-reduce:animate-none">
+      <div className="aspect-[4/3] bg-[#ede6da]" />
+      <div className="flex min-h-32 flex-1 flex-col justify-between p-5">
+        <div className="h-7 w-2/3 rounded bg-[#ede6da]" />
+        <div className="mt-4 h-5 w-1/3 rounded bg-[#f3eee6]" />
+      </div>
+    </div>
   );
 }
 
@@ -3243,7 +3343,20 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
   );
 }
 
-function ProjectModal({ project, onClose }: { project: Project; onClose: () => void }) {
+function ProjectModal({
+  project,
+  phone,
+  listLoading,
+  onClose,
+  onConsult,
+}: {
+  project: Project;
+  phone: string;
+  // The browser's own load of the projects (with their detail photos) has not finished yet.
+  listLoading: boolean;
+  onClose: () => void;
+  onConsult: () => void;
+}) {
   const modalScrollRef = useRef<HTMLDivElement | null>(null);
   const legacyImages =
     project.gallery
@@ -3276,18 +3389,53 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
           return groups;
         }, []);
   const detailImageCount = imageGroups.reduce((count, group) => count + group.images.length, 0);
+  const detailPhotos = detailPhotosView({ photoCount: detailImageCount, photosLeftOut: project.detailPhotosLeftOut, listLoading });
   const defaultProjectIntro = '공간의 분위기와 시공 포인트를 사진으로 확인해 보세요.';
   // A click that both starts and ends on the dark backdrop (not on the panel, not a drag out of it) closes the detail.
   const pressedOnBackdropRef = useRef(false);
 
-  // Esc closes the detail wherever it is scrolled to.
+  // 사진 크게 보기: every photo of the detail in the order it shows them (대표 사진, 시공 전, then each space's photos).
+  const viewerPhotoSrc = (url: string) => optimizedImage(url, 1600, 85);
+  const viewerPhotos: LightboxPhoto[] = [
+    ...(project.mainImage ? [{ src: viewerPhotoSrc(project.mainImage), alt: project.mainImageAlt || project.title, caption: '대표 사진' }] : []),
+    ...(project.beforeImage ? [{ src: viewerPhotoSrc(project.beforeImage), alt: `${project.title} 시공 전`, caption: '시공 전' }] : []),
+    ...imageGroups.flatMap((group) =>
+      group.images.map((image) => ({ src: viewerPhotoSrc(image.url || ''), alt: image.alt || project.title, caption: group.title })),
+    ),
+  ];
+  const beforeViewerIndex = project.mainImage ? 1 : 0;
+  const groupViewerStarts = imageGroups.reduce<number[]>(
+    (starts, group, groupIndex) => [...starts, groupIndex === 0 ? beforeViewerIndex + (project.beforeImage ? 1 : 0) : starts[groupIndex - 1] + imageGroups[groupIndex - 1].images.length],
+    [],
+  );
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const viewerOpenerRef = useRef<HTMLElement | null>(null);
+  const openViewer = (index: number, opener: HTMLElement) => {
+    if (!viewerPhotos[index]) return;
+    viewerOpenerRef.current = opener;
+    pushPhotoViewerEntry();
+    setViewerIndex(index);
+  };
+  const viewerClosed = () => {
+    setViewerIndex(null);
+    viewerOpenerRef.current?.focus();
+  };
+  // 이 사례처럼 상담 신청 is a link to /consultation (so it renders like 전화 상담 beside it, see globals.css on <button>),
+  // but a plain click fills the form on this page instead. A click with a modifier key opens the link as usual.
+  const consultClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onConsult();
+  };
+
+  // Esc closes the detail wherever it is scrolled to; while a photo is open full screen, Esc closes only that.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && viewerIndex === null) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, viewerIndex]);
 
   return (
     <div
@@ -3326,17 +3474,26 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
         <div className="grid gap-8 p-5 md:p-8">
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="min-w-0 overflow-hidden rounded-[10px] bg-[#ded7cc]">
+              {/* The photo buttons show keyboard focus as an outline drawn inside them, over the photo: a ring around them would be
+                  cut off by the rounded frame, and one painted inside them would sit under the photo. */}
               {project.mainImage ? (
-                <img
-                  src={optimizedImage(project.mainImage, 1200, 84)}
-                  srcSet={responsiveImageSrcSet(project.mainImage, [640, 960, 1200], 84)}
-                  sizes="(max-width: 1023px) 100vw, 60vw"
-                  width={1500}
-                  height={844}
-                  alt={project.mainImageAlt || project.title}
-                  className="block aspect-video w-full object-cover"
-                  style={{ objectPosition: imageObjectPosition(project.mainImagePosition, project.mainImagePositionX, project.mainImagePositionY) }}
-                />
+                <button
+                  type="button"
+                  onClick={(event) => openViewer(0, event.currentTarget)}
+                  aria-label="대표 사진 크게 보기"
+                  className="block w-full cursor-zoom-in rounded-[10px] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#171512]"
+                >
+                  <img
+                    src={optimizedImage(project.mainImage, 1200, 84)}
+                    srcSet={responsiveImageSrcSet(project.mainImage, [640, 960, 1200], 84)}
+                    sizes="(max-width: 1023px) 100vw, 60vw"
+                    width={1500}
+                    height={844}
+                    alt={project.mainImageAlt || project.title}
+                    className="block aspect-video w-full object-cover"
+                    style={{ objectPosition: imageObjectPosition(project.mainImagePosition, project.mainImagePositionX, project.mainImagePositionY) }}
+                  />
+                </button>
               ) : (
                 <div className="flex aspect-video items-center justify-center text-[#8d8578]">
                   <Camera size={48} />
@@ -3362,7 +3519,7 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
                     href={project.blogUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn btn-primary hover-shine self-start px-5 py-3 text-sm font-bold"
+                    className="btn-link self-start text-sm text-[#514c43] transition hover:text-[#171512]"
                   >
                     블로그에서 자세히 보기
                     <ArrowUpRight size={16} className="shrink-0" />
@@ -3381,16 +3538,33 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
             <section>
               <h3 className="mb-4 text-xl font-semibold">시공 전 사진</h3>
               <div className="overflow-hidden rounded-[10px] bg-[#ded7cc]">
-                <img src={optimizedImage(project.beforeImage, 1200, 84)} width={1500} height={1000} alt={`${project.title} 시공 전`} className="max-h-[72vh] w-full object-contain" loading="lazy" />
+                <button
+                  type="button"
+                  onClick={(event) => openViewer(beforeViewerIndex, event.currentTarget)}
+                  aria-label="시공 전 사진 크게 보기"
+                  className="block w-full cursor-zoom-in rounded-[10px] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#171512]"
+                >
+                  <img src={optimizedImage(project.beforeImage, 1200, 84)} width={1500} height={1000} alt={`${project.title} 시공 전`} className="max-h-[72vh] w-full object-contain" loading="lazy" />
+                </button>
               </div>
             </section>
           )}
 
-          {detailImageCount > 0 && (
+          {/* Opened from the first HTML before the browser's load has brought the detail photos: a note in their place. */}
+          {detailPhotos === 'loading' && (
+            <section aria-busy="true">
+              <h3 className="mb-4 text-xl font-semibold">상세 사진</h3>
+              <p role="status" className="rounded-[10px] bg-[#f3eee6] px-5 py-10 text-center text-sm text-[#625d54]">
+                사진을 불러오는 중입니다
+              </p>
+            </section>
+          )}
+
+          {detailPhotos === 'photos' && (
             <section>
               <h3 className="mb-4 text-xl font-semibold">상세 사진</h3>
               <div className="grid gap-8">
-                {imageGroups.map((group) => (
+                {imageGroups.map((group, groupIndex) => (
                   <div key={group.roomType} className="min-w-0">
                     <div className="mb-4 flex items-center gap-3">
                       <span className="h-px flex-1 bg-[#d8d1c5]" />
@@ -3400,14 +3574,56 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
                       </h4>
                       <span className="h-px flex-1 bg-[#d8d1c5]" />
                     </div>
-                    <ProjectImageSlider group={group} projectTitle={project.title} />
+                    <ProjectImageSlider
+                      group={group}
+                      projectTitle={project.title}
+                      onOpen={(imageIndex, opener) => openViewer(groupViewerStarts[groupIndex] + imageIndex, opener)}
+                    />
                   </div>
                 ))}
               </div>
             </section>
           )}
+
+          {/* Desktop: the consultation block at the end of the detail. Phones get the bar below instead. */}
+          <section
+            aria-labelledby="project-consult-title"
+            className="hidden flex-wrap items-center justify-between gap-6 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-8 md:flex"
+          >
+            <div className="min-w-0">
+              <h3 id="project-consult-title" className="text-xl font-semibold">이 사례처럼 진행하고 싶으신가요?</h3>
+              <p className="mt-2 leading-7 text-[#625d54]">상담 신청서에 이 사례를 미리 적어 드립니다.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <a href={`tel:${phone}`} className="btn btn-secondary px-5 py-3">
+                <Phone size={18} />
+                전화 상담
+                <span className="font-medium text-[#625d54]">{phone}</span>
+              </a>
+              <a href="/consultation" onClick={consultClick} className="btn btn-primary hover-shine px-6 py-3">
+                이 사례처럼 상담 신청
+                <ArrowRight size={18} />
+              </a>
+            </div>
+          </section>
+        </div>
+
+        {/* Phones: a consultation bar that stays at the bottom of the screen while the detail scrolls. It is sticky inside
+            the panel, like the header with the close button at the top, so it ends with the panel. */}
+        <div className="sticky -bottom-6 z-10 border-t border-[#eadfcd] bg-[#fffdf8]/96 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_30px_rgba(23,21,18,0.08)] backdrop-blur md:hidden">
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <a href={`tel:${phone}`} aria-label={`전화 상담 ${phone}`} className="btn btn-secondary h-[50px] border-[#d8d1c5] px-4 text-[15px] font-bold">
+              <Phone size={18} />
+              전화 상담
+            </a>
+            <a href="/consultation" onClick={consultClick} className="btn btn-primary h-[50px] px-3 text-[15px] font-bold">
+              이 사례처럼 상담 신청
+            </a>
+          </div>
         </div>
       </div>
+
+      {viewerIndex !== null && <PhotoLightbox photos={viewerPhotos} startIndex={viewerIndex} onClosed={viewerClosed} />}
     </div>
   );
 }
@@ -3415,9 +3631,12 @@ function ProjectModal({ project, onClose }: { project: Project; onClose: () => v
 function ProjectImageSlider({
   group,
   projectTitle,
+  onOpen,
 }: {
   group: { roomType: string; title: string; images: GalleryImage[] };
   projectTitle: string;
+  // Opens 사진 크게 보기 at this space's photo; the opener gets focus back when it closes.
+  onOpen: (imageIndex: number, opener: HTMLElement) => void;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const activeImage = group.images[Math.min(activeIndex, group.images.length - 1)];
@@ -3440,16 +3659,24 @@ function ProjectImageSlider({
   return (
     <figure className="overflow-hidden rounded-[10px] bg-white shadow-sm">
       <div className="relative flex aspect-[4/3] items-center justify-center bg-[#f6f1e8]">
-        <img
-          src={optimizedImage(activeImage.url, 1200, 84)}
-          srcSet={responsiveImageSrcSet(activeImage.url, [640, 960, 1200], 84)}
-          sizes="(max-width: 767px) 100vw, 1100px"
-          width={1400}
-          height={1050}
-          alt={activeImage.alt || projectTitle}
-          className="block h-full w-full object-contain"
-          loading="lazy"
-        />
+        {/* The photo opens 사진 크게 보기; the ‹ › strips and the dots on top of it still move within this space. */}
+        <button
+          type="button"
+          onClick={(event) => onOpen(Math.min(activeIndex, group.images.length - 1), event.currentTarget)}
+          aria-label={`${group.title} 사진 크게 보기`}
+          className="block h-full w-full cursor-zoom-in rounded-[10px] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#171512]"
+        >
+          <img
+            src={optimizedImage(activeImage.url, 1200, 84)}
+            srcSet={responsiveImageSrcSet(activeImage.url, [640, 960, 1200], 84)}
+            sizes="(max-width: 767px) 100vw, 1100px"
+            width={1400}
+            height={1050}
+            alt={activeImage.alt || projectTitle}
+            className="block h-full w-full object-contain"
+            loading="lazy"
+          />
+        </button>
         {canSlide && (
           <>
             <button
