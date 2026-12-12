@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import WeveDesignLanding from '@/app/lib/weve-design-landing';
-import { getProjectBySlug, getProjects } from '@/app/lib/portfolio-data';
+import { getInitialPortfolio, getProjectBySlug, getProjects } from '@/app/lib/portfolio-data';
 import { absoluteUrl, canonicalRedirectPath, findProjectByOldSlug, projectDetailText, projectPath, projectSlug, siteUrl } from '@/app/lib/seo-utils';
 
 type PageProps = {
@@ -104,7 +104,7 @@ export default async function PortfolioDetailPage({ params }: PageProps) {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(portfolioJsonLd) }} />
-      <WeveDesignLanding initialProject={project} />
+      <WeveDesignLanding initialProject={project} initialPortfolio={await getInitialPortfolio()} />
     </>
   );
 }

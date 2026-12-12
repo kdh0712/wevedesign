@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import WeveDesignLanding from '@/app/lib/weve-design-landing';
+import { getInitialPortfolio } from '@/app/lib/portfolio-data';
 
 export type SectionKey = 'statement' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
 
@@ -55,6 +56,7 @@ export function sectionMetadata(section: SectionKey): Metadata {
   };
 }
 
-export function SectionPage({ section }: { section: SectionKey }) {
-  return <WeveDesignLanding initialSection={section} />;
+// A server component: the projects load here so the first HTML already has the cards (cached as in portfolio-data.ts).
+export async function SectionPage({ section }: { section: SectionKey }) {
+  return <WeveDesignLanding initialSection={section} initialPortfolio={await getInitialPortfolio()} />;
 }

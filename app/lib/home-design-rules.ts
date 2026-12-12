@@ -26,6 +26,16 @@ export function contactBarVisible(state: {
 }
 
 /**
+ * What a project list shows. The server puts the projects in the first HTML, but if it could not, the list is empty
+ * until the browser has loaded them: that is a skeleton, not '준비 중인 시공 사례가 없습니다', which shows only once the
+ * list has really loaded and is empty. A failed load stays a skeleton rather than claiming there are no projects.
+ */
+export function projectListState(state: { loaded: boolean; count: number }): 'cards' | 'loading' | 'empty' {
+  if (state.count > 0) return 'cards';
+  return state.loaded ? 'empty' : 'loading';
+}
+
+/**
  * 사례 상세의 '이 사례처럼 상담 신청' fills the first survey answer (공간 종류) from the project's category, but only when
  * the match is certain. A wrong space sends the customer down the wrong questions (주거 or 상업), so anything unsure stays
  * unselected. The live categories are 아파트 (slug '1'), 주택 (slug '2'), 상가 and 사무실; 주택 could be 단독주택, 빌라

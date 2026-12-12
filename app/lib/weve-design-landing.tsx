@@ -30,7 +30,7 @@ import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
-import { consultationSpaceForCategory, contactBarVisible, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
+import { consultationSpaceForCategory, contactBarVisible, projectListState, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
 import { consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
@@ -685,10 +685,22 @@ const imageObjectPosition = (value?: string, x?: number, y?: number) => {
 
 type LandingSection = 'home' | 'statement' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
 
+// Projects and categories the server page loaded for the first HTML (without detail photos). null or missing when it
+// could not load them; the browser then loads them, as it also does to refresh them.
+export type InitialPortfolio = { projects: Project[]; categories: Category[] };
+
 type WeveDesignLandingProps = {
   initialProject?: Project;
+  initialPortfolio?: InitialPortfolio | null;
   initialSection?: LandingSection;
   initialViewMode?: 'main' | 'portfolio';
+};
+
+// The list to start with: the server's list, with a project page's own project (which has its photos) in its place.
+const firstProjects = (list: Project[] | undefined, project: Project | undefined): Project[] => {
+  if (!list) return project ? [project] : [];
+  if (!project) return list;
+  return list.some((item) => item.id === project.id) ? list.map((item) => (item.id === project.id ? project : item)) : [project, ...list];
 };
 
 const sectionPaths: Record<LandingSection, string> = {
@@ -717,16 +729,19 @@ const sectionBreadcrumbNames: Record<LandingSection, string> = {
 
 export default function WeveDesignLanding({
   initialProject,
+  initialPortfolio,
   initialSection = 'home',
   initialViewMode = 'main',
 }: WeveDesignLandingProps = {}) {
   const isDirectConsultation = initialSection === 'contact';
   const [viewMode, setViewMode] = useState<'main' | 'portfolio'>(initialViewMode);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProject?.id || null);
-  const [projects, setProjects] = useState<Project[]>(initialProject ? [initialProject] : []);
+  const [projects, setProjects] = useState<Project[]>(() => firstProjects(initialPortfolio?.projects, initialProject));
+  // True once the project list has really arrived: from the server page, or from the browser's own load below.
+  const [projectsLoaded, setProjectsLoaded] = useState(Boolean(initialPortfolio));
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [sectionNavigationReady, setSectionNavigationReady] = useState(initialSection === 'home' || initialViewMode === 'portfolio');
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(initialPortfolio?.categories || []);
   const [filter, setFilter] = useState('all');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'home' | 'about' | 'portfolio' | 'location' | 'contact'>('home');
@@ -924,6 +939,7 @@ export default function WeveDesignLanding({
 
         if (!response.ok) throw new Error(data.error || 'Portfolio request failed.');
         setProjects(data.projects || (initialProject ? [initialProject] : []));
+        setProjectsLoaded(true);
         setCategories(data.categories || []);
         setSettings({ ...defaultSettings, ...(data.settings || {}) });
       } catch (error) {
@@ -1066,6 +1082,8 @@ export default function WeveDesignLanding({
     [featuredProjects],
   );
   const projectMarqueeDuration = `${Math.max(featuredProjects.length, 1) * 8.5}s`;
+  const portfolioListState = projectListState({ loaded: projectsLoaded, count: filteredProjects.length });
+  const featuredListState = projectListState({ loaded: projectsLoaded, count: featuredProjects.length });
   const categoriesWithCounts = useMemo(
     () =>
       categories.map((category) => ({
@@ -1551,11 +1569,13 @@ export default function WeveDesignLanding({
               ))}
             </div>
 
-            <section className="mt-16 grid gap-x-7 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+            <section className="mt-16 grid gap-x-7 gap-y-12 md:grid-cols-2 lg:grid-cols-3" aria-busy={portfolioListState === 'loading' || undefined}>
               {filteredProjects.map((project) => (
                 <PortfolioGalleryCard key={project.id} project={project} onClick={() => openProject(project)} />
               ))}
-              {filteredProjects.length === 0 && (
+              {portfolioListState === 'loading' &&
+                Array.from({ length: 6 }, (_, index) => <PortfolioGalleryCardSkeleton key={index} />)}
+              {portfolioListState === 'empty' && (
                 <div className="col-span-full border border-dashed border-[#cfc6b8] bg-white p-10 text-center text-[#625d54]">
                   준비 중인 시공 사례가 없습니다.
                 </div>
@@ -1792,7 +1812,7 @@ export default function WeveDesignLanding({
               </button>
             </div>
 
-            <div className="project-marquee -mx-4 overflow-hidden px-4 pb-4 md:-mx-8 md:px-8">
+            <div className="project-marquee -mx-4 overflow-hidden px-4 pb-4 md:-mx-8 md:px-8" aria-busy={featuredListState === 'loading' || undefined}>
               <div
                 className={`flex items-stretch gap-5 ${featuredProjects.length > 1 ? 'project-marquee-track' : ''}`}
                 style={{ '--project-marquee-duration': projectMarqueeDuration } as React.CSSProperties}
@@ -1805,8 +1825,14 @@ export default function WeveDesignLanding({
                     />
                   </div>
                 ))}
+                {featuredListState === 'loading' &&
+                  Array.from({ length: 3 }, (_, index) => (
+                    <div key={index} className="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]">
+                      <ProjectCardSkeleton />
+                    </div>
+                  ))}
               </div>
-              {featuredProjects.length === 0 && (
+              {featuredListState === 'empty' && (
                 <div className="border border-dashed border-[#cfc6b8] bg-white p-10 text-[#625d54]">
                   준비 중인 시공 사례가 없습니다.
                 </div>
@@ -3197,6 +3223,32 @@ function PortfolioGalleryCard({ project, onClick }: { project: Project; onClick:
         </div>
       </div>
     </a>
+  );
+}
+
+// Placeholders the size of the cards, shown only while a list that the server could not send is loading (projectListState).
+function PortfolioGalleryCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="block w-full animate-pulse motion-reduce:animate-none">
+      <div className="aspect-[4/3] bg-[#ede6da]" />
+      <div className="border-b border-[#d8d1c5] bg-[#fffdf8] px-1 py-5">
+        <div className="h-5 w-16 rounded bg-[#ede6da]" />
+        <div className="mt-2 h-7 w-2/3 rounded bg-[#ede6da]" />
+        <div className="mt-3 h-5 w-1/3 rounded bg-[#f3eee6]" />
+      </div>
+    </div>
+  );
+}
+
+function ProjectCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex h-full w-full animate-pulse flex-col overflow-hidden rounded-[10px] bg-white motion-reduce:animate-none">
+      <div className="aspect-[4/3] bg-[#ede6da]" />
+      <div className="flex min-h-32 flex-1 flex-col justify-between p-5">
+        <div className="h-7 w-2/3 rounded bg-[#ede6da]" />
+        <div className="mt-4 h-5 w-1/3 rounded bg-[#f3eee6]" />
+      </div>
+    </div>
   );
 }
 

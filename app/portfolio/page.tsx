@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import WeveDesignLanding from '@/app/lib/weve-design-landing';
+import { getInitialPortfolio } from '@/app/lib/portfolio-data';
 
 export const metadata: Metadata = {
   title: '인테리어 시공 사례',
@@ -7,6 +8,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/portfolio' },
 };
 
-export default function PortfolioPage() {
-  return <WeveDesignLanding initialViewMode="portfolio" />;
+export const revalidate = 60;
+
+// The projects load here so the first HTML already has the cards.
+export default async function PortfolioPage() {
+  return <WeveDesignLanding initialViewMode="portfolio" initialPortfolio={await getInitialPortfolio()} />;
 }
