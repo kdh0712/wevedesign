@@ -4,7 +4,7 @@
 // customer's other sites) is decided by the caller after onSave.
 import { useId, useRef, useState } from 'react';
 import type { NewCustomerFields } from './customer-picker';
-import { FieldError, invalidFieldClass } from './field-error';
+import { FieldError, focusField, invalidFieldClass } from './field-error';
 import type { Customer } from './office-types';
 import { formatPhoneNumber } from './office-ui';
 
@@ -38,7 +38,7 @@ export function CustomerEditDialog({
   const submit = () => {
     if (!fields.name.trim()) {
       setError('고객 이름을 입력해 주세요.');
-      nameRef.current?.focus();
+      focusField(nameRef.current);
       return;
     }
     onSave({ name: fields.name.trim(), phone: fields.phone.trim(), chatRoomUrl: fields.chatRoomUrl.trim(), memo: fields.memo.trim() });

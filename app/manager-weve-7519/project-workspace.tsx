@@ -17,7 +17,7 @@ import {
   type ProjectFormField,
   type ProjectFormInput,
 } from '../lib/project-form';
-import { FieldError, invalidFieldClass } from './field-error';
+import { FieldError, focusField, invalidFieldClass } from './field-error';
 import { Panel } from './office-ui';
 import { afterUploadSelection, type UploadResult } from '../lib/project-upload-rules';
 import { moveInOrder, sortProjectsByOrder } from '../lib/project-order';
@@ -102,7 +102,7 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
   useEffect(() => {
     if (busy || !problem || !focusProblemRef.current) return;
     focusProblemRef.current = false;
-    (problem.field === 'title' ? titleRef : problem.field === 'categoryId' ? categoryRef : areaRef).current?.focus();
+    focusField((problem.field === 'title' ? titleRef : problem.field === 'categoryId' ? categoryRef : areaRef).current);
   }, [busy, problem]);
   const invalidProps = (field: ProjectFormField) =>
     problem?.field === field ? { 'aria-invalid': true, 'aria-describedby': problemId } : {};

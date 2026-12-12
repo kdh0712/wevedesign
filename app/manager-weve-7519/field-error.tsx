@@ -11,3 +11,16 @@ export function FieldError({ id, text }: { id: string; text: string }) {
     </p>
   );
 }
+
+// Moves focus to a refused field and brings it to the middle of the screen. A phone scrolls a focused input into view
+// by itself, and on this page (drawn at [zoom:0.9]) it can overshoot and leave the field just above the screen, so the
+// position is checked again once that scroll has settled.
+export function focusField(element: HTMLElement | null | undefined) {
+  if (!element) return;
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({ block: 'center' });
+  window.setTimeout(() => {
+    const box = element.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) element.scrollIntoView({ block: 'center' });
+  }, 600);
+}

@@ -12,7 +12,7 @@ import {
   type SiteFormValues,
 } from '../lib/customer-match';
 import { CustomerPicker, unconfirmedSamePhone, type PickedCustomer } from './customer-picker';
-import { FieldError, invalidFieldClass } from './field-error';
+import { FieldError, focusField, invalidFieldClass } from './field-error';
 import type { Customer, Site } from './office-types';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
 
@@ -98,7 +98,7 @@ export function CustomerSiteForm({
   const refuse = (field: 'title' | 'customer', text: string) => {
     setError(text);
     setProblem({ field, text });
-    (field === 'title' ? titleRef : customerFieldRef).current?.focus();
+    focusField((field === 'title' ? titleRef : customerFieldRef).current);
   };
   // The customer before "다른 고객으로 바꾸기", restored by [취소].
   const beforeChoosing = useRef<PickedCustomer | null>(null);

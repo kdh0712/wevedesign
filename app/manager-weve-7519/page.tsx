@@ -73,7 +73,7 @@ import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
 import { latestToastText } from '../lib/manager-toast';
 import { ToastRegion, useToasts } from './toast';
-import { FieldError, invalidFieldClass } from './field-error';
+import { FieldError, focusField, invalidFieldClass } from './field-error';
 import { REPORT_DELETE_FAILED, REPORT_SAVE_FAILED, addReportRecords, removeReportRecord, type DailyReportRecord } from '../lib/report-history';
 import { reportCloseQuestion, reportInputSnapshot, reportInputUnsaved, type ReportInputSnapshot } from '../lib/daily-report-close';
 import { addReportHistory, loadReportHistory, removeReportHistory } from './report-history-store';
@@ -3979,12 +3979,12 @@ function DailyReportModal({
   const generateReportImage = async () => {
     if (!workDetail.trim()) {
       setInputProblem('workDetail');
-      workDetailRef.current?.focus();
+      focusField(workDetailRef.current);
       return;
     }
     if (photos.length === 0) {
       setInputProblem('photos');
-      photoInputRef.current?.focus();
+      focusField(photoInputRef.current);
       return;
     }
     setInputProblem(null);
