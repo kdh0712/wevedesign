@@ -326,7 +326,7 @@ const defaultSettings: Required<SiteSettings> = {
   consultationTimelineQuestion: '인테리어가 언제 시작되길 희망하시나요?',
   consultationTimelineOptions: '1개월 이내\n2개월 이내\n3개월 이내\n3개월 이후\n6개월 이후',
   consultationPrivacyText:
-    '수집 항목: 이름, 연락처, 시공 주소, 상담 설문 답변, 요청사항\n수집 목적: 인테리어 상담, 실측 및 견적 안내, 고객 문의 응대\n보유 기간: 상담 완료 후 1년 또는 고객 삭제 요청 시까지\n제공받는 자: WEVE DESIGN 상담 및 시공 담당자\n동의를 거부할 권리가 있으나, 동의하지 않을 경우 상담 신청이 제한될 수 있습니다.',
+    '위브디자인은 상담 신청을 받기 위해 아래와 같이 개인정보를 수집·이용합니다.\n\n수집 항목: 이름, 휴대폰번호, 시공 주소(우편번호, 주소, 상세 주소), 상담 설문 답변(공간 종류, 평수, 현재 상태, 인테리어 이유, 예산, 희망 시작 시기), 요청사항\n이용 목적: 인테리어 상담, 실측 및 견적 안내, 고객 문의 응대\n보유 기간: 상담 완료 후 1년 또는 정보주체의 삭제 요청 시까지 보유하며, 관련 법령에 별도 보존 의무가 있는 경우 해당 기간을 따릅니다.\n동의를 거부할 권리: 개인정보 수집·이용에 동의하지 않으실 수 있습니다. 다만 동의하지 않으시면 상담 신청을 하실 수 없습니다.',
   consultationSurveyConfig: '',
   kakaoUrl: '',
   kakaoChannelManagerUrl: '',
@@ -2364,7 +2364,7 @@ export default function WeveDesignLanding({
                             onChange={handleChange}
                             className="h-5 w-5 accent-[#171512]"
                           />
-                          <span><span className="text-red-500">(필수)</span> 개인정보 제3자 제공 동의</span>
+                          <span><span className="text-red-500">(필수)</span> 개인정보 수집·이용 동의</span>
                         </label>
                         <button
                           type="button"
@@ -2414,7 +2414,7 @@ export default function WeveDesignLanding({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#8f6f43]">Privacy</p>
-                <h3 className="mt-2 text-2xl font-semibold">개인정보 제3자 제공 동의</h3>
+                <h3 className="mt-2 text-2xl font-semibold">개인정보 수집·이용 동의</h3>
               </div>
               <button
                 type="button"
