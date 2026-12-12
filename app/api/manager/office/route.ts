@@ -24,6 +24,7 @@ import {
   estimatesToRestoreWithSite,
   estimatesToTrashWithSite,
   restoreSiteWithEstimates,
+  sweepLiveEstimates,
   trashSiteWithEstimates,
 } from '../../../lib/site-estimate-trash';
 import {
@@ -41,6 +42,7 @@ import {
   saveOfficeRecordToFirestoreWithPrevious,
   setOfficeRecordTrashInFirestore,
   setSiteEstimateTrashFieldsInFirestore,
+  setSiteTrashFieldsInFirestore,
   shouldUseFirestoreErp,
   type PrivateOfficeType,
 } from '../firestore';
@@ -125,9 +127,10 @@ const publicQuery = `{
 }`;
 
 const trashProjection = '{ _id, name, phone, title, customerName, projectTitle, amount, itemName, deletedAt, deletedBy, createdAt }';
-// A site row also says how many estimate versions went to the 휴지통 with it (app/lib/site-estimate-trash.ts).
+// A site row also says how many estimate versions went to the 휴지통 with it and how many 영구 삭제 removes with it
+// (app/lib/site-estimate-trash.ts).
 const siteTrashProjection =
-  '{ _id, name, phone, title, customerName, projectTitle, amount, itemName, deletedAt, deletedBy, createdAt, "trashedEstimateCount": count(*[_type == "siteEstimate" && trashedWithSite == ^._id && defined(deletedAt)]) }';
+  '{ _id, name, phone, title, customerName, projectTitle, amount, itemName, deletedAt, deletedBy, createdAt, "trashedEstimateCount": count(*[_type == "siteEstimate" && trashedWithSite == ^._id && defined(deletedAt)]), "siteEstimateCount": count(*[_type == "siteEstimate" && (siteId == ^._id || trashedWithSite == ^._id)]) }';
 
 const trashQuery = `{
   "consultations": *[_type == "officeConsultation" && defined(deletedAt)] | order(deletedAt desc)[0...200] ${trashProjection},
@@ -631,9 +634,9 @@ export async function DELETE(request: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      // The estimate versions that went to the 휴지통 with the site are deleted first, so one that fails leaves the site in
-      // the 휴지통 and another 영구 삭제 finishes (app/lib/site-estimate-trash.ts).
-      const estimateIds = estimatesToDeleteWithSite(await readSiteEstimateRows(request, id, 'trashedWithSite', useFirestore), id);
+      // Every estimate version of the site (the ones that went to the 휴지통 with it and any left live) is deleted first, so
+      // one that fails leaves the site in the 휴지통 and another 영구 삭제 finishes (app/lib/site-estimate-trash.ts).
+      const estimateIds = estimatesToDeleteWithSite(await readSiteEstimateRows(request, id, 'siteId', useFirestore), id);
       const result = await deleteSiteForeverWithEstimates({
         estimateIds,
         deleteEstimate: (estimateId) => (useFirestore ? deleteEstimateFromFirestore(request, estimateId) : managerClient.delete(estimateId)),
@@ -652,7 +655,7 @@ export async function DELETE(request: Request) {
       deletedBy: (access.session.name || access.session.loginId).slice(0, 80),
     };
 
-    if (type === 'site') return await trashSiteAndEstimates(request, id, existing, trash, useFirestore);
+    if (type === 'site') return await trashSiteAndEstimates(request, id, trash, useFirestore);
 
     if (useFirestore) await setOfficeRecordTrashInFirestore(request, type, id, existing, trash);
     else await managerClient.patch(id).set(trash).commit();
@@ -835,34 +838,54 @@ async function readSiteEstimateCount(request: Request, session: Parameters<typeo
 
 // 현장 → 휴지통 with its live estimate versions: each gets the site's deletedAt and deletedBy and trashedWithSite = the site.
 // Sanity: one transaction. Firestore: the versions first, then the site; if the site (or a version) cannot be written the
-// versions already moved are put back (trashSiteWithEstimates explains the order).
+// versions tried are put back (trashSiteWithEstimates explains the order). On both paths a version saved while this ran is
+// moved afterwards too (sweepLiveEstimates).
 async function trashSiteAndEstimates(
   request: Request,
   siteId: string,
-  existing: Record<string, unknown>,
   trash: { deletedAt: string; deletedBy: string },
   useFirestore: boolean,
 ) {
-  const estimateIds = estimatesToTrashWithSite(await readSiteEstimateRows(request, siteId, 'siteId', useFirestore), siteId);
+  const liveEstimateIds = async () => estimatesToTrashWithSite(await readSiteEstimateRows(request, siteId, 'siteId', useFirestore), siteId);
+  const estimateIds = await liveEstimateIds();
   if (!useFirestore) {
     const transaction = managerClient.transaction();
     for (const estimateId of estimateIds) transaction.patch(estimateId, (patch) => patch.set(estimateTrashFields(trash, siteId)));
     transaction.patch(siteId, (patch) => patch.set(trash));
     await transaction.commit();
-    return NextResponse.json({ ok: true, ...trash, estimates: estimateIds.length });
+    const sweep = await sweepLiveEstimates({
+      liveEstimateIds,
+      trashEstimate: (estimateId) => managerClient.patch(estimateId).set(estimateTrashFields(trash, siteId)).commit(),
+    });
+    logSiteTrashLeftovers(siteId, sweep);
+    return NextResponse.json({ ok: true, ...trash, estimates: estimateIds.length + sweep.swept });
   }
 
   const result = await trashSiteWithEstimates({
     estimateIds,
     trashEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateTrashFields(trash, siteId)),
     untrashEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateRestoreFields()),
-    trashSite: () => setOfficeRecordTrashInFirestore(request, 'site', siteId, existing, trash),
+    trashSite: () => setSiteTrashFieldsInFirestore(request, siteId, trash),
+    siteIsTrashed: async () => Boolean((await getOfficeRecordFromFirestore(request, 'site', siteId))?.deletedAt),
+    liveEstimateIds,
   });
   if (!result.ok) {
     console.error('Site trash failed:', result.cause, result.stillHidden.length ? `versions left in the 휴지통: ${result.stillHidden.join(', ')}` : '');
     return NextResponse.json({ error: result.error }, { status: 500 });
   }
+  logSiteTrashLeftovers(siteId, result);
   return NextResponse.json({ ok: true, ...trash, estimates: result.estimates });
+}
+
+// The site is in the 휴지통 either way, so these are only logged; 영구 삭제 removes a version left live with the site.
+function logSiteTrashLeftovers(siteId: string, outcome: { siteWriteError?: unknown; unswept?: string[]; sweepError?: unknown }) {
+  if (outcome.siteWriteError) {
+    console.warn(`Site ${siteId}: the trash write answered with an error, but the site is in the 휴지통:`, outcome.siteWriteError);
+  }
+  if (outcome.sweepError) {
+    const ids = outcome.unswept?.length ? `: ${outcome.unswept.join(', ')}` : '';
+    console.error(`Site ${siteId} is in the 휴지통, but estimate versions saved meanwhile may still be live${ids}`, outcome.sweepError);
+  }
 }
 
 // 복구 of a site: the site, then exactly the versions marked trashedWithSite = the site. On a site that is already live it
@@ -880,7 +903,7 @@ async function restoreSiteAndEstimates(request: Request, siteId: string, existin
   const result = await restoreSiteWithEstimates({
     siteTrashed: Boolean(existing.deletedAt),
     estimateIds,
-    restoreSite: () => setOfficeRecordTrashInFirestore(request, 'site', siteId, existing, null),
+    restoreSite: () => setSiteTrashFieldsInFirestore(request, siteId, null),
     restoreEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateRestoreFields()),
   });
   if (!result.ok) {

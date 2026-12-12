@@ -4,7 +4,7 @@
 import { hasAnyPermission, type ManagerIdentity } from './manager-permissions.ts';
 import { isOfficeRecordId } from './mobile-overview.ts';
 import { siteStage } from './site-folders.ts';
-import { isActiveEstimate } from './site-estimate-trash.ts';
+import { estimateLocksReceipts } from './site-estimate-trash.ts';
 import type { ProgressPhotoView, StoredProgressPhoto } from './site-progress.ts';
 
 export const SITE_RECEIPTS_COLLECTION = 'siteReceipts';
@@ -241,11 +241,12 @@ export function receiptIdsOfWorkLines(workLinesJson: unknown): string[] {
   });
 }
 
-// A receipt is locked once any saved, live estimate version (of the site, when given) has a work line made from it.
+// A receipt is locked once any saved estimate version (of the site, when given) has a work line made from it: a live
+// version, or one in the 휴지통 with its site, which 복구 brings back as it was (estimateLocksReceipts).
 export function lockedReceiptIds(estimates: ReadonlyArray<Record<string, unknown>>, siteId?: string): Set<string> {
   const ids = new Set<string>();
   for (const estimate of estimates) {
-    if (!isActiveEstimate(estimate)) continue;
+    if (!estimateLocksReceipts(estimate)) continue;
     if (siteId !== undefined && estimate.siteId !== siteId) continue;
     for (const id of receiptIdsOfWorkLines(estimate.workLinesJson)) ids.add(id);
   }

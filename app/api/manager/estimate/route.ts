@@ -48,7 +48,7 @@ import {
   type MaterialSettings,
   type MaterialSettingsChange,
 } from '../../../lib/estimate-save-safety';
-import { TRASHED_SITE_ESTIMATE_DELETE_REFUSED, TRASHED_SITE_ESTIMATE_SAVE_REFUSED, isActiveEstimate } from '../../../lib/site-estimate-trash';
+import { TRASHED_SITE_ESTIMATE_DELETE_REFUSED, TRASHED_SITE_ESTIMATE_SAVE_REFUSED, isActiveEstimate, newEstimateSiteRefusal } from '../../../lib/site-estimate-trash';
 import { normalizeWorkLines, unseenPhoneLines, workLineTotals } from '../../../lib/estimate-work-lines';
 import { normalizeDetailDisplay } from '../../../lib/estimate-detail-display';
 
@@ -483,11 +483,15 @@ async function saveEstimate(body: Record<string, unknown>, request: Request) {
 
   // An existing version saves only if it is still what the editor loaded (baseUpdatedAt); otherwise the page asks
   // whether to save a new version or reload, instead of one computer silently overwriting another's work. A version that
-  // went to the 휴지통 with its site is refused ('trashed'), and so is a new version of a site in the 휴지통.
+  // went to the 휴지통 with its site is refused ('trashed'), and so is a new version of a site in the 휴지통 or of a site
+  // that cannot be found.
   const conflictOf = (stored: { updatedAt?: unknown; deletedAt?: unknown } | null) =>
     estimateSaveConflict(stored, { existingId, baseUpdatedAt: body.baseUpdatedAt });
   const useFirestore = shouldUseFirestoreErp() && canUseFirestoreForRequest(request);
-  if (!existingId && (await isSiteInTrash(request, siteId, useFirestore))) return estimateConflictResponse('trashed');
+  if (!existingId) {
+    const refusal = newEstimateSiteRefusal(await readSiteTrashState(request, siteId, useFirestore));
+    if (refusal) return NextResponse.json({ error: refusal }, { status: refusal === TRASHED_SITE_ESTIMATE_SAVE_REFUSED ? 409 : 404 });
+  }
   // The editor keeps editing what it sent without reloading, so it gets the saved version back the way the list holds
   // it (legacy workbooks inline) and sends its updatedAt as the base of the next save.
   const record = decodeLegacyWorkbooksRecord(doc);
@@ -569,12 +573,12 @@ function estimateConflictResponse(conflict: Exclude<EstimateSaveConflict, ''>) {
   return NextResponse.json({ error: estimateSaveConflictMessage(conflict), conflict }, { status: 409 });
 }
 
-// A site moved to the 휴지통 takes no new estimate versions. A site that cannot be found is left to the save as before.
-async function isSiteInTrash(request: Request, siteId: string, useFirestore: boolean) {
-  const site = useFirestore
+// The site a new version is saved to, as far as newEstimateSiteRefusal needs it: null when it cannot be found (견적 작업
+// always saves to a site from its list), with deletedAt when it is in the 휴지통.
+async function readSiteTrashState(request: Request, siteId: string, useFirestore: boolean): Promise<{ deletedAt?: unknown } | null> {
+  return useFirestore
     ? await getOfficeRecordFromFirestore(request, 'site', siteId)
-    : await managerClient.fetch<{ deletedAt?: string } | null>('*[_type == "officeSite" && _id == $id][0]{deletedAt}', { id: siteId });
-  return Boolean(site?.deletedAt);
+    : await managerClient.fetch<{ deletedAt?: string } | null>('*[_type == "officeSite" && _id == $id][0]{_id, deletedAt}', { id: siteId });
 }
 
 // Sanity answers 409 when ifRevisionId no longer matches or create finds the document already there.

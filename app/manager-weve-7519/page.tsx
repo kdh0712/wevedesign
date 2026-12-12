@@ -287,13 +287,16 @@ type OfficeData = {
 type TrashType = Exclude<OfficeType, 'project'>;
 
 type TrashFields = { deletedAt?: string; deletedBy?: string };
+type SiteTrashCounts = { trashedEstimateCount?: number; siteEstimateCount?: number; partlyRestored?: boolean };
 
 // GET /api/manager/office?view=trash, keyed like OfficeData so the record shapes and name lookup are shared.
 type OfficeTrashData = {
   consultations: Array<Consultation & TrashFields>;
   customers: Array<Customer & TrashFields>;
-  // trashedEstimateCount: the estimate versions that went to the 휴지통 with the site (app/lib/site-estimate-trash.ts).
-  sites: Array<Site & TrashFields & { trashedEstimateCount?: number }>;
+  // trashedEstimateCount: the estimate versions that went to the 휴지통 with the site; siteEstimateCount: every version 영구 삭제
+  // removes with it; partlyRestored: a live site listed only because some versions are still in the 휴지통
+  // (app/lib/site-estimate-trash.ts).
+  sites: Array<Site & TrashFields & SiteTrashCounts>;
   sales: Array<Sale & TrashFields>;
   inventory: Array<InventoryItem & TrashFields>;
   vendors: Array<Vendor & TrashFields>;
@@ -787,7 +790,7 @@ export default function ManagerPage() {
     const lookup = { ...emptyOfficeData, ...trashData };
     return trashGroups
       .flatMap((group) => {
-        const records: Array<{ _id: string; trashedEstimateCount?: number } & TrashFields> = trashData[group.key];
+        const records: Array<{ _id: string } & SiteTrashCounts & TrashFields> = trashData[group.key];
         return records.map((record) => ({
           ...group,
           id: record._id,
@@ -795,6 +798,8 @@ export default function ManagerPage() {
           deletedAt: record.deletedAt,
           deletedBy: record.deletedBy,
           estimateCount: Number(record.trashedEstimateCount || 0),
+          deleteEstimateCount: Number(record.siteEstimateCount || 0),
+          partlyRestored: Boolean(record.partlyRestored),
         }));
       })
       .sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
@@ -1482,7 +1487,7 @@ export default function ManagerPage() {
     const row = trashRows.find((item) => item.id === id && item.type === type);
     const name = row?.name || '';
     const target = `${name ? `'${name}'` : '선택한'} ${officeRecordDeleteLabels[type]}`;
-    if (action === 'permanent' && !window.confirm(trashDeleteForeverConfirmText({ target, isSite: type === 'site', estimateCount: row?.estimateCount }))) return;
+    if (action === 'permanent' && !window.confirm(trashDeleteForeverConfirmText({ target, isSite: type === 'site', estimateCount: row?.deleteEstimateCount }))) return;
 
     setSavingOffice(true);
     try {
@@ -1497,8 +1502,9 @@ export default function ManagerPage() {
       const result = await readJsonResponse<{ error?: string; partial?: boolean }>(response);
 
       if (!response.ok) {
-        // The site came back but not every version: both lists change, and the 휴지통 keeps the site for another 복구.
-        if (result.partial) await Promise.all([loadTrash(), loadOfficeData(password, { silent: true })]);
+        // A site's 복구 or 영구 삭제 may have changed part of it (the site came back but not every version, or some versions
+        // were deleted), so the 휴지통 (and, after 복구, the lists) are read again; the 휴지통 keeps what is left for another try.
+        if (type === 'site') await Promise.all([loadTrash(), action === 'restore' ? loadOfficeData(password, { silent: true }) : null]);
         throw new Error(result.error || (action === 'restore' ? '복구에 실패했습니다.' : '영구 삭제에 실패했습니다.'));
       }
       await Promise.all([loadTrash(), action === 'restore' ? loadOfficeData(password, { silent: true }) : null]);
@@ -2847,14 +2853,17 @@ export default function ManagerPage() {
                       >
                         복구
                       </button>
-                      <button
-                        type="button"
-                        disabled={savingOffice}
-                        onClick={() => updateTrashRecord(row.id, row.type, 'permanent')}
-                        className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600 disabled:opacity-50"
-                      >
-                        영구 삭제
-                      </button>
+                      {/* A live site listed only for its versions still in the 휴지통 can only be restored. */}
+                      {!row.partlyRestored && (
+                        <button
+                          type="button"
+                          disabled={savingOffice}
+                          onClick={() => updateTrashRecord(row.id, row.type, 'permanent')}
+                          className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-600 disabled:opacity-50"
+                        >
+                          영구 삭제
+                        </button>
+                      )}
                     </div>
                   ),
                 }))}

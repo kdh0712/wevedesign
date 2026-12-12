@@ -14,8 +14,8 @@ import {
 // collection, as with siteNotes.
 
 const ESTIMATES_COLLECTION = 'siteEstimates';
-// Locking needs only the work lines, never the prices of the estimate lines.
-const LOCK_FIELDS = ['siteId', 'workLinesJson', 'deletedAt'];
+// Locking needs only the work lines and the trash state, never the prices of the estimate lines.
+const LOCK_FIELDS = ['siteId', 'workLinesJson', 'deletedAt', 'trashedWithSite'];
 
 type Row = Record<string, unknown>;
 
@@ -53,7 +53,8 @@ export async function listReceiptRecordsByCreator(accountId: string): Promise<Ro
   return queryFirestoreCollectionByField<Row>(SITE_RECEIPTS_COLLECTION, 'createdById', accountId);
 }
 
-// The receipts made into a work line of a saved, live estimate version: of one site, or of every site.
+// The receipts made into a work line of a saved estimate version (live, or in the 휴지통 with its site): of one site, or of
+// every site.
 export async function readLockedReceiptIds(siteId?: string): Promise<Set<string>> {
   const estimates = siteId
     ? await queryFirestoreCollectionByField<Row>(ESTIMATES_COLLECTION, 'siteId', siteId)
