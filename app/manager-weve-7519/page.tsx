@@ -74,6 +74,9 @@ import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
 import { latestToastText } from '../lib/manager-toast';
 import { ToastRegion, useToasts } from './toast';
 import { FieldError, invalidFieldClass } from './field-error';
+import { REPORT_DELETE_FAILED, REPORT_SAVE_FAILED, addReportRecords, removeReportRecord, type DailyReportRecord } from '../lib/report-history';
+import { REPORT_CLOSE_CONFIRM, reportCloseCheck, reportInputSnapshot, reportInputUnsaved, type ReportInputSnapshot } from '../lib/daily-report-close';
+import { addReportHistory, loadReportHistory, removeReportHistory } from './report-history-store';
 
 type ManagerApiResponse = {
   error?: string;
@@ -3160,6 +3163,7 @@ export default function ManagerPage() {
             kakaoManagerUrl={homepageSettings.kakaoChannelManagerUrl || homepageSettings.kakaoUrl}
             instagramUrl={homepageSettings.instagramUrl}
             onClose={() => setDailyReportSiteId('')}
+            onStorageError={setError}
             progressAuthHeaders={hasAnyPermission(currentUser, ['sites']) ? () => authHeaders() : undefined}
           />
         )}
@@ -3703,6 +3707,7 @@ function DailyReportModal({
   kakaoManagerUrl,
   instagramUrl,
   onClose,
+  onStorageError,
   progressAuthHeaders,
 }: {
   site: Site;
@@ -3712,22 +3717,13 @@ function DailyReportModal({
   // The 홈페이지 설정's 인스타그램 링크: the account the report image shows.
   instagramUrl?: string;
   onClose: () => void;
+  // Shown as an error message when the report history could not be saved or deleted in this browser.
+  onStorageError: (text: string) => void;
   // Only for accounts that may post to the customer progress page (admin or the sites permission).
   progressAuthHeaders?: () => Record<string, string>;
 }) {
   type ReportPhoto = { id: string; name: string; dataUrl: string; file: File };
-  type DailyReportRecord = {
-    id: string;
-    reportDate: string;
-    title: string;
-    customerName: string;
-    siteTitle: string;
-    workDetail: string;
-    imageDataUrl: string;
-    createdAt: string;
-  };
 
-  const reportStorageKey = `weve-daily-reports-${site._id}`;
   const [reportDate, setReportDate] = useState(() => todayInSeoul());
   const [designer, setDesigner] = useState('김동호 실장');
   const [workDetail, setWorkDetail] = useState('');
@@ -3768,19 +3764,41 @@ function DailyReportModal({
   const customerChatUrl = customer?.chatRoomUrl || kakaoManagerUrl || '';
   // A post to the customer page keeps running after the window closes, so closing mid-post asks first.
   const [progressBusy, setProgressBusy] = useState(false);
+  // The input the last report image was made from (or posted to the customer page): closing asks only when it changed.
+  const [savedInput, setSavedInput] = useState<ReportInputSnapshot | null>(null);
+  const inputUnsaved = reportInputUnsaved(reportInputSnapshot(workDetail, photos), savedInput);
   const requestClose = () => {
-    if (progressBusy && !window.confirm(PROGRESS_BUSY_CLOSE_CONFIRM)) return;
+    const check = reportCloseCheck({ busy: progressBusy, unsaved: inputUnsaved });
+    if (check === 'busy' && !window.confirm(PROGRESS_BUSY_CLOSE_CONFIRM)) return;
+    if (check === 'unsaved' && !window.confirm(REPORT_CLOSE_CONFIRM)) return;
     onClose();
   };
-
+  // Esc closes the open report preview first, then the window (asking as above).
+  const escapeRef = useRef(() => {});
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(reportStorageKey);
-      setReportRecords(saved ? JSON.parse(saved) : []);
-    } catch {
-      setReportRecords([]);
-    }
-  }, [reportStorageKey]);
+    escapeRef.current = () => {
+      if (previewReportGroup) setPreviewReportGroup(null);
+      else requestClose();
+    };
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      escapeRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // The history lives in IndexedDB (./report-history-store.ts). IndexedDB runs one change after another in the order
+  // they start, so only the answer of the latest request is shown.
+  const historyRequest = useRef(0);
+  useEffect(() => {
+    const request = ++historyRequest.current;
+    void loadReportHistory(site._id).then((records) => {
+      if (request === historyRequest.current) setReportRecords(records);
+    });
+  }, [site._id]);
 
   useEffect(() => {
     try {
@@ -3857,13 +3875,15 @@ function DailyReportModal({
     reader.readAsDataURL(file);
   };
 
-  const saveReportRecords = (records: DailyReportRecord[]) => {
-    const nextRecords = [...records, ...reportRecords].slice(0, 60);
-    setReportRecords(nextRecords);
+  const saveReportRecords = async (records: DailyReportRecord[]) => {
+    const request = ++historyRequest.current;
     try {
-      window.localStorage.setItem(reportStorageKey, JSON.stringify(nextRecords));
+      const stored = await addReportHistory(site._id, records);
+      if (request === historyRequest.current) setReportRecords(stored);
     } catch {
-      setReportRecords(nextRecords);
+      // Still listed in this window; the images themselves are already downloaded.
+      setReportRecords((current) => addReportRecords(current, records));
+      onStorageError(REPORT_SAVE_FAILED);
     }
   };
 
@@ -3909,16 +3929,25 @@ function DailyReportModal({
         downloadDataUrl(imageDataUrl, `WEVE_보고서_${reportDate.replace(/-/g, '')}_${sanitizeFileName(site.title || 'site')}_${String(index + 1).padStart(2, '0')}.jpg`);
         await sleep(120);
       }
-      saveReportRecords(createdRecords);
+      setSavedInput(reportInputSnapshot(workDetail, photos));
+      await saveReportRecords(createdRecords);
     } finally {
       setGeneratingReport(false);
     }
   };
 
-  const deleteReportRecord = (id: string) => {
-    const nextRecords = reportRecords.filter((record) => record.id !== id);
-    setReportRecords(nextRecords);
-    window.localStorage.setItem(reportStorageKey, JSON.stringify(nextRecords));
+  // true when the record is gone from the history.
+  const deleteReportRecord = async (id: string) => {
+    const request = ++historyRequest.current;
+    try {
+      const stored = await removeReportHistory(site._id, id);
+      if (request === historyRequest.current) setReportRecords(stored);
+      else setReportRecords((current) => removeReportRecord(current, id));
+      return true;
+    } catch {
+      onStorageError(REPORT_DELETE_FAILED);
+      return false;
+    }
   };
 
   const exportProgress = () => {
@@ -4103,6 +4132,7 @@ function DailyReportModal({
                 photos={photos}
                 authHeaders={progressAuthHeaders}
                 onBusyChange={setProgressBusy}
+                onPosted={() => setSavedInput(reportInputSnapshot(workDetail, photos))}
               />
             )}
           </div>
@@ -4215,9 +4245,14 @@ function DailyReportModal({
                         type="button"
                         onClick={() => {
                           if (!window.confirm(`${record.reportDate || ''} ${index + 1}번째 보고서를 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`.trim())) return;
-                          const nextRecords = previewReportGroup.records.filter((item) => item.id !== record.id);
-                          deleteReportRecord(record.id);
-                          setPreviewReportGroup(nextRecords.length ? { ...previewReportGroup, records: nextRecords } : null);
+                          void deleteReportRecord(record.id).then((deleted) => {
+                            if (!deleted) return;
+                            setPreviewReportGroup((current) => {
+                              if (!current) return current;
+                              const nextRecords = current.records.filter((item) => item.id !== record.id);
+                              return nextRecords.length ? { ...current, records: nextRecords } : null;
+                            });
+                          });
                         }}
                         className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600"
                       >

@@ -69,6 +69,7 @@ export function DailyReportProgress({
   photos,
   authHeaders,
   onBusyChange,
+  onPosted,
 }: {
   siteId: string;
   siteStatus?: string;
@@ -79,6 +80,8 @@ export function DailyReportProgress({
   authHeaders: () => Record<string, string>;
   // Told whenever a post, alimtalk or delete starts or ends, so the window can guard its close.
   onBusyChange?: (busy: boolean) => void;
+  // Told when this report was saved to the customer page, so closing the window no longer warns about its input.
+  onPosted?: () => void;
 }) {
   const api = createProgressApi(authHeaders);
   const [state, setState] = useState<ProgressManagerState | null>(null);
@@ -197,6 +200,7 @@ export function DailyReportProgress({
         // Saved: this exact report (and its alimtalk) must not go out a second time.
         postedRef.current = signature;
         setPostedSignature(signature);
+        onPosted?.();
         setPostNotice(postResultMessages(saved, notify, uploaded.photos.length));
       } catch (error) {
         setPostNotice({ tone: 'error', lines: [errorText(error, '진행 기록을 저장하지 못했습니다.'), '아래 기록 목록에 없으면 다시 올려 주세요.'] });
