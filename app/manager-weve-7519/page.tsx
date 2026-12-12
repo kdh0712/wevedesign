@@ -77,6 +77,17 @@ import { FieldError, invalidFieldClass } from './field-error';
 import { REPORT_DELETE_FAILED, REPORT_SAVE_FAILED, addReportRecords, removeReportRecord, type DailyReportRecord } from '../lib/report-history';
 import { REPORT_CLOSE_CONFIRM, reportCloseCheck, reportInputSnapshot, reportInputUnsaved, type ReportInputSnapshot } from '../lib/daily-report-close';
 import { addReportHistory, loadReportHistory, removeReportHistory } from './report-history-store';
+import {
+  SETTINGS_DISCARD_CONFIRM,
+  applyServerPatch,
+  discardSettings,
+  editSettings,
+  isSettingsDirty,
+  receiveServerSettings,
+  settingsSaved,
+  startSettingsDraft,
+} from '../lib/settings-draft';
+import { UnsavedChangesMarker } from './unsaved-marker';
 
 type ManagerApiResponse = {
   error?: string;
@@ -558,7 +569,9 @@ export default function ManagerPage() {
   const [selectedDashboardSiteId, setSelectedDashboardSiteId] = useState('');
   const [homepageTab, setHomepageTab] = useState<HomepageTabKey>('basic');
   const [consultationEmail, setConsultationEmail] = useState('');
-  const [homepageSettings, setHomepageSettings] = useState({
+  // The homepage settings form (../lib/settings-draft.ts): draft is what the form shows, compared with the last loaded or
+  // saved copy; a reload while it has unsaved changes keeps them and holds the server copy aside.
+  const [settingsDraft, setSettingsDraft] = useState(() => startSettingsDraft({
     consultationEmail: '',
     representativeName: '',
     businessNumber: '',
@@ -639,7 +652,11 @@ export default function ManagerPage() {
     popupButtonUrl: '',
     popupImage: '',
     popups: [] as PopupItemDraft[],
-  });
+  }));
+  const homepageSettings = settingsDraft.draft;
+  const setHomepageSettings = (next: typeof homepageSettings | ((current: typeof homepageSettings) => typeof homepageSettings)) =>
+    setSettingsDraft((state) => editSettings(state, typeof next === 'function' ? next(state.draft) : next));
+  const homepageDirty = useMemo(() => isSettingsDirty(settingsDraft), [settingsDraft]);
   // Messages show in the fixed toast region (./toast.tsx): setStatus for a success, setError for an error; '' clears that
   // tone. The login form still shows the latest error under its button.
   const { toasts, setText: setMessage, dismiss: dismissMessage } = useToasts();
@@ -841,7 +858,7 @@ export default function ManagerPage() {
         setFirebaseToken(savedSession.firebaseToken);
         setCurrentUser(savedSession.user);
         setLoginId(savedSession.user.loginId || 'admin');
-        const loaded = await loadOfficeData(savedSession.token, { silent: true }, savedSession.firebaseToken);
+        const loaded = await loadOfficeData(savedSession.token, { silent: true, replaceSettings: true }, savedSession.firebaseToken);
         if (!loaded) throw new Error('저장된 로그인 정보를 확인할 수 없습니다.');
         if (!cancelled) {
           setStatus('로그인 상태를 복원했습니다.');
@@ -1004,7 +1021,7 @@ export default function ManagerPage() {
       setPassword(result.token);
       setFirebaseToken(result.firebaseToken || '');
       setCurrentUser(result.user);
-      const loaded = await loadOfficeData(result.token, { silent: true }, result.firebaseToken || '');
+      const loaded = await loadOfficeData(result.token, { silent: true, replaceSettings: true }, result.firebaseToken || '');
       if (!loaded) throw new Error('관리자 데이터를 불러오지 못했습니다. 다시 로그인해 주세요.');
       saveStoredSession({ token: result.token, expiresAt: result.expiresAt, user: result.user, firebaseToken: result.firebaseToken });
       // Kakao sync can take several seconds, so it runs after the dashboard is open.
@@ -1109,7 +1126,8 @@ export default function ManagerPage() {
     }
   };
 
-  const loadOfficeData = async (managerPassword = password, options: { silent?: boolean } = {}, firebaseAuthToken = firebaseToken) => {
+  // replaceSettings: a login or a restored session, whose homepage settings replace the form even if it was edited.
+  const loadOfficeData = async (managerPassword = password, options: { silent?: boolean; replaceSettings?: boolean } = {}, firebaseAuthToken = firebaseToken) => {
     if (!options.silent) {
       setError('');
       setStatus('');
@@ -1153,7 +1171,7 @@ export default function ManagerPage() {
       const settings = settingsData.settings || {};
       const savedSurveyConfig = settings.consultationSurveyConfig || JSON.stringify(defaultSurveyConfig);
       const parsedSurveyConfig = parseSurveyConfig(savedSurveyConfig);
-      setHomepageSettings({
+      const loadedSettings: typeof homepageSettings = {
         consultationEmail: settings.consultationEmail || '',
         representativeName: settings.representativeName || '',
         businessNumber: settings.businessNumber || '',
@@ -1234,8 +1252,9 @@ export default function ManagerPage() {
         popupButtonUrl: settings.popupButtonUrl || '',
         popupImage: settings.popupImage || '',
         popups: normalizePopupItems(settings),
-      });
-      setSurveyDraft(parsedSurveyConfig);
+      };
+      // Unsaved homepage edits stay; the survey editor's draft is set when it opens, not here.
+      setSettingsDraft((state) => receiveServerSettings(state, loadedSettings, { replace: options.replaceSettings }));
       setConsultationEmail(settings.consultationEmail || '');
       setPassword(managerPassword);
       setIsUnlocked(true);
@@ -1888,6 +1907,7 @@ export default function ManagerPage() {
     if (!requirePassword()) return;
     setSavingEmail(true);
 
+    const sent = homepageSettings;
     try {
       const response = await fetch('/api/manager/settings', {
         method: 'PATCH',
@@ -1895,12 +1915,13 @@ export default function ManagerPage() {
           ...authHeaders(),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(homepageSettings),
+        body: JSON.stringify(sent),
       });
       const data = await readJsonResponse<ManagerApiResponse>(response);
 
       if (!response.ok) throw new Error(data.error || '홈페이지 설정 저장에 실패했습니다.');
-      setConsultationEmail(homepageSettings.consultationEmail);
+      setSettingsDraft((state) => settingsSaved(state, sent));
+      setConsultationEmail(sent.consultationEmail);
       setStatus('홈페이지 설정을 저장했습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '홈페이지 설정 저장 중 오류가 발생했습니다.');
@@ -1928,7 +1949,7 @@ export default function ManagerPage() {
       });
       const data = await readJsonResponse<ManagerApiResponse>(response);
       if (!response.ok) throw new Error(data.error || '소개 사진을 빼지 못했습니다.');
-      setHomepageSettings((current) => ({ ...current, [field]: '' }));
+      setSettingsDraft((state) => applyServerPatch(state, { [field]: '' }));
       setStatus('소개 사진을 빼고 기본 장면으로 되돌렸습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '소개 사진을 빼는 중 오류가 발생했습니다.');
@@ -1957,7 +1978,8 @@ export default function ManagerPage() {
       const data = await readJsonResponse<{ assetUrl?: string; error?: string }>(response);
 
       if (!response.ok || !data.assetUrl) throw new Error(data.error || '이미지를 저장하지 못했습니다.');
-      setHomepageSettings((current) => ({ ...current, [field]: data.assetUrl || '' }));
+      // The server saved the image into the settings already.
+      setSettingsDraft((state) => applyServerPatch(state, { [field]: data.assetUrl || '' }));
       setStatus('홈페이지 이미지를 저장했습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '이미지 저장 중 오류가 발생했습니다.');
@@ -2025,6 +2047,12 @@ export default function ManagerPage() {
     } finally {
       setSavingEmail(false);
     }
+  };
+
+  // [되돌리기] next to the save buttons: drops the unsaved homepage edits and shows the newest server copy known.
+  const discardHomepageSettings = () => {
+    if (!window.confirm(SETTINGS_DISCARD_CONFIRM)) return;
+    setSettingsDraft((state) => discardSettings(state));
   };
 
   // The 시공 사례 screen reloads the office data quietly after a save, a publish or an upload.
@@ -2864,15 +2892,18 @@ export default function ManagerPage() {
                 <div className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] px-4 py-3 text-sm leading-6 text-[#60717d]">
                   비즈니스폼+ 응답은 API로 상담 요청에 동기화됩니다. 카카오톡 채널의 1:1 채팅 내용과 읽지 않은 건수는 일반 채널 API가 제공하지 않아 상담톡 공식 연동이 별도로 필요합니다.
                 </div>
-                <button
-                  type="button"
-                  onClick={saveHomepageSettings}
-                  disabled={savingEmail}
-                  className="inline-flex w-fit items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white transition hover:bg-[#2d2822] disabled:opacity-60"
-                >
-                  {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
-                  외부 채널 저장
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={saveHomepageSettings}
+                    disabled={savingEmail}
+                    className="inline-flex w-fit items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white transition hover:bg-[#2d2822] disabled:opacity-60"
+                  >
+                    {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
+                    외부 채널 저장
+                  </button>
+                  {homepageDirty && <UnsavedChangesMarker onDiscard={discardHomepageSettings} disabled={savingEmail} />}
+                </div>
               </div>
             </Panel>
             {currentUser?.role === 'admin' && <AlertPhonesPanel authHeaders={() => authHeaders()} />}
@@ -3083,14 +3114,17 @@ export default function ManagerPage() {
                   </div>
                   {homepageTab !== 'popup' && homepageTab !== 'history' && <HomepageLivePreview activeTarget={activePreviewTarget} />}
                 </div>
-                <button
-                  onClick={saveHomepageSettings}
-                  disabled={savingEmail}
-                  className="mt-5 inline-flex items-center justify-center gap-2 rounded-md bg-[#38bcd4] px-5 py-3 font-semibold text-white disabled:opacity-60"
-                >
-                  {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
-                  홈페이지 설정 저장
-                </button>
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={saveHomepageSettings}
+                    disabled={savingEmail}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-[#38bcd4] px-5 py-3 font-semibold text-white disabled:opacity-60"
+                  >
+                    {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
+                    홈페이지 설정 저장
+                  </button>
+                  {homepageDirty && <UnsavedChangesMarker onDiscard={discardHomepageSettings} disabled={savingEmail} />}
+                </div>
               </Panel>
             )}
 
