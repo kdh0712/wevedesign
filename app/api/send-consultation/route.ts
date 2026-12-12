@@ -11,6 +11,7 @@ import {
 import {
   CONSULTATION_IP_WINDOW_MS,
   clientAddress,
+  consultationComplete,
   consultationFieldError,
   consultationRateDecision,
   looksAutomated,
@@ -328,19 +329,7 @@ export async function POST(request: Request) {
     const source = consultationSources[payload.source?.trim() || ''] || '홈페이지 상담 신청';
     const fullAddress = [postcode ? `(${postcode})` : '', address, detailAddress].filter(Boolean).join(' ');
 
-    if (
-      !name ||
-      !phone ||
-      !propertyType ||
-      !areaRange ||
-      !homeStatus ||
-      !reason ||
-      !budget ||
-      !timeline ||
-      !address ||
-      !detailAddress ||
-      !privacyAgreed
-    ) {
+    if (!consultationComplete({ name, phone, propertyType, areaRange, homeStatus, reason, budget, timeline, address, privacyAgreed })) {
       return NextResponse.json({ error: '필수 정보가 누락되었습니다.' }, { status: 400 });
     }
 

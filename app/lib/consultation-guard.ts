@@ -31,6 +31,26 @@ export const CONSULTATION_FIELD_LABELS: Record<string, string> = {
   message: '요청사항',
 };
 
+// What a submission must carry. 상세 주소 (동·호수) is optional: a house, a shop or an office often has none, and the
+// base address from the postcode search already places the site. Its length limit above still applies.
+export const CONSULTATION_REQUIRED_FIELDS = ['name', 'phone', 'propertyType', 'areaRange', 'homeStatus', 'reason', 'budget', 'timeline', 'address'] as const;
+
+// The last step of the form, the part the customer types in: 이름, 휴대폰번호, 시공 주소 and the consent.
+export const CONSULTATION_CONTACT_FIELDS = ['name', 'phone', 'address'] as const;
+
+type ConsultationFields = { [key: string]: unknown; privacyAgreed?: unknown };
+
+const isFilled = (value: unknown) => String(value ?? '').trim() !== '';
+
+export function consultationContactComplete(fields: ConsultationFields) {
+  return CONSULTATION_CONTACT_FIELDS.every((key) => isFilled(fields[key])) && fields.privacyAgreed === true;
+}
+
+// The same rule on the page (before sending) and on the server (before saving and alerting).
+export function consultationComplete(fields: ConsultationFields) {
+  return CONSULTATION_REQUIRED_FIELDS.every((key) => isFilled(fields[key])) && fields.privacyAgreed === true;
+}
+
 export function phoneDigits(value: unknown) {
   return String(value ?? '').replace(/\D/g, '');
 }

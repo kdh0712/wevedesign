@@ -31,6 +31,7 @@ import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
 import { contactBarVisible, siteLabel } from '@/app/lib/home-design-rules';
+import { consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
 
@@ -1359,15 +1360,8 @@ export default function WeveDesignLanding({
   };
 
   const isCurrentStepComplete = () => {
-    if (consultationStep === consultationTotalSteps - 1) {
-      return Boolean(
-        formData.name.trim() &&
-          formData.phone.trim() &&
-          formData.address.trim() &&
-          formData.detailAddress.trim() &&
-          formData.privacyAgreed,
-      );
-    }
+    // 상세 주소 (동·호수) is optional; the base address from the postcode search is not.
+    if (consultationStep === consultationTotalSteps - 1) return consultationContactComplete(formData);
 
     return Boolean(formData[currentConsultationStep.key]);
   };
@@ -1431,18 +1425,7 @@ export default function WeveDesignLanding({
       startedAt: formOpenedAtRef.current,
     };
 
-    if (
-      !isCurrentStepComplete() ||
-      !payload.propertyType ||
-      !payload.areaRange ||
-      !payload.homeStatus ||
-      !payload.reason ||
-      !payload.budget ||
-      !payload.timeline ||
-      !payload.address ||
-      !payload.detailAddress ||
-      !payload.privacyAgreed
-    ) {
+    if (!isCurrentStepComplete() || !consultationComplete(payload)) {
       setSubmitStatus('missing');
       return;
     }
@@ -2295,14 +2278,19 @@ export default function WeveDesignLanding({
                       </label>
                       <div className="grid gap-3">
                         <span className="font-semibold">시공 주소 <span className="text-red-500">*</span></span>
-                        <p className="text-sm text-[#8b8276]">우편번호 검색으로 주소를 찾은 뒤 상세 주소를 입력해주세요.</p>
+                        <p className="text-sm text-[#8b8276]">우편번호 검색으로 주소를 찾아주세요. 동·호수가 있으면 상세 주소에 적어주세요.</p>
                         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                          {/* Shows the postcode the search filled in; a click opens the same search. Keyboard users have
+                              the 우편번호 검색 button right beside it, so this one stays out of the tab order. */}
                           <input
                             type="text"
                             name="postcode"
                             value={formData.postcode}
                             readOnly
-                            className="w-full bg-[#f7f7f7] px-5 py-4 font-medium text-[#625d54] outline-none"
+                            tabIndex={-1}
+                            onClick={openPostcodeSearch}
+                            aria-label="우편번호"
+                            className="w-full cursor-pointer border border-[#d8d1c5] bg-white px-5 py-4 font-medium text-[#171512] outline-none transition hover:border-[#171512]"
                             placeholder="우편번호"
                           />
                           <button
@@ -2314,21 +2302,25 @@ export default function WeveDesignLanding({
                             우편번호 검색
                           </button>
                         </div>
-                        <input
-                          type="text"
-                          name="address"
-                          value={formData.address}
-                          readOnly
-                          className="w-full bg-[#f7f7f7] px-5 py-4 font-medium text-[#625d54] outline-none"
-                          placeholder="주소 입력"
-                        />
+                        {/* The address comes only from the postcode search, so it is a button that opens it, not a dead input. */}
+                        <button
+                          type="button"
+                          onClick={openPostcodeSearch}
+                          aria-label={formData.address ? `시공 주소 ${formData.address}, 눌러서 주소 다시 검색` : '주소 검색'}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 border border-[#d8d1c5] bg-white px-5 py-4 text-left font-medium outline-none transition hover:border-[#171512] focus-visible:border-[#171512]"
+                        >
+                          <span className={formData.address ? 'text-[#171512]' : 'text-[#8b8276]'}>{formData.address || '주소 검색'}</span>
+                          <Search size={18} className="shrink-0 text-[#625d54]" aria-hidden="true" />
+                        </button>
                         <input
                           type="text"
                           name="detailAddress"
                           value={formData.detailAddress}
                           onChange={handleChange}
-                          className="w-full bg-[#f7f7f7] px-5 py-4 font-medium outline-none transition focus:bg-white focus:ring-1 focus:ring-[#171512]"
-                          placeholder="상세 주소"
+                          maxLength={120}
+                          aria-label="상세 주소 (선택)"
+                          className="w-full border border-[#d8d1c5] bg-white px-5 py-4 font-medium outline-none transition focus:border-[#171512]"
+                          placeholder="상세 주소 (선택)"
                         />
                       </div>
                       <label className="grid gap-2">
