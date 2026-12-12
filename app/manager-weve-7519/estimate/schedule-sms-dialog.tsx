@@ -50,7 +50,10 @@ type Props = {
   request: (url: string, init?: RequestInit) => Promise<Response>;
   hasUnsavedChanges: boolean;
   isSaving: boolean;
-  onSave: () => void;
+  // [지금 저장]: true when the estimate was saved. When it was not, saveError (the page's error message, hidden behind
+  // this window) shows by the button.
+  onSave: () => Promise<boolean>;
+  saveError: string;
   onEditTask: (taskId: string) => void;
   onClose: () => void;
 };
@@ -93,8 +96,13 @@ async function readJson(response: Response): Promise<Record<string, unknown> | n
 // (a 500 after sending started, a gateway timeout, a cut connection) may hide texts that went out.
 const SENT_NOTHING_STATUSES = new Set([400, 401, 403, 404, 503]);
 
-export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request, hasUnsavedChanges, isSaving, onSave, onEditTask, onClose }: Props) {
+export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request, hasUnsavedChanges, isSaving, onSave, saveError, onEditTask, onClose }: Props) {
   const today = koreaToday();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saveNow = async () => {
+    setSaveFailed(false);
+    setSaveFailed(!(await onSave()));
+  };
   const { groups, unassigned } = useMemo(() => groupScheduleByVendor(tasks, vendors), [tasks, vendors]);
 
   const [tab, setTab] = useState<'send' | 'unassigned'>('send');
@@ -522,9 +530,14 @@ export function ScheduleSmsDialog({ siteId, siteAddress, tasks, vendors, request
           {tab === 'send' && hasUnsavedChanges && !setupProblem && !load.loading && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#ead9b9] bg-[#fffdf8] px-3 py-2 text-sm text-[#8b6420]">
               <span>저장 안 된 변경이 있어 보낼 수 없습니다. 저장한 공정표대로 보냅니다.</span>
-              <button type="button" onClick={onSave} disabled={isSaving} className="rounded-md bg-[#f1c76a] px-3 py-1.5 text-sm font-semibold text-[#171512] disabled:opacity-60">
+              <button type="button" onClick={() => void saveNow()} disabled={isSaving} className="rounded-md bg-[#f1c76a] px-3 py-1.5 text-sm font-semibold text-[#171512] disabled:opacity-60">
                 {isSaving ? '저장 중…' : '지금 저장'}
               </button>
+              {saveFailed && saveError && (
+                <p role="alert" className="basis-full font-semibold text-red-600">
+                  {saveError}
+                </p>
+              )}
             </div>
           )}
           {confirming ? (

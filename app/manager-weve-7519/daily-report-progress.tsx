@@ -32,9 +32,7 @@ import {
 
 type DailyReportPhoto = { id: string; name: string; file: File };
 
-// Asked when the daily report window is closed while a request from this section is still running.
-export const PROGRESS_BUSY_CLOSE_CONFIRM =
-  '고객 진행 현황에 보내는 중입니다.\n지금 닫아도 요청은 멈추지 않고 결과만 볼 수 없습니다. 다시 열면 기록 목록에서 결과를 먼저 확인해 주세요.\n창을 닫을까요?';
+// The question asked when the window is closed while a request from this section runs: app/lib/daily-report-close.ts.
 
 const NOTICE_CLASS: Record<Notice['tone'], string> = {
   ok: 'border-[#bfe3c8] bg-[#f0faf2] text-[#26853f]',
@@ -69,6 +67,7 @@ export function DailyReportProgress({
   photos,
   authHeaders,
   onBusyChange,
+  onPosted,
 }: {
   siteId: string;
   siteStatus?: string;
@@ -79,6 +78,8 @@ export function DailyReportProgress({
   authHeaders: () => Record<string, string>;
   // Told whenever a post, alimtalk or delete starts or ends, so the window can guard its close.
   onBusyChange?: (busy: boolean) => void;
+  // Told when this report was saved to the customer page, so closing the window no longer warns about its input.
+  onPosted?: () => void;
 }) {
   const api = createProgressApi(authHeaders);
   const [state, setState] = useState<ProgressManagerState | null>(null);
@@ -197,6 +198,7 @@ export function DailyReportProgress({
         // Saved: this exact report (and its alimtalk) must not go out a second time.
         postedRef.current = signature;
         setPostedSignature(signature);
+        onPosted?.();
         setPostNotice(postResultMessages(saved, notify, uploaded.photos.length));
       } catch (error) {
         setPostNotice({ tone: 'error', lines: [errorText(error, '진행 기록을 저장하지 못했습니다.'), '아래 기록 목록에 없으면 다시 올려 주세요.'] });

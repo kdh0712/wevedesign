@@ -20,6 +20,7 @@ import { CustomerEditDialog } from './customer-edit-dialog';
 import { emptyNewCustomer, type NewCustomerFields } from './customer-picker';
 import { CustomerSiteForm, type SaveOfficeRecord, type SiteFormPrefill } from './customer-site-form';
 import { SiteFolderNav } from './site-folder-nav';
+import { useUnsavedChanges } from './unsaved-changes';
 import type { Customer, Site } from './office-types';
 import { Panel, formatPhoneNumber, statusBadgeClass } from './office-ui';
 
@@ -115,8 +116,12 @@ export function CustomerSiteTab({
   const [editingCustomer, setEditingCustomer] = useState<{ customer: Customer; openSite?: { site: Site; separatePhone: boolean } } | null>(null);
   const [openMenu, setOpenMenu] = useState('');
   const dirtyRef = useRef(false);
+  // The manager's tab change and page close ask first while the form is unsaved (./unsaved-changes.tsx).
+  const [formDirty, setFormDirty] = useState(false);
+  const skipUnloadPrompt = useUnsavedChanges('site-form', formDirty);
   const onDirtyChange = useCallback((dirty: boolean) => {
     dirtyRef.current = dirty;
+    setFormDirty(dirty);
   }, []);
 
   // A remembered folder holds only while it still means something (a region with no sites left goes back to 전체).
@@ -239,7 +244,12 @@ export function CustomerSiteTab({
               type="button"
               onClick={() => {
                 // Leaving the tab drops an unsaved site form, so it asks first, as switching sites does.
-                if (dirtyRef.current && !window.confirm(LEAVE_CONFIRM)) return;
+                if (dirtyRef.current) {
+                  if (!window.confirm(LEAVE_CONFIRM)) return;
+                  // Already asked: the browser's leave prompt must not ask again. The form stays registered as unsaved,
+                  // in case the page does not leave after all.
+                  skipUnloadPrompt();
+                }
                 onOpenEstimate(site._id);
               }}
               className={secondaryButton}

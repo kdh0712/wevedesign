@@ -2,8 +2,9 @@
 
 // The 고객 block of the 고객·현장 form: pick an existing customer by name or number, or enter a new one. A customer with the
 // same number is offered before a new one is made; a customer who only shares the name is never linked on its own.
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { findSamePhoneCustomers, phoneKey, suggestCustomers } from '../lib/customer-match';
+import { FieldError, invalidFieldClass } from './field-error';
 import type { Customer } from './office-types';
 import { formatPhoneNumber } from './office-ui';
 
@@ -50,6 +51,8 @@ export function CustomerPicker({
   onChange,
   disabled,
   onCancel,
+  fieldRef,
+  error,
 }: {
   customers: readonly Customer[];
   siteCounts: ReadonlyMap<string, number>;
@@ -58,8 +61,12 @@ export function CustomerPicker({
   disabled?: boolean;
   // Shown as [취소] while choosing another customer for a site that already has one.
   onCancel?: () => void;
+  // The field a refused save points at: the search box, or the new customer's name.
+  fieldRef?: Ref<HTMLInputElement>;
+  error?: { id: string; text: string };
 }) {
   const [query, setQuery] = useState('');
+  const invalidProps = error ? { 'aria-invalid': true, 'aria-describedby': error.id } : {};
 
   if (value?.kind === 'existing') {
     const { customer } = value;
@@ -91,10 +98,20 @@ export function CustomerPicker({
             기존 고객에서 찾기
           </button>
         </div>
-        <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
-          이름
-          <input className={input} value={value.name} onChange={(event) => set({ name: event.target.value })} disabled={disabled} />
-        </label>
+        <div className="grid gap-1">
+          <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
+            이름
+            <input
+              ref={fieldRef}
+              className={error ? `${input} ${invalidFieldClass}` : input}
+              value={value.name}
+              onChange={(event) => set({ name: event.target.value })}
+              disabled={disabled}
+              {...invalidProps}
+            />
+          </label>
+          {error && <FieldError id={error.id} text={error.text} />}
+        </div>
         <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
           연락처
           <input
@@ -151,12 +168,14 @@ export function CustomerPicker({
     <div className="grid gap-2">
       <div className="flex gap-2">
         <input
-          className={input}
+          ref={fieldRef}
+          className={error ? `${input} ${invalidFieldClass}` : input}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="고객 이름 또는 연락처"
           aria-label="고객 찾기"
           disabled={disabled}
+          {...invalidProps}
         />
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={disabled} className={secondaryButton}>
@@ -164,6 +183,7 @@ export function CustomerPicker({
           </button>
         )}
       </div>
+      {error && <FieldError id={error.id} text={error.text} />}
       {suggestions.length > 0 && (
         <ul className="grid gap-1">
           {suggestions.map((customer) => (

@@ -83,6 +83,7 @@ import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, 
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
 import { REFERENCE_NOTE, documentNote, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
+import { invalidFieldClass } from '../field-error';
 
 type Site = {
   _id: string;
@@ -2580,11 +2581,9 @@ export default function EstimateWorkspacePage() {
     addScheduleFromProcess(processName, date);
   };
 
+  // '' when saved; otherwise why not, which the window shows by its buttons (the page message is hidden behind it).
   const saveScheduleEditor = () => {
-    if (!scheduleEditor?.name.trim()) {
-      setError('공정명을 입력해주세요.');
-      return;
-    }
+    if (!scheduleEditor?.name.trim()) return '공정명을 입력해주세요.';
     const startDate = scheduleEditor.startDate || todayKey();
     const durationDays = Math.max(1, Math.round(Number(scheduleEditor.durationDays || 1)));
     const rawEndDate = addDays(startDate, durationDays - 1);
@@ -2602,6 +2601,7 @@ export default function EstimateWorkspacePage() {
     });
     setScheduleEditor(null);
     setError('');
+    return '';
   };
 
   const deleteScheduleTask = (id: string) => {
@@ -4991,6 +4991,7 @@ export default function EstimateWorkspacePage() {
           onChooseMaterial={choosePickerMaterial}
           onChooseCommonOptions={choosePickerCommonOptions}
           onSaveMaterial={saveMaterial}
+          saveError={error}
           onClose={() => setMaterialPicker(null)}
         />
       )}
@@ -5658,7 +5659,8 @@ export default function EstimateWorkspacePage() {
           request={managerFetch}
           hasUnsavedChanges={hasUnsavedChanges}
           isSaving={isSaving}
-          onSave={() => void saveEstimate()}
+          onSave={() => saveEstimate()}
+          saveError={error}
           onEditTask={(taskId) => {
             const task = schedule.find((item) => item.id === taskId);
             if (task) setScheduleEditor(task);
@@ -6491,6 +6493,7 @@ function MaterialPickerModal({
   onChooseMaterial,
   onChooseCommonOptions,
   onSaveMaterial,
+  saveError,
   onClose,
 }: {
   state: MaterialPickerState;
@@ -6505,9 +6508,13 @@ function MaterialPickerModal({
   onChooseMaterial: (material: Material) => void;
   onChooseCommonOptions: (material: Material, options: string[]) => void;
   onSaveMaterial: (material: Material) => Promise<boolean>;
+  // The page's error message: after [서버 DB 저장] it shows in this window, which covers the page's own message.
+  saveError: string;
   onClose: () => void;
 }) {
   const [editingPickerMaterial, setEditingPickerMaterial] = useState<Material | null>(null);
+  // How the last [서버 DB 저장] from this window ended; its error (if any) shows here.
+  const [saveResult, setSaveResult] = useState<'failed' | 'saved' | null>(null);
   // The item being edited, by its list key, so the edit box opens right under it (pickerMaterialKey).
   const [editingPickerKey, setEditingPickerKey] = useState('');
   const pickerEditFormRef = useRef<HTMLDivElement>(null);
@@ -6515,6 +6522,7 @@ function MaterialPickerModal({
   const openPickerEdit = (material: Material) => {
     setEditingPickerMaterial(material);
     setEditingPickerKey(pickerMaterialKey(material));
+    setSaveResult(null);
   };
   // Opening the box brings all of it into view when it would end below the visible list.
   useEffect(() => {
@@ -6594,20 +6602,30 @@ function MaterialPickerModal({
       <button
         type="button"
         onClick={async () => {
+          setSaveResult(null);
           // A '공통' item always sends its 공통 항목, so an emptied list clears them.
-          await onSaveMaterial(
+          const saved = await onSaveMaterial(
             isCommonMaterialName(editingPickerMaterial.name)
               ? { ...editingPickerMaterial, commonOptions: editingPickerMaterial.commonOptions || [] }
               : editingPickerMaterial,
           );
-          setEditingPickerMaterial(null);
+          setSaveResult(saved ? 'saved' : 'failed');
+          // A failed save keeps the box open with what was typed.
+          if (saved) setEditingPickerMaterial(null);
         }}
         className="mt-3 rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white"
       >
         서버 DB 저장
       </button>
+      {saveResult === 'failed' && saveError && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-[#b42318]">
+          {saveError}
+        </p>
+      )}
     </div>
   ) : null;
+  // Saved, but the list could not be read again: the page's warning shows at the top of this window.
+  const savedWarning = saveResult === 'saved' && !editingPickerMaterial && saveError ? saveError : '';
 
   return (
     <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#171512]/45 px-4 py-6 backdrop-blur-sm">
@@ -6667,6 +6685,11 @@ function MaterialPickerModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto p-5">
+          {savedWarning && (
+            <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-[#b42318]">
+              {savedWarning}
+            </p>
+          )}
           {commonChoice && (
             <CommonOptionPicker
               material={commonChoice}
@@ -7033,10 +7056,18 @@ function ScheduleEditorModal({
   vendors: Vendor[];
   holidaySet: Set<string>;
   onChange: (task: ScheduleTask) => void;
-  onSave: () => void;
+  // '' when saved; otherwise the reason, shown by the buttons.
+  onSave: () => string;
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const [saveError, setSaveError] = useState('');
+  const nameRef = useRef<HTMLInputElement>(null);
+  const save = () => {
+    const problem = onSave();
+    setSaveError(problem);
+    if (problem) nameRef.current?.focus();
+  };
   const durationDays = Math.max(1, Math.round(Number(task.durationDays || 1)));
   const startDate = task.startDate || todayKey();
   const rawEndDate = addDays(startDate, durationDays - 1);
@@ -7074,7 +7105,17 @@ function ScheduleEditorModal({
         <div className="grid gap-4 p-5 md:grid-cols-2">
           <label className="grid gap-1 md:col-span-2">
             <span className="text-sm font-semibold">공정명</span>
-            <input value={task.name} onChange={(event) => onChange({ ...task, name: event.target.value })} className="rounded-md border border-[#d5dde2] px-3 py-2.5 outline-none focus:border-[#38a9bd]" />
+            <input
+              ref={nameRef}
+              value={task.name}
+              onChange={(event) => {
+                setSaveError('');
+                onChange({ ...task, name: event.target.value });
+              }}
+              aria-invalid={Boolean(saveError) || undefined}
+              aria-describedby={saveError ? 'schedule-editor-error' : undefined}
+              className={`rounded-md border border-[#d5dde2] px-3 py-2.5 outline-none focus:border-[#38a9bd] ${saveError ? invalidFieldClass : ''}`}
+            />
           </label>
           <label className="grid gap-1">
             <span className="text-sm font-semibold">시작일</span>
@@ -7170,9 +7211,14 @@ function ScheduleEditorModal({
             <Trash2 size={16} />
             삭제
           </button>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {saveError && (
+              <p id="schedule-editor-error" role="alert" className="text-sm font-semibold text-[#b42318]">
+                {saveError}
+              </p>
+            )}
             <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold">취소</button>
-            <button type="button" onClick={onSave} className="rounded-md bg-[#171512] px-5 py-2 text-sm font-semibold text-white">저장</button>
+            <button type="button" onClick={save} className="rounded-md bg-[#171512] px-5 py-2 text-sm font-semibold text-white">저장</button>
           </div>
         </footer>
       </section>

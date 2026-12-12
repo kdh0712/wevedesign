@@ -247,3 +247,16 @@ test('buildProjectPatch leaves 보이는 순서 alone when the form does not sen
   assert.equal(result.patch.unset.includes('displayOrder'), false);
   assert.equal(displayOrder, '');
 });
+
+// brief F1: the 시공 사례 form marks the field a save was refused for.
+test('buildProjectPatch names the field it refused, for 이름, 공간 분류 and 평수', () => {
+  const refused = (input) => {
+    const result = buildProjectPatch(input);
+    assert.equal(result.ok, false);
+    return { error: result.error, field: result.field };
+  };
+  assert.deepEqual(refused({ ...base(), title: ' ' }), { error: '이름을 입력해 주세요.', field: 'title' });
+  assert.deepEqual(refused({ ...base(), categoryId: '' }), { error: '공간 분류를 골라 주세요.', field: 'categoryId' });
+  assert.deepEqual(refused({ ...base(), area: '0' }), { error: '평수는 0보다 큰 숫자로 입력해 주세요.', field: 'area' });
+  assert.deepEqual(refused({ ...base(), area: '넓음' }), { error: '평수는 0보다 큰 숫자로 입력해 주세요.', field: 'area' });
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatPhoneNumber, shortDate, contractSendConfirmText, registrationNotice } from '../app/lib/office-format.ts';
+import { formatPhoneNumber, shortDate, contractSendConfirmText, registrationNotice, consultationCompleteResult } from '../app/lib/office-format.ts';
 
 // Formatting and wording shared by the manager screens' customer and site forms.
 
@@ -42,4 +42,12 @@ test('registrationNotice reports a consultation that could not be completed', ()
     tone: 'error',
     text: '현장은 저장했지만 상담을 완료하지 못했습니다. 상담 요청에서 완료로 바꿔 주세요.',
   });
+});
+
+// 등록 없이 완료 (brief F2): success only when the consultation was saved; otherwise the windows stay open and the item
+// stays as it was (saveOfficeRecord has already shown why it failed).
+test('consultationCompleteResult closes the windows and says so only after a saved completion', () => {
+  assert.deepEqual(consultationCompleteResult({ _id: 'c1' }), { closeWindows: true, status: '상담을 완료했습니다.' });
+  assert.deepEqual(consultationCompleteResult(null), { closeWindows: false, status: '' });
+  assert.deepEqual(consultationCompleteResult(undefined), { closeWindows: false, status: '' });
 });

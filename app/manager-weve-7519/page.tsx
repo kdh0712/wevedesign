@@ -40,7 +40,7 @@ import { salesTotals, shouldAutoSyncKakao } from '../lib/dashboard-rules';
 import { findSiteCustomer } from '../lib/site-customer';
 import type { Customer, Site } from './office-types';
 import { Panel, SITE_STATUSES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
-import { contractSendConfirmText, progressIntroSendConfirmText } from '../lib/office-format';
+import { consultationCompleteResult, contractSendConfirmText, progressIntroSendConfirmText } from '../lib/office-format';
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
 import { AlertPhonesPanel } from './alert-phones-panel';
 import { SmsSendersPanel } from './sms-senders-panel';
@@ -52,7 +52,7 @@ import { instagramHandle, instagramProfileUrl } from '../lib/instagram-handle';
 import { VendorFolderList } from './vendor-folder-list';
 import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
-import { DailyReportProgress, PROGRESS_BUSY_CLOSE_CONFIRM } from './daily-report-progress';
+import { DailyReportProgress } from './daily-report-progress';
 import { ManualDownloadButton } from './manual-download-button';
 import { ProgressLinkPanel } from './progress-link-panel';
 import { AcquisitionPanel } from './acquisition-panel';
@@ -71,6 +71,25 @@ import { isTrashedProject } from '../lib/project-trash';
 import { CONSULTATION_PRIVACY_TEXT } from '../lib/consultation-guard';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
+import { latestToastText } from '../lib/manager-toast';
+import { ToastRegion, useToasts } from './toast';
+import { FieldError, focusField, invalidFieldClass } from './field-error';
+import { REPORT_DELETE_FAILED, REPORT_SAVE_FAILED, addReportRecords, removeReportRecord, type DailyReportRecord } from '../lib/report-history';
+import { reportCloseQuestion, reportInputSnapshot, reportInputUnsaved, type ReportInputSnapshot } from '../lib/daily-report-close';
+import { addReportHistory, loadReportHistory, removeReportHistory } from './report-history-store';
+import {
+  SETTINGS_DISCARD_CONFIRM,
+  applyServerPatch,
+  discardSettings,
+  editSettings,
+  isSettingsDirty,
+  receiveServerSettings,
+  sameDraftValue,
+  settingsSaved,
+  startSettingsDraft,
+} from '../lib/settings-draft';
+import { UnsavedChangesMarker } from './unsaved-marker';
+import { UnsavedChangesProvider, useUnsavedChanges, useUnsavedChangesStore } from './unsaved-changes';
 
 type ManagerApiResponse = {
   error?: string;
@@ -552,7 +571,9 @@ export default function ManagerPage() {
   const [selectedDashboardSiteId, setSelectedDashboardSiteId] = useState('');
   const [homepageTab, setHomepageTab] = useState<HomepageTabKey>('basic');
   const [consultationEmail, setConsultationEmail] = useState('');
-  const [homepageSettings, setHomepageSettings] = useState({
+  // The homepage settings form (../lib/settings-draft.ts): draft is what the form shows, compared with the last loaded or
+  // saved copy; a reload while it has unsaved changes keeps them and holds the server copy aside.
+  const [settingsDraft, setSettingsDraft] = useState(() => startSettingsDraft({
     consultationEmail: '',
     representativeName: '',
     businessNumber: '',
@@ -633,9 +654,21 @@ export default function ManagerPage() {
     popupButtonUrl: '',
     popupImage: '',
     popups: [] as PopupItemDraft[],
-  });
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  }));
+  const homepageSettings = settingsDraft.draft;
+  const setHomepageSettings = (next: typeof homepageSettings | ((current: typeof homepageSettings) => typeof homepageSettings)) =>
+    setSettingsDraft((state) => editSettings(state, typeof next === 'function' ? next(state.draft) : next));
+  const homepageDirty = useMemo(() => isSettingsDirty(settingsDraft), [settingsDraft]);
+  // 저장하지 않은 변경 (./unsaved-changes.tsx): a tab change asks while a form inside the tab is unsaved; closing or
+  // reloading the page asks while anything is. The homepage settings stay across tab changes, so only the page counts.
+  const unsavedChanges = useUnsavedChangesStore();
+  useUnsavedChanges('homepage-settings', homepageDirty, { scope: 'page', store: unsavedChanges });
+  // Messages show in the fixed toast region (./toast.tsx): setStatus for a success, setError for an error; '' clears that
+  // tone. The login form still shows the latest error under its button.
+  const { toasts, setText: setMessage, dismiss: dismissMessage, removeText: removeMessageText } = useToasts();
+  const setStatus = (text: string) => setMessage('success', text);
+  const setError = (next: string | ((current: string) => string)) => setMessage('error', next);
+  const error = latestToastText(toasts, 'error');
   const [uploading, setUploading] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [kakaoSyncStatus, setKakaoSyncStatus] = useState<KakaoSyncStatus | null>(null);
@@ -659,6 +692,19 @@ export default function ManagerPage() {
   const [isSurveyEditorOpen, setIsSurveyEditorOpen] = useState(false);
   const [surveyEditorTab, setSurveyEditorTab] = useState(0);
   const [surveyDraft, setSurveyDraft] = useState<SurveyConfig>(defaultSurveyConfig);
+  // The survey editor's draft is unsaved until its 저장 puts it into the homepage settings.
+  useUnsavedChanges(
+    'survey-editor',
+    isSurveyEditorOpen && !sameDraftValue(surveyDraft, parseSurveyConfig(homepageSettings.consultationSurveyConfig)),
+    { scope: 'page', store: unsavedChanges },
+  );
+  // Every manager tab change goes through here: an unsaved form inside the current tab would be lost, so it asks first.
+  // true when the page shows next (or already did).
+  const switchTab = (next: TabKey) => {
+    if (!unsavedChanges.confirmTabChange(activeTab, next)) return false;
+    setActiveTab(next);
+    return true;
+  };
   const [saleForm, setSaleForm] = useState({ siteId: '', estimateId: '', customerName: '', projectTitle: '', amount: '', cost: '', status: '견적', paymentDate: '', memo: '' });
   const [inventoryForm, setInventoryForm] = useState({ itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' });
   const [vendorForm, setVendorForm] = useState({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' });
@@ -669,6 +715,11 @@ export default function ManagerPage() {
   const inventoryFormRef = useRef<HTMLDivElement | null>(null);
   const vendorFormRef = useRef<HTMLDivElement | null>(null);
   const refreshInFlightRef = useRef(false);
+  // The error the 30-second refresh showed last; the next successful refresh closes it.
+  const refreshErrorRef = useRef('');
+  // Orders homepage settings reads and saves: a read takes the next number when it starts, a save when it finishes, so
+  // a read that started before the last save is ignored (app/lib/settings-draft.ts).
+  const settingsSeqRef = useRef(0);
   const kakaoConfiguredRef = useRef(true);
   // When the 30-second refresh last checked Kakao BizForm+ (it checks at most every 5 minutes).
   const lastKakaoAutoSyncAtRef = useRef(0);
@@ -831,7 +882,7 @@ export default function ManagerPage() {
         setFirebaseToken(savedSession.firebaseToken);
         setCurrentUser(savedSession.user);
         setLoginId(savedSession.user.loginId || 'admin');
-        const loaded = await loadOfficeData(savedSession.token, { silent: true }, savedSession.firebaseToken);
+        const loaded = await loadOfficeData(savedSession.token, { silent: true, account: savedSession.user.id }, savedSession.firebaseToken);
         if (!loaded) throw new Error('저장된 로그인 정보를 확인할 수 없습니다.');
         if (!cancelled) {
           setStatus('로그인 상태를 복원했습니다.');
@@ -994,7 +1045,7 @@ export default function ManagerPage() {
       setPassword(result.token);
       setFirebaseToken(result.firebaseToken || '');
       setCurrentUser(result.user);
-      const loaded = await loadOfficeData(result.token, { silent: true }, result.firebaseToken || '');
+      const loaded = await loadOfficeData(result.token, { silent: true, account: result.user.id }, result.firebaseToken || '');
       if (!loaded) throw new Error('관리자 데이터를 불러오지 못했습니다. 다시 로그인해 주세요.');
       saveStoredSession({ token: result.token, expiresAt: result.expiresAt, user: result.user, firebaseToken: result.firebaseToken });
       // Kakao sync can take several seconds, so it runs after the dashboard is open.
@@ -1013,6 +1064,10 @@ export default function ManagerPage() {
   };
 
   const handleLogout = () => {
+    // Logging out drops unsaved input like leaving the page does, so it asks the same question first.
+    if (!unsavedChanges.confirmLeave('page')) return;
+    // The dropped homepage edits must not come back at the next login as the same account.
+    setSettingsDraft((state) => discardSettings(state));
     resetOfficeSession();
     clearStoredSession();
     setPassword('');
@@ -1099,7 +1154,9 @@ export default function ManagerPage() {
     }
   };
 
-  const loadOfficeData = async (managerPassword = password, options: { silent?: boolean } = {}, firebaseAuthToken = firebaseToken) => {
+  // account: the user of a login or a restored session. Their homepage settings replace the form unless it holds unsaved
+  // edits of the same account (a login again after the session expired keeps them).
+  const loadOfficeData = async (managerPassword = password, options: { silent?: boolean; account?: string } = {}, firebaseAuthToken = firebaseToken) => {
     if (!options.silent) {
       setError('');
       setStatus('');
@@ -1109,6 +1166,8 @@ export default function ManagerPage() {
     // An answer that arrives after a logout or another login belongs to the old session and is dropped.
     const session = officeSessionRef.current;
     if (!options.silent) setLoadingOffice(true);
+    settingsSeqRef.current += 1;
+    const settingsReadSeq = settingsSeqRef.current;
     try {
       const [response, settingsResponse] = await Promise.all([
         fetch('/api/manager/office', { headers: authHeaders(managerPassword, firebaseAuthToken) }),
@@ -1143,7 +1202,7 @@ export default function ManagerPage() {
       const settings = settingsData.settings || {};
       const savedSurveyConfig = settings.consultationSurveyConfig || JSON.stringify(defaultSurveyConfig);
       const parsedSurveyConfig = parseSurveyConfig(savedSurveyConfig);
-      setHomepageSettings({
+      const loadedSettings: typeof homepageSettings = {
         consultationEmail: settings.consultationEmail || '',
         representativeName: settings.representativeName || '',
         businessNumber: settings.businessNumber || '',
@@ -1224,8 +1283,9 @@ export default function ManagerPage() {
         popupButtonUrl: settings.popupButtonUrl || '',
         popupImage: settings.popupImage || '',
         popups: normalizePopupItems(settings),
-      });
-      setSurveyDraft(parsedSurveyConfig);
+      };
+      // Unsaved homepage edits stay; the survey editor's draft is set when it opens, not here.
+      setSettingsDraft((state) => receiveServerSettings(state, loadedSettings, { account: options.account, readSeq: settingsReadSeq }));
       setConsultationEmail(settings.consultationEmail || '');
       setPassword(managerPassword);
       setIsUnlocked(true);
@@ -1289,8 +1349,16 @@ export default function ManagerPage() {
       if (!versionsParam) lastFullOfficeReadAtRef.current = Date.now();
       setVisitStats(data.visitStats || null);
       setLastRefreshedAt(formatTime(new Date()));
+      if (refreshErrorRef.current) {
+        removeMessageText('error', refreshErrorRef.current);
+        refreshErrorRef.current = '';
+      }
     } catch (caught) {
-      if (officeSessionRef.current === session) setError(caught instanceof Error ? caught.message : '업무 데이터 자동 갱신 중 오류가 발생했습니다.');
+      if (officeSessionRef.current === session) {
+        const text = caught instanceof Error ? caught.message : '업무 데이터 자동 갱신 중 오류가 발생했습니다.';
+        refreshErrorRef.current = text;
+        setError(text);
+      }
     } finally {
       refreshInFlightRef.current = false;
     }
@@ -1526,10 +1594,12 @@ export default function ManagerPage() {
 
     setSavingOffice(true);
     try {
-      await saveOfficeRecord('consultation', { status: '완료' }, consultation._id);
+      // A failed save leaves the consultation and both windows as they were; saveOfficeRecord has shown the error.
+      const result = consultationCompleteResult(await saveOfficeRecord('consultation', { status: '완료' }, consultation._id));
+      if (!result.closeWindows) return;
       setCompletionConsultation(null);
       setSelectedConsultation(null);
-      setStatus('상담을 완료했습니다.');
+      setStatus(result.status);
     } finally {
       setSavingOffice(false);
     }
@@ -1538,6 +1608,7 @@ export default function ManagerPage() {
   // "고객·현장 등록" from a consultation (the list, its detail window or the 완료 window): the 고객·현장 tab opens a new-site
   // form filled from it, and saving that form completes the consultation.
   const startRegistrationFromConsultation = (consultation: Consultation) => {
+    if (!switchTab('sites')) return;
     setConsultationDraft({
       consultationId: consultation._id,
       name: consultation.name || '',
@@ -1548,7 +1619,6 @@ export default function ManagerPage() {
     });
     setSelectedConsultation(null);
     setCompletionConsultation(null);
-    setActiveTab('sites');
   };
 
   // true when the consultation was marked 완료 (the tab says so, or that it still needs doing).
@@ -1717,8 +1787,8 @@ export default function ManagerPage() {
   };
 
   const startSaleFromSite = (siteId: string) => {
+    if (!switchTab('sales')) return;
     applySiteToSaleForm(siteId);
-    setActiveTab('sales');
     scrollToForm(saleFormRef);
   };
 
@@ -1876,6 +1946,7 @@ export default function ManagerPage() {
     if (!requirePassword()) return;
     setSavingEmail(true);
 
+    const sent = homepageSettings;
     try {
       const response = await fetch('/api/manager/settings', {
         method: 'PATCH',
@@ -1883,12 +1954,15 @@ export default function ManagerPage() {
           ...authHeaders(),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(homepageSettings),
+        body: JSON.stringify(sent),
       });
       const data = await readJsonResponse<ManagerApiResponse>(response);
 
       if (!response.ok) throw new Error(data.error || '홈페이지 설정 저장에 실패했습니다.');
-      setConsultationEmail(homepageSettings.consultationEmail);
+      settingsSeqRef.current += 1;
+      const savedSeq = settingsSeqRef.current;
+      setSettingsDraft((state) => settingsSaved(state, sent, savedSeq));
+      setConsultationEmail(sent.consultationEmail);
       setStatus('홈페이지 설정을 저장했습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '홈페이지 설정 저장 중 오류가 발생했습니다.');
@@ -1916,7 +1990,9 @@ export default function ManagerPage() {
       });
       const data = await readJsonResponse<ManagerApiResponse>(response);
       if (!response.ok) throw new Error(data.error || '소개 사진을 빼지 못했습니다.');
-      setHomepageSettings((current) => ({ ...current, [field]: '' }));
+      settingsSeqRef.current += 1;
+      const savedSeq = settingsSeqRef.current;
+      setSettingsDraft((state) => applyServerPatch(state, { [field]: '' }, savedSeq));
       setStatus('소개 사진을 빼고 기본 장면으로 되돌렸습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '소개 사진을 빼는 중 오류가 발생했습니다.');
@@ -1945,7 +2021,10 @@ export default function ManagerPage() {
       const data = await readJsonResponse<{ assetUrl?: string; error?: string }>(response);
 
       if (!response.ok || !data.assetUrl) throw new Error(data.error || '이미지를 저장하지 못했습니다.');
-      setHomepageSettings((current) => ({ ...current, [field]: data.assetUrl || '' }));
+      // The server saved the image into the settings already.
+      settingsSeqRef.current += 1;
+      const savedSeq = settingsSeqRef.current;
+      setSettingsDraft((state) => applyServerPatch(state, { [field]: data.assetUrl || '' }, savedSeq));
       setStatus('홈페이지 이미지를 저장했습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '이미지 저장 중 오류가 발생했습니다.');
@@ -2015,6 +2094,12 @@ export default function ManagerPage() {
     }
   };
 
+  // [되돌리기] next to the save buttons: drops the unsaved homepage edits and shows the newest server copy known.
+  const discardHomepageSettings = () => {
+    if (!window.confirm(SETTINGS_DISCARD_CONFIRM)) return;
+    setSettingsDraft((state) => discardSettings(state));
+  };
+
   // The 시공 사례 screen reloads the office data quietly after a save, a publish or an upload.
   const reloadProjects = async () => {
     await loadOfficeData(password, { silent: true });
@@ -2025,6 +2110,7 @@ export default function ManagerPage() {
   });
 
   return (
+    <UnsavedChangesProvider store={unsavedChanges}>
     <main className="min-h-[calc(100dvh/0.9)] bg-[#eef3f5] text-[#171512] [zoom:0.9]">
       {!isUnlocked && isRestoringSession && <ManagerLoadingScreen message="관리자 화면을 여는 중입니다" />}
       {!isUnlocked && !isRestoringSession && (
@@ -2095,7 +2181,7 @@ export default function ManagerPage() {
             {visibleSections.map((section) => (
               <button
                 key={section.key}
-                onClick={() => setActiveTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
+                onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
                 className={`flex items-center gap-3 rounded-md px-4 py-3 text-left text-sm font-semibold transition ${
                   section.tabs.includes(activeTab) ? 'bg-[#38bcd4] text-white' : 'text-[#dfe8ed] hover:bg-white/8 hover:text-white'
                 }`}
@@ -2156,7 +2242,7 @@ export default function ManagerPage() {
                 {visibleSections.map((section) => (
                   <button
                     key={section.key}
-                    onClick={() => setActiveTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
+                    onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
                     className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold ${
                       section.tabs.includes(activeTab) ? 'bg-[#171512] text-white' : 'bg-white text-[#4d5d66]'
                     }`}
@@ -2180,7 +2266,7 @@ export default function ManagerPage() {
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setActiveTab(tab.key)}
+                  onClick={() => switchTab(tab.key)}
                   className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold transition ${
                     activeTab === tab.key ? 'bg-[#273541] text-white' : 'text-[#4d5d66] hover:bg-[#edf2f5] hover:text-[#171512]'
                   }`}
@@ -2217,7 +2303,7 @@ export default function ManagerPage() {
             lowStockCount={lowStockCount}
             contractedSiteCount={contractedSiteCount}
             onSelectSite={setSelectedDashboardSiteId}
-            onOpenTab={setActiveTab}
+            onOpenTab={switchTab}
             onOpenEstimate={(siteId) => {
               window.location.href = `/manager-weve-7519/estimate?siteId=${encodeURIComponent(siteId)}`;
             }}
@@ -2329,7 +2415,7 @@ export default function ManagerPage() {
           <EstimateSitesPanel
             sites={officeData.sites}
             estimates={officeData.estimates}
-            onCreateSite={() => setActiveTab('sites')}
+            onCreateSite={() => switchTab('sites')}
             onSetSalesEstimate={setSalesEstimate}
           />
         )}
@@ -2851,15 +2937,18 @@ export default function ManagerPage() {
                 <div className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] px-4 py-3 text-sm leading-6 text-[#60717d]">
                   비즈니스폼+ 응답은 API로 상담 요청에 동기화됩니다. 카카오톡 채널의 1:1 채팅 내용과 읽지 않은 건수는 일반 채널 API가 제공하지 않아 상담톡 공식 연동이 별도로 필요합니다.
                 </div>
-                <button
-                  type="button"
-                  onClick={saveHomepageSettings}
-                  disabled={savingEmail}
-                  className="inline-flex w-fit items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white transition hover:bg-[#2d2822] disabled:opacity-60"
-                >
-                  {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
-                  외부 채널 저장
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={saveHomepageSettings}
+                    disabled={savingEmail}
+                    className="inline-flex w-fit items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white transition hover:bg-[#2d2822] disabled:opacity-60"
+                  >
+                    {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
+                    외부 채널 저장
+                  </button>
+                  {homepageDirty && <UnsavedChangesMarker onDiscard={discardHomepageSettings} disabled={savingEmail} />}
+                </div>
               </div>
             </Panel>
             {currentUser?.role === 'admin' && <AlertPhonesPanel authHeaders={() => authHeaders()} />}
@@ -2883,7 +2972,11 @@ export default function ManagerPage() {
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setHomepageTab(item.key as HomepageTabKey)}
+                  onClick={() => {
+                    // Leaving 시공 사례 closes its project form, so an unsaved one asks first.
+                    if (homepageTab === 'projects' && item.key !== 'projects' && !unsavedChanges.confirmLeave('tab')) return;
+                    setHomepageTab(item.key as HomepageTabKey);
+                  }}
                   className={`rounded-md px-4 py-2 text-sm font-semibold transition ${
                     homepageTab === item.key ? 'bg-[#171512] text-white' : 'bg-[#f7fafb] text-[#4d5d66] hover:bg-[#edf2f5]'
                   }`}
@@ -3070,14 +3163,17 @@ export default function ManagerPage() {
                   </div>
                   {homepageTab !== 'popup' && homepageTab !== 'history' && <HomepageLivePreview activeTarget={activePreviewTarget} />}
                 </div>
-                <button
-                  onClick={saveHomepageSettings}
-                  disabled={savingEmail}
-                  className="mt-5 inline-flex items-center justify-center gap-2 rounded-md bg-[#38bcd4] px-5 py-3 font-semibold text-white disabled:opacity-60"
-                >
-                  {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
-                  홈페이지 설정 저장
-                </button>
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={saveHomepageSettings}
+                    disabled={savingEmail}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-[#38bcd4] px-5 py-3 font-semibold text-white disabled:opacity-60"
+                  >
+                    {savingEmail ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
+                    홈페이지 설정 저장
+                  </button>
+                  {homepageDirty && <UnsavedChangesMarker onDiscard={discardHomepageSettings} disabled={savingEmail} />}
+                </div>
               </Panel>
             )}
 
@@ -3109,12 +3205,6 @@ export default function ManagerPage() {
 
           </div>
 
-        {(status || error) && (
-          <section className="mt-5 rounded-lg border border-[#d9cdbb] bg-white p-5 shadow-sm">
-            {status && <p className="font-semibold text-[#2f7d45]">{status}</p>}
-            {error && <p className="font-semibold text-red-600">{error}</p>}
-          </section>
-        )}
         {isSurveyEditorOpen && (
           <SurveyEditorModal
             config={surveyDraft}
@@ -3155,7 +3245,9 @@ export default function ManagerPage() {
             estimate={dailyReportEstimate}
             kakaoManagerUrl={homepageSettings.kakaoChannelManagerUrl || homepageSettings.kakaoUrl}
             instagramUrl={homepageSettings.instagramUrl}
+            active={isUnlocked}
             onClose={() => setDailyReportSiteId('')}
+            onStorageError={setError}
             progressAuthHeaders={hasAnyPermission(currentUser, ['sites']) ? () => authHeaders() : undefined}
           />
         )}
@@ -3174,13 +3266,16 @@ export default function ManagerPage() {
                 setAlimtalkSite(null);
                 return;
               }
-              setStatus('카카오 채팅방 이동은 홈페이지·채널 설정에서 카카오 채널 관리 링크를 입력한 뒤 사용할 수 있습니다.');
+              setError('카카오 채팅방 이동은 홈페이지·채널 설정에서 카카오 채널 관리 링크를 입력한 뒤 사용할 수 있습니다.');
             }}
           />
         )}
         </section>
       </div>
     </main>
+    {/* Outside the 0.9 zoom so the close buttons keep their full size. */}
+    {isUnlocked && <ToastRegion toasts={toasts} onDismiss={dismissMessage} />}
+    </UnsavedChangesProvider>
   );
 }
 
@@ -3695,7 +3790,9 @@ function DailyReportModal({
   estimate,
   kakaoManagerUrl,
   instagramUrl,
+  active,
   onClose,
+  onStorageError,
   progressAuthHeaders,
 }: {
   site: Site;
@@ -3704,23 +3801,16 @@ function DailyReportModal({
   kakaoManagerUrl?: string;
   // The 홈페이지 설정's 인스타그램 링크: the account the report image shows.
   instagramUrl?: string;
+  // false while the page is hidden (logged out, session expired, or the loading screen shown): Esc does nothing then.
+  active: boolean;
   onClose: () => void;
+  // Shown as an error message when the report history could not be saved or deleted in this browser.
+  onStorageError: (text: string) => void;
   // Only for accounts that may post to the customer progress page (admin or the sites permission).
   progressAuthHeaders?: () => Record<string, string>;
 }) {
   type ReportPhoto = { id: string; name: string; dataUrl: string; file: File };
-  type DailyReportRecord = {
-    id: string;
-    reportDate: string;
-    title: string;
-    customerName: string;
-    siteTitle: string;
-    workDetail: string;
-    imageDataUrl: string;
-    createdAt: string;
-  };
 
-  const reportStorageKey = `weve-daily-reports-${site._id}`;
   const [reportDate, setReportDate] = useState(() => todayInSeoul());
   const [designer, setDesigner] = useState('김동호 실장');
   const [workDetail, setWorkDetail] = useState('');
@@ -3732,6 +3822,12 @@ function DailyReportModal({
   const [generatingReport, setGeneratingReport] = useState(false);
   const [isDraggingPhotos, setIsDraggingPhotos] = useState(false);
   const [logoDataUrl, setLogoDataUrl] = useState('');
+  // [보고서 이미지 생성] refused for an empty field: marked under it until it is filled.
+  const [inputProblem, setInputProblem] = useState<'workDetail' | 'photos' | null>(null);
+  const workDetailRef = useRef<HTMLTextAreaElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const workDetailError = inputProblem === 'workDetail' && !workDetail.trim() ? '상세 작업 내역을 입력해주세요.' : '';
+  const photosError = inputProblem === 'photos' && photos.length === 0 ? '현장 사진을 첨부해주세요.' : '';
   const lines = useMemo(() => parseEstimateLines(estimate), [estimate]);
   const processOptions = useMemo(() => {
     const values = new Set<string>();
@@ -3755,19 +3851,43 @@ function DailyReportModal({
   const customerChatUrl = customer?.chatRoomUrl || kakaoManagerUrl || '';
   // A post to the customer page keeps running after the window closes, so closing mid-post asks first.
   const [progressBusy, setProgressBusy] = useState(false);
+  // The input the last report image was made from (or posted to the customer page): closing asks only when it changed.
+  const [savedInput, setSavedInput] = useState<ReportInputSnapshot | null>(null);
+  const inputUnsaved = reportInputUnsaved(reportInputSnapshot(workDetail, photos), savedInput);
+  useUnsavedChanges('daily-report', inputUnsaved, { scope: 'page' });
   const requestClose = () => {
-    if (progressBusy && !window.confirm(PROGRESS_BUSY_CLOSE_CONFIRM)) return;
+    // One question, even when a post is running and there is unsaved input too.
+    const question = reportCloseQuestion({ busy: progressBusy, unsaved: inputUnsaved });
+    if (question && !window.confirm(question)) return;
     onClose();
   };
-
+  // Esc closes the open report preview first, then the window (asking as above).
+  const escapeRef = useRef(() => {});
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(reportStorageKey);
-      setReportRecords(saved ? JSON.parse(saved) : []);
-    } catch {
-      setReportRecords([]);
-    }
-  }, [reportStorageKey]);
+    escapeRef.current = () => {
+      if (!active) return;
+      if (previewReportGroup) setPreviewReportGroup(null);
+      else requestClose();
+    };
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      escapeRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // The history lives in IndexedDB (./report-history-store.ts). IndexedDB runs one change after another in the order
+  // they start, so only the answer of the latest request is shown.
+  const historyRequest = useRef(0);
+  useEffect(() => {
+    const request = ++historyRequest.current;
+    void loadReportHistory(site._id).then((records) => {
+      if (request === historyRequest.current) setReportRecords(records);
+    });
+  }, [site._id]);
 
   useEffect(() => {
     try {
@@ -3844,25 +3964,30 @@ function DailyReportModal({
     reader.readAsDataURL(file);
   };
 
-  const saveReportRecords = (records: DailyReportRecord[]) => {
-    const nextRecords = [...records, ...reportRecords].slice(0, 60);
-    setReportRecords(nextRecords);
+  const saveReportRecords = async (records: DailyReportRecord[]) => {
+    const request = ++historyRequest.current;
     try {
-      window.localStorage.setItem(reportStorageKey, JSON.stringify(nextRecords));
+      const stored = await addReportHistory(site._id, records);
+      if (request === historyRequest.current) setReportRecords(stored);
     } catch {
-      setReportRecords(nextRecords);
+      // Still listed in this window; the images themselves are already downloaded.
+      setReportRecords((current) => addReportRecords(current, records));
+      onStorageError(REPORT_SAVE_FAILED);
     }
   };
 
   const generateReportImage = async () => {
     if (!workDetail.trim()) {
-      alert('상세 작업 내역을 입력해주세요.');
+      setInputProblem('workDetail');
+      focusField(workDetailRef.current);
       return;
     }
     if (photos.length === 0) {
-      alert('현장 사진을 첨부해주세요.');
+      setInputProblem('photos');
+      focusField(photoInputRef.current);
       return;
     }
+    setInputProblem(null);
     setGeneratingReport(true);
     try {
       const createdRecords: DailyReportRecord[] = [];
@@ -3893,16 +4018,25 @@ function DailyReportModal({
         downloadDataUrl(imageDataUrl, `WEVE_보고서_${reportDate.replace(/-/g, '')}_${sanitizeFileName(site.title || 'site')}_${String(index + 1).padStart(2, '0')}.jpg`);
         await sleep(120);
       }
-      saveReportRecords(createdRecords);
+      setSavedInput(reportInputSnapshot(workDetail, photos));
+      await saveReportRecords(createdRecords);
     } finally {
       setGeneratingReport(false);
     }
   };
 
-  const deleteReportRecord = (id: string) => {
-    const nextRecords = reportRecords.filter((record) => record.id !== id);
-    setReportRecords(nextRecords);
-    window.localStorage.setItem(reportStorageKey, JSON.stringify(nextRecords));
+  // true when the record is gone from the history.
+  const deleteReportRecord = async (id: string) => {
+    const request = ++historyRequest.current;
+    try {
+      const stored = await removeReportHistory(site._id, id);
+      if (request === historyRequest.current) setReportRecords(stored);
+      else setReportRecords((current) => removeReportRecord(current, id));
+      return true;
+    } catch {
+      onStorageError(REPORT_DELETE_FAILED);
+      return false;
+    }
   };
 
   const exportProgress = () => {
@@ -3989,13 +4123,21 @@ function DailyReportModal({
               <label className="mt-4 grid gap-1 text-sm font-bold text-[#4d473f]">
                 상세 작업 내역
                 <textarea
+                  ref={workDetailRef}
                   value={workDetail}
                   onChange={(event) => setWorkDetail(event.target.value)}
                   rows={8}
                   placeholder="견적 내역을 클릭하거나 직접 작업 내용을 입력하세요."
-                  className="rounded-md border border-[#d5dde2] bg-[#f7fafb] px-4 py-3 font-normal leading-7 outline-none focus:border-[#38a9bd]"
+                  aria-invalid={Boolean(workDetailError) || undefined}
+                  aria-describedby={workDetailError ? 'daily-report-work-error' : undefined}
+                  className={`rounded-md border border-[#d5dde2] bg-[#f7fafb] px-4 py-3 font-normal leading-7 outline-none focus:border-[#38a9bd] ${workDetailError ? invalidFieldClass : ''}`}
                 />
               </label>
+              {workDetailError && (
+                <div className="mt-1">
+                  <FieldError id="daily-report-work-error" text={workDetailError} />
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {processOptions
                   .filter((option) => option !== '전체')
@@ -4008,7 +4150,7 @@ function DailyReportModal({
               </div>
               <section
                 className={`mt-5 rounded-xl border-2 border-dashed p-8 text-center transition ${
-                  isDraggingPhotos ? 'border-[#c8a96e] bg-[#faf7f2]' : 'border-[#d0d0d0] bg-[#f7f7f7]'
+                  isDraggingPhotos ? 'border-[#c8a96e] bg-[#faf7f2]' : photosError ? 'border-[#b42318] bg-[#f7f7f7]' : 'border-[#d0d0d0] bg-[#f7f7f7]'
                 }`}
                 onDragOver={(event) => {
                   event.preventDefault();
@@ -4018,7 +4160,16 @@ function DailyReportModal({
                 onDrop={handlePhotoDrop}
               >
                 <label className="relative block cursor-pointer">
-                  <input type="file" accept="image/*" multiple className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={(event) => handlePhotoUpload(event.target.files)} />
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    aria-invalid={Boolean(photosError) || undefined}
+                    aria-describedby={photosError ? 'daily-report-photos-error' : undefined}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onChange={(event) => handlePhotoUpload(event.target.files)}
+                  />
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#171512] text-[#f1c76a]">
                     <UploadCloud size={24} />
                   </span>
@@ -4038,6 +4189,11 @@ function DailyReportModal({
                   </div>
                 )}
               </section>
+              {photosError && (
+                <div className="mt-1">
+                  <FieldError id="daily-report-photos-error" text={photosError} />
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" onClick={generateReportImage} disabled={generatingReport} className="rounded-md bg-[#f1c76a] px-4 py-2 text-sm font-bold text-[#171512] disabled:opacity-50">
                   {generatingReport ? '보고서 생성 중' : '보고서 이미지 생성/다운로드'}
@@ -4065,6 +4221,7 @@ function DailyReportModal({
                 photos={photos}
                 authHeaders={progressAuthHeaders}
                 onBusyChange={setProgressBusy}
+                onPosted={() => setSavedInput(reportInputSnapshot(workDetail, photos))}
               />
             )}
           </div>
@@ -4177,9 +4334,14 @@ function DailyReportModal({
                         type="button"
                         onClick={() => {
                           if (!window.confirm(`${record.reportDate || ''} ${index + 1}번째 보고서를 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`.trim())) return;
-                          const nextRecords = previewReportGroup.records.filter((item) => item.id !== record.id);
-                          deleteReportRecord(record.id);
-                          setPreviewReportGroup(nextRecords.length ? { ...previewReportGroup, records: nextRecords } : null);
+                          void deleteReportRecord(record.id).then((deleted) => {
+                            if (!deleted) return;
+                            setPreviewReportGroup((current) => {
+                              if (!current) return current;
+                              const nextRecords = current.records.filter((item) => item.id !== record.id);
+                              return nextRecords.length ? { ...current, records: nextRecords } : null;
+                            });
+                          });
                         }}
                         className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600"
                       >

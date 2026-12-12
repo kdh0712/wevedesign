@@ -2,8 +2,9 @@
 
 // "고객 정보 고치기": the customer's name, number, chat room and memo. What else follows the edit (the open site, the
 // customer's other sites) is decided by the caller after onSave.
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { NewCustomerFields } from './customer-picker';
+import { FieldError, focusField, invalidFieldClass } from './field-error';
 import type { Customer } from './office-types';
 import { formatPhoneNumber } from './office-ui';
 
@@ -27,11 +28,17 @@ export function CustomerEditDialog({
     memo: customer.memo || '',
   });
   const [error, setError] = useState('');
-  const set = (patch: Partial<NewCustomerFields>) => setFields((current) => ({ ...current, ...patch }));
+  const nameRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  const set = (patch: Partial<NewCustomerFields>) => {
+    if ('name' in patch) setError('');
+    setFields((current) => ({ ...current, ...patch }));
+  };
 
   const submit = () => {
     if (!fields.name.trim()) {
       setError('고객 이름을 입력해 주세요.');
+      focusField(nameRef.current);
       return;
     }
     onSave({ name: fields.name.trim(), phone: fields.phone.trim(), chatRoomUrl: fields.chatRoomUrl.trim(), memo: fields.memo.trim() });
@@ -44,10 +51,21 @@ export function CustomerEditDialog({
           고객 정보 고치기
         </h2>
         <div className="mt-4 grid gap-3">
-          <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
-            이름
-            <input className={input} value={fields.name} onChange={(event) => set({ name: event.target.value })} disabled={saving} />
-          </label>
+          <div className="grid gap-1">
+            <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
+              이름
+              <input
+                ref={nameRef}
+                className={error ? `${input} ${invalidFieldClass}` : input}
+                value={fields.name}
+                onChange={(event) => set({ name: event.target.value })}
+                disabled={saving}
+                aria-invalid={Boolean(error) || undefined}
+                aria-describedby={error ? errorId : undefined}
+              />
+            </label>
+            {error && <FieldError id={errorId} text={error} />}
+          </div>
           <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
             연락처
             <input
@@ -66,7 +84,6 @@ export function CustomerEditDialog({
             고객 메모
             <textarea className={`${input} min-h-20`} value={fields.memo} onChange={(event) => set({ memo: event.target.value })} disabled={saving} />
           </label>
-          {error && <p className="text-sm font-semibold text-[#b42318]">{error}</p>}
         </div>
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onClose} disabled={saving} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold text-[#273541] disabled:opacity-50">
