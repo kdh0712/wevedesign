@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEAVE_UNSAVED_CONFIRM, forgetUnsaved, hasUnsaved, markUnsaved, unsavedLeaveDecision } from '../app/lib/unsaved-changes.ts';
+import {
+  LEAVE_UNSAVED_CONFIRM,
+  UNLOAD_SKIP_MS,
+  forgetUnsaved,
+  hasUnsaved,
+  markUnsaved,
+  unloadPromptNeeded,
+  unsavedLeaveDecision,
+} from '../app/lib/unsaved-changes.ts';
 
 // 저장하지 않은 변경 (brief F8): forms with unsaved input register here; a manager tab change or closing the page asks first.
 
@@ -58,4 +66,18 @@ test('unsavedLeaveDecision: the same tab stays without asking; otherwise ask onl
   assert.equal(unsavedLeaveDecision(dirty, 'sites', 'sales'), 'confirm');
   assert.equal(unsavedLeaveDecision({}, 'sites', 'sales'), 'go');
   assert.equal(unsavedLeaveDecision(markUnsaved({}, 'homepage-settings', true, 'page'), 'portfolio', 'sites'), 'go');
+});
+
+test('closing the page asks while anything is unsaved', () => {
+  assert.equal(unloadPromptNeeded({}, 0, 1000), false);
+  assert.equal(unloadPromptNeeded(markUnsaved({}, 'homepage-settings', true, 'page'), 0, 1000), true);
+});
+
+test('a move the page has just asked about skips the browser prompt once, for a short time only', () => {
+  const registry = markUnsaved({}, 'site-form', true, 'tab');
+  assert.equal(UNLOAD_SKIP_MS, 2000);
+  // Asked at 1000: skip until 3000.
+  assert.equal(unloadPromptNeeded(registry, 1000 + UNLOAD_SKIP_MS, 1500), false);
+  // The navigation never happened: later, closing the page asks again (the form is still registered).
+  assert.equal(unloadPromptNeeded(registry, 1000 + UNLOAD_SKIP_MS, 5000), true);
 });

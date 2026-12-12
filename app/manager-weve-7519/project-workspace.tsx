@@ -2,7 +2,7 @@
 
 // 홈페이지 > 시공 사례: the project list on the left and one form for new and existing projects on the right.
 // Spec: docs/superpowers/specs/2026-11-21-portfolio-project-editor-design.md §3
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, X } from 'lucide-react';
 import {
   buildProjectPatch,
@@ -14,8 +14,10 @@ import {
   publishBlockReason,
   type EditableGroup,
   type EditableImage,
+  type ProjectFormField,
   type ProjectFormInput,
 } from '../lib/project-form';
+import { FieldError, invalidFieldClass } from './field-error';
 import { Panel } from './office-ui';
 import { afterUploadSelection, type UploadResult } from '../lib/project-upload-rules';
 import { moveInOrder, sortProjectsByOrder } from '../lib/project-order';
@@ -89,6 +91,22 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const busyRef = useRef(false);
+  // The field a save was refused for: marked under the field (the toast says it too) and focused once the form is
+  // enabled again after the save.
+  const [problem, setProblem] = useState<{ field: ProjectFormField; text: string } | null>(null);
+  const focusProblemRef = useRef(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const categoryRef = useRef<HTMLSelectElement>(null);
+  const areaRef = useRef<HTMLInputElement>(null);
+  const problemId = useId();
+  useEffect(() => {
+    if (busy || !problem || !focusProblemRef.current) return;
+    focusProblemRef.current = false;
+    (problem.field === 'title' ? titleRef : problem.field === 'categoryId' ? categoryRef : areaRef).current?.focus();
+  }, [busy, problem]);
+  const invalidProps = (field: ProjectFormField) =>
+    problem?.field === field ? { 'aria-invalid': true, 'aria-describedby': problemId } : {};
+  const fieldClass = (field: ProjectFormField) => (problem?.field === field ? `${input} ${invalidFieldClass}` : input);
 
   const selected = projects.find((project) => project._id === selectedId);
   // The project a request was started for; a result that comes back after staff moved on is dropped.
@@ -123,6 +141,7 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
   const allShownPicked = shownForPicking.length > 0 && pickedShown.length === shownForPicking.length;
 
   const open = (project: ManagedProject | undefined) => {
+    setProblem(null);
     if (!project) {
       setSelectedId('');
       setForm(null);
@@ -261,7 +280,10 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
       );
     });
 
-  const set = (patch: Partial<ProjectFormInput>) => setForm((current) => (current ? { ...current, ...patch } : current));
+  const set = (patch: Partial<ProjectFormInput>) => {
+    if (problem && problem.field in patch) setProblem(null);
+    setForm((current) => (current ? { ...current, ...patch } : current));
+  };
   const setGroups = (update: (groups: EditableGroup[]) => EditableGroup[]) => setForm((current) => (current ? { ...current, galleryGroups: update(current.galleryGroups) } : current));
 
   const uploadPhoto = async (file: File): Promise<{ assetId: string; url: string } | null> => {
@@ -287,6 +309,7 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
     run(async () => {
       if (!form || !selected) return;
       setError('');
+      setProblem(null);
       const startedId = selected._id;
       let next = form;
       if (newCategory.trim()) {
@@ -305,6 +328,10 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
       const check = buildProjectPatch(next);
       if (!check.ok) {
         setError(check.error);
+        if (check.field) {
+          focusProblemRef.current = true;
+          setProblem({ field: check.field, text: check.error });
+        }
         return;
       }
       const response = await fetch('/api/manager/office', {
@@ -469,6 +496,7 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
                 // Discarded, as the question says.
                 setForm(initial);
                 setNewCategory('');
+                setProblem(null);
               }
               setUpload({ mode: 'new' });
             }}
@@ -792,34 +820,75 @@ export function ProjectWorkspace({ projects: allProjects, categories, authHeader
 
             <section className="grid gap-3" aria-label="기본 정보">
               <p className="text-sm font-bold text-[#273541]">기본 정보</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className={label}>
-                  이름 *
-                  <input className={input} value={form.title} onChange={(event) => set({ title: event.target.value })} disabled={busy} />
-                  {duplicateTitle && <span className="font-normal text-[#8a6215]">같은 이름의 시공 사례가 있습니다.</span>}
-                </label>
-                <label className={label}>
-                  공간 분류 *
-                  <select className={input} value={form.categoryId} onChange={(event) => set({ categoryId: event.target.value })} disabled={busy || newCategory.trim() !== ''}>
-                    <option value="">분류 선택</option>
-                    {categories.map((category) => (
-                      <option key={category._id} value={category._id}>
-                        {category.title}
-                      </option>
-                    ))}
-                  </select>
-                  <input className={input} value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="목록에 없으면 새 분류 이름" disabled={busy} />
-                </label>
+              <div className="grid items-start gap-3 sm:grid-cols-2">
+                <div className="grid content-start gap-1">
+                  <label className={label}>
+                    이름 *
+                    <input
+                      ref={titleRef}
+                      className={fieldClass('title')}
+                      value={form.title}
+                      onChange={(event) => set({ title: event.target.value })}
+                      disabled={busy}
+                      {...invalidProps('title')}
+                    />
+                    {duplicateTitle && <span className="font-normal text-[#8a6215]">같은 이름의 시공 사례가 있습니다.</span>}
+                  </label>
+                  {problem?.field === 'title' && <FieldError id={problemId} text={problem.text} />}
+                </div>
+                <div className="grid content-start gap-1">
+                  <label className={label}>
+                    공간 분류 *
+                    <select
+                      ref={categoryRef}
+                      className={fieldClass('categoryId')}
+                      value={form.categoryId}
+                      onChange={(event) => set({ categoryId: event.target.value })}
+                      disabled={busy || newCategory.trim() !== ''}
+                      {...invalidProps('categoryId')}
+                    >
+                      <option value="">분류 선택</option>
+                      {categories.map((category) => (
+                        <option key={category._id} value={category._id}>
+                          {category.title}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className={input}
+                      value={newCategory}
+                      onChange={(event) => {
+                        if (problem?.field === 'categoryId') setProblem(null);
+                        setNewCategory(event.target.value);
+                      }}
+                      placeholder="목록에 없으면 새 분류 이름"
+                      disabled={busy}
+                    />
+                  </label>
+                  {problem?.field === 'categoryId' && <FieldError id={problemId} text={problem.text} />}
+                </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid items-start gap-3 sm:grid-cols-3">
                 <label className={label}>
                   지역
                   <input className={input} value={form.location} onChange={(event) => set({ location: event.target.value })} disabled={busy} />
                 </label>
-                <label className={label}>
-                  평수
-                  <input className={input} inputMode="decimal" value={form.area} onChange={(event) => set({ area: event.target.value })} placeholder="예: 32" disabled={busy} />
-                </label>
+                <div className="grid content-start gap-1">
+                  <label className={label}>
+                    평수
+                    <input
+                      ref={areaRef}
+                      className={fieldClass('area')}
+                      inputMode="decimal"
+                      value={form.area}
+                      onChange={(event) => set({ area: event.target.value })}
+                      placeholder="예: 32"
+                      disabled={busy}
+                      {...invalidProps('area')}
+                    />
+                  </label>
+                  {problem?.field === 'area' && <FieldError id={problemId} text={problem.text} />}
+                </div>
                 <label className={label}>
                   시공 연도
                   <input className={input} inputMode="numeric" value={form.year} onChange={(event) => set({ year: event.target.value })} placeholder="예: 2026" disabled={busy} />

@@ -11,6 +11,7 @@ import {
   readReportRecords,
   removeReportRecord,
   reportHistoryKey,
+  retryIfConnectionClosed,
 } from '../app/lib/report-history.ts';
 
 // 일일 보고서 기록 (brief F5): the report images made in the daily report window are kept per site in IndexedDB
@@ -107,4 +108,55 @@ test('migrateLegacyReports caps the merged list at 60', () => {
   assert.equal(result.records.length, 60);
   assert.equal(result.records[0].id, 'n0');
   assert.equal(result.records[59].id, 'o39');
+});
+
+// The browser can close the IndexedDB connection (storage cleared, another tab upgrading); the store then opens it again.
+const closedError = () => Object.assign(new Error('The database connection is closing.'), { name: 'InvalidStateError' });
+
+test('retryIfConnectionClosed tries once more, on a fresh connection, after a closed connection', async () => {
+  let attempts = 0;
+  let reopened = 0;
+  const result = await retryIfConnectionClosed(
+    async () => {
+      attempts += 1;
+      if (attempts === 1) throw closedError();
+      return 'saved';
+    },
+    () => {
+      reopened += 1;
+    },
+  );
+  assert.equal(result, 'saved');
+  assert.equal(attempts, 2);
+  assert.equal(reopened, 1);
+});
+
+test('retryIfConnectionClosed gives up after the second closed connection', async () => {
+  let attempts = 0;
+  await assert.rejects(
+    retryIfConnectionClosed(
+      async () => {
+        attempts += 1;
+        throw closedError();
+      },
+      () => {},
+    ),
+    { name: 'InvalidStateError' },
+  );
+  assert.equal(attempts, 2);
+});
+
+test('retryIfConnectionClosed does not retry other failures (a full disk stays a failure)', async () => {
+  let attempts = 0;
+  await assert.rejects(
+    retryIfConnectionClosed(
+      async () => {
+        attempts += 1;
+        throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+      },
+      () => {},
+    ),
+    { name: 'QuotaExceededError' },
+  );
+  assert.equal(attempts, 1);
 });

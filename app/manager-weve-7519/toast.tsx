@@ -1,23 +1,42 @@
 'use client';
 
 // 관리자 화면 메시지 (brief F1): one fixed region, visible at any scroll position and above every window (z-[200]).
-// PC: top right, under the header. Phone: bottom centre, above the safe area. A success hides by itself after about
-// 4 seconds; an error stays until ✕. The queue rules are in app/lib/manager-toast.ts.
+// PC: top right, under the header. Phone: bottom centre, above the safe area. A success hides by itself after 4 to 10
+// seconds, by its length, and waits while the pointer is on it or it has focus; an error stays until ✕. The queue
+// and timing rules are in app/lib/manager-toast.ts.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { latestToastText, removeToast, setToastText, toastHideAfter, type Toast, type ToastTone } from '../lib/manager-toast';
+import { latestToastText, removeToast, removeToastText, setToastText, toastHideAfter, type Toast, type ToastTone } from '../lib/manager-toast';
 
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
-  const hideAfter = toastHideAfter(toast.tone);
+  const hideAfter = toastHideAfter(toast.tone, toast.text);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  // Time left before it hides; a pause keeps what was left and the timer starts again from there.
+  const remainingRef = useRef(hideAfter);
   useEffect(() => {
-    if (hideAfter === null) return;
-    const timer = window.setTimeout(() => onDismiss(toast.id), hideAfter);
-    return () => window.clearTimeout(timer);
-  }, [hideAfter, onDismiss, toast.id]);
+    remainingRef.current = hideAfter;
+  }, [hideAfter]);
+  useEffect(() => {
+    if (remainingRef.current === null || paused) return;
+    const startedAt = Date.now();
+    const timer = window.setTimeout(() => onDismiss(toast.id), remainingRef.current);
+    return () => {
+      window.clearTimeout(timer);
+      if (remainingRef.current !== null) remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAt));
+    };
+  }, [hideAfter, paused, onDismiss, toast.id]);
 
   const isError = toast.tone === 'error';
   return (
     <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+      }}
       className={`pointer-events-auto flex w-full items-start gap-1 rounded-lg border bg-white py-1 pl-4 pr-1 shadow-lg lg:w-96 ${
         isError ? 'border-red-200' : 'border-[#cde8d6]'
       }`}
@@ -66,5 +85,7 @@ export function useToasts() {
     setToasts((current) => setToastText(current, tone, typeof next === 'function' ? next(latestToastText(current, tone)) : next, id));
   }, []);
   const dismiss = useCallback((id: number) => setToasts((current) => removeToast(current, id)), []);
-  return { toasts, setText, dismiss };
+  // Closes the message of that tone with exactly this text, leaving every other message.
+  const removeText = useCallback((tone: ToastTone, text: string) => setToasts((current) => removeToastText(current, tone, text)), []);
+  return { toasts, setText, dismiss, removeText };
 }

@@ -57,12 +57,16 @@ const imageField = (assetId: string, alt: string) => ({ _type: 'image', asset: {
 
 const focus = (value: number) => (Number.isFinite(value) ? Math.round(Math.min(100, Math.max(0, value))) : 50);
 
+// The fields a refused save can point at.
+export type ProjectFormField = 'title' | 'categoryId' | 'area';
+
 // displayOrder may be left out: the editor sends it only when staff changed it, so a form opened before [순서 저장] never puts
 // an old 보이는 순서 back (spec 2026-11-27-project-order-drag-design.md).
 export function buildProjectPatch(
   input: Omit<ProjectFormInput, 'displayOrder'> & { displayOrder?: string },
-): { ok: true; patch: ProjectPatch } | { ok: false; error: string } {
-  const fail = (error: string) => ({ ok: false as const, error });
+): { ok: true; patch: ProjectPatch } | { ok: false; error: string; field?: ProjectFormField } {
+  // field: the form field the refusal is about, so the screen can mark it.
+  const fail = (error: string, field?: ProjectFormField) => ({ ok: false as const, error, ...(field ? { field } : {}) });
   const set: Record<string, unknown> = {};
   const unset: string[] = [];
   // A blank optional field is removed from the document, never saved as '' or 0.
@@ -72,18 +76,18 @@ export function buildProjectPatch(
   };
 
   const title = text(input.title);
-  if (!title) return fail('이름을 입력해 주세요.');
+  if (!title) return fail('이름을 입력해 주세요.', 'title');
   if (title.length > MAX_TITLE) return fail(`이름은 ${MAX_TITLE}자까지 입력할 수 있습니다.`);
   set.title = title;
 
   const categoryId = text(input.categoryId);
-  if (!categoryId) return fail('공간 분류를 골라 주세요.');
+  if (!categoryId) return fail('공간 분류를 골라 주세요.', 'categoryId');
   set.category = { _type: 'reference', _ref: categoryId };
 
   const area = text(input.area);
   if (area) {
     const value = Number(area);
-    if (!Number.isFinite(value) || value <= 0) return fail('평수는 0보다 큰 숫자로 입력해 주세요.');
+    if (!Number.isFinite(value) || value <= 0) return fail('평수는 0보다 큰 숫자로 입력해 주세요.', 'area');
     set.area = value;
   } else unset.push('area');
 

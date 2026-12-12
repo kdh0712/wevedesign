@@ -52,7 +52,7 @@ import { instagramHandle, instagramProfileUrl } from '../lib/instagram-handle';
 import { VendorFolderList } from './vendor-folder-list';
 import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
-import { DailyReportProgress, PROGRESS_BUSY_CLOSE_CONFIRM } from './daily-report-progress';
+import { DailyReportProgress } from './daily-report-progress';
 import { ManualDownloadButton } from './manual-download-button';
 import { ProgressLinkPanel } from './progress-link-panel';
 import { AcquisitionPanel } from './acquisition-panel';
@@ -75,7 +75,7 @@ import { latestToastText } from '../lib/manager-toast';
 import { ToastRegion, useToasts } from './toast';
 import { FieldError, invalidFieldClass } from './field-error';
 import { REPORT_DELETE_FAILED, REPORT_SAVE_FAILED, addReportRecords, removeReportRecord, type DailyReportRecord } from '../lib/report-history';
-import { REPORT_CLOSE_CONFIRM, reportCloseCheck, reportInputSnapshot, reportInputUnsaved, type ReportInputSnapshot } from '../lib/daily-report-close';
+import { reportCloseQuestion, reportInputSnapshot, reportInputUnsaved, type ReportInputSnapshot } from '../lib/daily-report-close';
 import { addReportHistory, loadReportHistory, removeReportHistory } from './report-history-store';
 import {
   SETTINGS_DISCARD_CONFIRM,
@@ -665,7 +665,7 @@ export default function ManagerPage() {
   useUnsavedChanges('homepage-settings', homepageDirty, { scope: 'page', store: unsavedChanges });
   // Messages show in the fixed toast region (./toast.tsx): setStatus for a success, setError for an error; '' clears that
   // tone. The login form still shows the latest error under its button.
-  const { toasts, setText: setMessage, dismiss: dismissMessage } = useToasts();
+  const { toasts, setText: setMessage, dismiss: dismissMessage, removeText: removeMessageText } = useToasts();
   const setStatus = (text: string) => setMessage('success', text);
   const setError = (next: string | ((current: string) => string)) => setMessage('error', next);
   const error = latestToastText(toasts, 'error');
@@ -715,6 +715,11 @@ export default function ManagerPage() {
   const inventoryFormRef = useRef<HTMLDivElement | null>(null);
   const vendorFormRef = useRef<HTMLDivElement | null>(null);
   const refreshInFlightRef = useRef(false);
+  // The error the 30-second refresh showed last; the next successful refresh closes it.
+  const refreshErrorRef = useRef('');
+  // Orders homepage settings reads and saves: a read takes the next number when it starts, a save when it finishes, so
+  // a read that started before the last save is ignored (app/lib/settings-draft.ts).
+  const settingsSeqRef = useRef(0);
   const kakaoConfiguredRef = useRef(true);
   // When the 30-second refresh last checked Kakao BizForm+ (it checks at most every 5 minutes).
   const lastKakaoAutoSyncAtRef = useRef(0);
@@ -877,7 +882,7 @@ export default function ManagerPage() {
         setFirebaseToken(savedSession.firebaseToken);
         setCurrentUser(savedSession.user);
         setLoginId(savedSession.user.loginId || 'admin');
-        const loaded = await loadOfficeData(savedSession.token, { silent: true, replaceSettings: true }, savedSession.firebaseToken);
+        const loaded = await loadOfficeData(savedSession.token, { silent: true, account: savedSession.user.id }, savedSession.firebaseToken);
         if (!loaded) throw new Error('저장된 로그인 정보를 확인할 수 없습니다.');
         if (!cancelled) {
           setStatus('로그인 상태를 복원했습니다.');
@@ -1040,7 +1045,7 @@ export default function ManagerPage() {
       setPassword(result.token);
       setFirebaseToken(result.firebaseToken || '');
       setCurrentUser(result.user);
-      const loaded = await loadOfficeData(result.token, { silent: true, replaceSettings: true }, result.firebaseToken || '');
+      const loaded = await loadOfficeData(result.token, { silent: true, account: result.user.id }, result.firebaseToken || '');
       if (!loaded) throw new Error('관리자 데이터를 불러오지 못했습니다. 다시 로그인해 주세요.');
       saveStoredSession({ token: result.token, expiresAt: result.expiresAt, user: result.user, firebaseToken: result.firebaseToken });
       // Kakao sync can take several seconds, so it runs after the dashboard is open.
@@ -1059,6 +1064,10 @@ export default function ManagerPage() {
   };
 
   const handleLogout = () => {
+    // Logging out drops unsaved input like leaving the page does, so it asks the same question first.
+    if (!unsavedChanges.confirmLeave('page')) return;
+    // The dropped homepage edits must not come back at the next login as the same account.
+    setSettingsDraft((state) => discardSettings(state));
     resetOfficeSession();
     clearStoredSession();
     setPassword('');
@@ -1145,8 +1154,9 @@ export default function ManagerPage() {
     }
   };
 
-  // replaceSettings: a login or a restored session, whose homepage settings replace the form even if it was edited.
-  const loadOfficeData = async (managerPassword = password, options: { silent?: boolean; replaceSettings?: boolean } = {}, firebaseAuthToken = firebaseToken) => {
+  // account: the user of a login or a restored session. Their homepage settings replace the form unless it holds unsaved
+  // edits of the same account (a login again after the session expired keeps them).
+  const loadOfficeData = async (managerPassword = password, options: { silent?: boolean; account?: string } = {}, firebaseAuthToken = firebaseToken) => {
     if (!options.silent) {
       setError('');
       setStatus('');
@@ -1156,6 +1166,8 @@ export default function ManagerPage() {
     // An answer that arrives after a logout or another login belongs to the old session and is dropped.
     const session = officeSessionRef.current;
     if (!options.silent) setLoadingOffice(true);
+    settingsSeqRef.current += 1;
+    const settingsReadSeq = settingsSeqRef.current;
     try {
       const [response, settingsResponse] = await Promise.all([
         fetch('/api/manager/office', { headers: authHeaders(managerPassword, firebaseAuthToken) }),
@@ -1273,7 +1285,7 @@ export default function ManagerPage() {
         popups: normalizePopupItems(settings),
       };
       // Unsaved homepage edits stay; the survey editor's draft is set when it opens, not here.
-      setSettingsDraft((state) => receiveServerSettings(state, loadedSettings, { replace: options.replaceSettings }));
+      setSettingsDraft((state) => receiveServerSettings(state, loadedSettings, { account: options.account, readSeq: settingsReadSeq }));
       setConsultationEmail(settings.consultationEmail || '');
       setPassword(managerPassword);
       setIsUnlocked(true);
@@ -1337,8 +1349,16 @@ export default function ManagerPage() {
       if (!versionsParam) lastFullOfficeReadAtRef.current = Date.now();
       setVisitStats(data.visitStats || null);
       setLastRefreshedAt(formatTime(new Date()));
+      if (refreshErrorRef.current) {
+        removeMessageText('error', refreshErrorRef.current);
+        refreshErrorRef.current = '';
+      }
     } catch (caught) {
-      if (officeSessionRef.current === session) setError(caught instanceof Error ? caught.message : '업무 데이터 자동 갱신 중 오류가 발생했습니다.');
+      if (officeSessionRef.current === session) {
+        const text = caught instanceof Error ? caught.message : '업무 데이터 자동 갱신 중 오류가 발생했습니다.';
+        refreshErrorRef.current = text;
+        setError(text);
+      }
     } finally {
       refreshInFlightRef.current = false;
     }
@@ -1939,7 +1959,9 @@ export default function ManagerPage() {
       const data = await readJsonResponse<ManagerApiResponse>(response);
 
       if (!response.ok) throw new Error(data.error || '홈페이지 설정 저장에 실패했습니다.');
-      setSettingsDraft((state) => settingsSaved(state, sent));
+      settingsSeqRef.current += 1;
+      const savedSeq = settingsSeqRef.current;
+      setSettingsDraft((state) => settingsSaved(state, sent, savedSeq));
       setConsultationEmail(sent.consultationEmail);
       setStatus('홈페이지 설정을 저장했습니다.');
     } catch (caught) {
@@ -1968,7 +1990,9 @@ export default function ManagerPage() {
       });
       const data = await readJsonResponse<ManagerApiResponse>(response);
       if (!response.ok) throw new Error(data.error || '소개 사진을 빼지 못했습니다.');
-      setSettingsDraft((state) => applyServerPatch(state, { [field]: '' }));
+      settingsSeqRef.current += 1;
+      const savedSeq = settingsSeqRef.current;
+      setSettingsDraft((state) => applyServerPatch(state, { [field]: '' }, savedSeq));
       setStatus('소개 사진을 빼고 기본 장면으로 되돌렸습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '소개 사진을 빼는 중 오류가 발생했습니다.');
@@ -1998,7 +2022,9 @@ export default function ManagerPage() {
 
       if (!response.ok || !data.assetUrl) throw new Error(data.error || '이미지를 저장하지 못했습니다.');
       // The server saved the image into the settings already.
-      setSettingsDraft((state) => applyServerPatch(state, { [field]: data.assetUrl || '' }));
+      settingsSeqRef.current += 1;
+      const savedSeq = settingsSeqRef.current;
+      setSettingsDraft((state) => applyServerPatch(state, { [field]: data.assetUrl || '' }, savedSeq));
       setStatus('홈페이지 이미지를 저장했습니다.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '이미지 저장 중 오류가 발생했습니다.');
@@ -3219,6 +3245,7 @@ export default function ManagerPage() {
             estimate={dailyReportEstimate}
             kakaoManagerUrl={homepageSettings.kakaoChannelManagerUrl || homepageSettings.kakaoUrl}
             instagramUrl={homepageSettings.instagramUrl}
+            active={isUnlocked}
             onClose={() => setDailyReportSiteId('')}
             onStorageError={setError}
             progressAuthHeaders={hasAnyPermission(currentUser, ['sites']) ? () => authHeaders() : undefined}
@@ -3239,7 +3266,7 @@ export default function ManagerPage() {
                 setAlimtalkSite(null);
                 return;
               }
-              setStatus('카카오 채팅방 이동은 홈페이지·채널 설정에서 카카오 채널 관리 링크를 입력한 뒤 사용할 수 있습니다.');
+              setError('카카오 채팅방 이동은 홈페이지·채널 설정에서 카카오 채널 관리 링크를 입력한 뒤 사용할 수 있습니다.');
             }}
           />
         )}
@@ -3763,6 +3790,7 @@ function DailyReportModal({
   estimate,
   kakaoManagerUrl,
   instagramUrl,
+  active,
   onClose,
   onStorageError,
   progressAuthHeaders,
@@ -3773,6 +3801,8 @@ function DailyReportModal({
   kakaoManagerUrl?: string;
   // The 홈페이지 설정's 인스타그램 링크: the account the report image shows.
   instagramUrl?: string;
+  // false while the page is hidden (logged out, session expired, or the loading screen shown): Esc does nothing then.
+  active: boolean;
   onClose: () => void;
   // Shown as an error message when the report history could not be saved or deleted in this browser.
   onStorageError: (text: string) => void;
@@ -3826,15 +3856,16 @@ function DailyReportModal({
   const inputUnsaved = reportInputUnsaved(reportInputSnapshot(workDetail, photos), savedInput);
   useUnsavedChanges('daily-report', inputUnsaved, { scope: 'page' });
   const requestClose = () => {
-    const check = reportCloseCheck({ busy: progressBusy, unsaved: inputUnsaved });
-    if (check === 'busy' && !window.confirm(PROGRESS_BUSY_CLOSE_CONFIRM)) return;
-    if (check === 'unsaved' && !window.confirm(REPORT_CLOSE_CONFIRM)) return;
+    // One question, even when a post is running and there is unsaved input too.
+    const question = reportCloseQuestion({ busy: progressBusy, unsaved: inputUnsaved });
+    if (question && !window.confirm(question)) return;
     onClose();
   };
   // Esc closes the open report preview first, then the window (asking as above).
   const escapeRef = useRef(() => {});
   useEffect(() => {
     escapeRef.current = () => {
+      if (!active) return;
       if (previewReportGroup) setPreviewReportGroup(null);
       else requestClose();
     };

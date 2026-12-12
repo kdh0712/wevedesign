@@ -88,3 +88,16 @@ export function migrateLegacyReports(stored: readonly DailyReportRecord[] | unde
   if (!legacy.length) return { records: current, write: false, removeLegacy: true };
   return { records: mergeReportRecords(current, legacy), write: true, removeLegacy: true };
 }
+
+// The browser may close the IndexedDB connection under the page (site data cleared, another tab upgrading the
+// database); a transaction on it then fails with InvalidStateError. reopen drops the cached connection, and the attempt
+// runs once more on a fresh one. Any other failure (a full disk, say) is not retried.
+export async function retryIfConnectionClosed<T>(attempt: () => Promise<T>, reopen: () => void): Promise<T> {
+  try {
+    return await attempt();
+  } catch (error) {
+    if ((error as { name?: string } | null)?.name !== 'InvalidStateError') throw error;
+    reopen();
+    return attempt();
+  }
+}

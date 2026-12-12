@@ -34,3 +34,13 @@ export function unsavedLeaveDecision(registry: UnsavedRegistry, fromTab: string,
   if (fromTab === toTab) return 'stay';
   return hasUnsaved(registry, 'tab') ? 'confirm' : 'go';
 }
+
+// A move the page has already asked about itself (the 고객·현장 tab's 견적 button) skips the browser's own prompt once,
+// so it is not asked twice. The skip lasts only this long, so a navigation that never happens does not silence a later
+// page close; the form stays registered throughout.
+export const UNLOAD_SKIP_MS = 2000;
+
+// skipUntil: the time the skip ends (0: none).
+export function unloadPromptNeeded(registry: UnsavedRegistry, skipUntil: number, now: number) {
+  return hasUnsaved(registry, 'page') && now >= skipUntil;
+}

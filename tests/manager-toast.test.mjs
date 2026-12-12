@@ -2,21 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TOAST_ERROR_LIMIT,
+  TOAST_MS_PER_CHAR,
+  TOAST_SUCCESS_MAX_MS,
   TOAST_SUCCESS_MS,
   addToast,
   clearToasts,
   latestToastText,
   removeToast,
+  removeToastText,
   setToastText,
   toastHideAfter,
 } from '../app/lib/manager-toast.ts';
 
 // 관리자 화면 메시지 (brief F1): one fixed toast region instead of the message box at the bottom of the page.
 
-test('a success hides by itself after about 4 seconds; an error stays until closed', () => {
+test('a success hides by itself after 4 seconds plus time to read it; an error stays until closed', () => {
   assert.equal(TOAST_SUCCESS_MS, 4000);
-  assert.equal(toastHideAfter('success'), 4000);
-  assert.equal(toastHideAfter('error'), null);
+  assert.equal(TOAST_MS_PER_CHAR, 60);
+  assert.equal(TOAST_SUCCESS_MAX_MS, 10000);
+  assert.equal(toastHideAfter('success', ''), 4000);
+  assert.equal(toastHideAfter('success', '저장했습니다.'), 4000 + 7 * 60);
+  assert.equal(toastHideAfter('error', '저장에 실패했습니다.'), null);
+});
+
+test('a long success stays longer, but not past about 10 seconds', () => {
+  const long = '연혁 사진을 올렸습니다. [홈페이지 설정 저장]을 눌러야 홈페이지에 반영됩니다.';
+  assert.equal(toastHideAfter('success', long), Math.min(10000, 4000 + Array.from(long).length * 60));
+  assert.ok(toastHideAfter('success', long) > 6000);
+  assert.equal(toastHideAfter('success', '가'.repeat(500)), 10000);
 });
 
 test('addToast shows a message with its tone and id', () => {
@@ -98,4 +111,10 @@ test('latestToastText reads the newest message of a tone (the login form shows t
   assert.equal(latestToastText(toasts, 'error'), '다');
   assert.equal(latestToastText(toasts, 'success'), '나');
   assert.equal(latestToastText([], 'error'), '');
+});
+
+test('removeToastText closes the message with exactly that text (a later refresh succeeded)', () => {
+  const toasts = addToast(addToast(addToast([], 'error', '업무 데이터를 갱신하지 못했습니다.', 1), 'error', '저장에 실패했습니다.', 2), 'success', '업무 데이터를 갱신하지 못했습니다.', 3);
+  assert.deepEqual(removeToastText(toasts, 'error', '업무 데이터를 갱신하지 못했습니다.').map((toast) => toast.id), [2, 3]);
+  assert.equal(removeToastText(toasts, 'error', '없는 문구'), toasts);
 });

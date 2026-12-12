@@ -148,11 +148,8 @@ export function CustomerSiteForm({
   const resolveCustomer = async (): Promise<{ customer: Customer; created: boolean } | null> => {
     if (picked?.kind === 'existing') return { customer: customer ?? picked.customer, created: false };
     if (picked?.kind !== 'new') return null;
+    // The name was checked before saving started (submit).
     const name = picked.name.trim();
-    if (!name) {
-      refuse('customer', '새 고객의 이름을 입력해 주세요.');
-      return null;
-    }
     const samePhone = unconfirmedSamePhone(picked, customers);
     if (samePhone.length > 0 && !window.confirm(`같은 번호의 고객 ${samePhone[0].name || '이름 없음'}님이 있습니다. 그래도 새 고객으로 등록할까요?`)) return null;
     const fieldsToSave = { name, phone: picked.phone.trim(), chatRoomUrl: picked.chatRoomUrl.trim(), memo: picked.memo.trim() };
@@ -163,12 +160,17 @@ export function CustomerSiteForm({
 
   const submit = async () => {
     if (savingRef.current || saving) return;
-    if (!fields.title.trim()) {
-      refuse('title', '현장명을 입력해 주세요.');
-      return;
-    }
+    // In screen order (고객 above 현장명), so the focus goes to the top-most field to fix.
     if (mode === 'new' && !picked) {
       refuse('customer', '고객을 고르거나 새 고객으로 등록해 주세요.');
+      return;
+    }
+    if (picked?.kind === 'new' && !picked.name.trim()) {
+      refuse('customer', '새 고객의 이름을 입력해 주세요.');
+      return;
+    }
+    if (!fields.title.trim()) {
+      refuse('title', '현장명을 입력해 주세요.');
       return;
     }
     setProblem(null);
@@ -315,7 +317,8 @@ export function CustomerSiteForm({
 
       <section className="grid gap-3" aria-label="현장">
         <p className="text-sm font-bold text-[#273541]">현장</p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        {/* items-start: the 현장명 error line must not stretch the 현장 종류 select beside it. */}
+        <div className="grid items-start gap-3 sm:grid-cols-2">
           <div className="grid content-start gap-1">
             <label className={label}>
               현장명 *

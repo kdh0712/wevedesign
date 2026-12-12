@@ -118,7 +118,7 @@ export function CustomerSiteTab({
   const dirtyRef = useRef(false);
   // The manager's tab change and page close ask first while the form is unsaved (./unsaved-changes.tsx).
   const [formDirty, setFormDirty] = useState(false);
-  const releaseUnsaved = useUnsavedChanges('site-form', formDirty);
+  const skipUnloadPrompt = useUnsavedChanges('site-form', formDirty);
   const onDirtyChange = useCallback((dirty: boolean) => {
     dirtyRef.current = dirty;
     setFormDirty(dirty);
@@ -246,8 +246,9 @@ export function CustomerSiteTab({
                 // Leaving the tab drops an unsaved site form, so it asks first, as switching sites does.
                 if (dirtyRef.current) {
                   if (!window.confirm(LEAVE_CONFIRM)) return;
-                  // Already asked: the page's leave prompt must not ask again.
-                  releaseUnsaved();
+                  // Already asked: the browser's leave prompt must not ask again. The form stays registered as unsaved,
+                  // in case the page does not leave after all.
+                  skipUnloadPrompt();
                 }
                 onOpenEstimate(site._id);
               }}

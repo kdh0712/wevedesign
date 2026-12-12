@@ -8,6 +8,7 @@ import {
   readReportRecords,
   removeReportRecord,
   reportHistoryKey,
+  retryIfConnectionClosed,
   type DailyReportRecord,
 } from '../lib/report-history';
 
@@ -29,10 +30,16 @@ function openDatabase(): Promise<IDBDatabase> {
     };
     request.onsuccess = () => {
       const database = request.result;
+      // Once this connection is closed, the next request opens a fresh one.
+      const forget = () => {
+        if (opening === next) opening = null;
+      };
       database.onversionchange = () => {
         database.close();
-        opening = null;
+        forget();
       };
+      // The browser closed it by itself (site data cleared, storage trouble).
+      database.onclose = forget;
       resolve(database);
     };
     request.onerror = () => reject(request.error);
@@ -45,12 +52,21 @@ function openDatabase(): Promise<IDBDatabase> {
   return next;
 }
 
+type RecordsChange = (stored: DailyReportRecord[] | undefined) => DailyReportRecord[] | null;
+
 // Reads the site's list and writes change's answer (null: write nothing) in one transaction, so two windows cannot
 // overwrite each other's reports. Resolves with the list as stored once the transaction has finished; rejects on failure.
-async function updateRecords(
-  key: string,
-  change: (stored: DailyReportRecord[] | undefined) => DailyReportRecord[] | null,
-): Promise<DailyReportRecord[]> {
+// A connection the browser has closed meanwhile is opened again and the transaction runs once more.
+function updateRecords(key: string, change: RecordsChange): Promise<DailyReportRecord[]> {
+  return retryIfConnectionClosed(
+    () => runTransaction(key, change),
+    () => {
+      opening = null;
+    },
+  );
+}
+
+async function runTransaction(key: string, change: RecordsChange): Promise<DailyReportRecord[]> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE, 'readwrite');

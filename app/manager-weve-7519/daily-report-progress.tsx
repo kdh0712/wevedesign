@@ -32,9 +32,7 @@ import {
 
 type DailyReportPhoto = { id: string; name: string; file: File };
 
-// Asked when the daily report window is closed while a request from this section is still running.
-export const PROGRESS_BUSY_CLOSE_CONFIRM =
-  '고객 진행 현황에 보내는 중입니다.\n지금 닫아도 요청은 멈추지 않고 결과만 볼 수 없습니다. 다시 열면 기록 목록에서 결과를 먼저 확인해 주세요.\n창을 닫을까요?';
+// The question asked when the window is closed while a request from this section runs: app/lib/daily-report-close.ts.
 
 const NOTICE_CLASS: Record<Notice['tone'], string> = {
   ok: 'border-[#bfe3c8] bg-[#f0faf2] text-[#26853f]',
