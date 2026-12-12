@@ -7,10 +7,10 @@
 //
 // The manager has its own viewer (app/manager-weve-7519/project-photo-viewer.tsx), but that one sorts uploaded files into
 // rooms; it shares nothing with this one but the dark background.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { swipeDirection, wrapPhotoIndex } from './photo-lightbox-rules';
+import { clampPhotoIndex, swipeDirection, wrapPhotoIndex } from './photo-lightbox-rules';
 
 export type LightboxPhoto = { src: string; alt: string; caption: string };
 
@@ -36,23 +36,36 @@ export function PhotoLightbox({
   onClosed: () => void;
 }) {
   const count = photos.length;
+  const empty = count === 0;
   const [index, setIndex] = useState(() => wrapPhotoIndex(startIndex, 0, count));
+  // The photos can change while it is open (the project's photos arrive or change): it stays on a photo that exists.
+  const shown = clampPhotoIndex(index, count) ?? 0;
   const boxRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const touchRef = useRef<{ x: number; y: number; fingers: number } | null>(null);
+  const closingRef = useRef(false);
   const onClosedRef = useRef(onClosed);
   useEffect(() => {
     onClosedRef.current = onClosed;
   });
-  const photo = photos[index];
-  const go = (step: number) => setIndex((current) => wrapPhotoIndex(current, step, count));
+  const photo = empty ? undefined : photos[shown];
+  const go = (step: number) => setIndex((current) => wrapPhotoIndex(clampPhotoIndex(current, count) ?? 0, step, count));
 
   // The close button and Esc take the viewer's history entry back off; the popstate that follows closes it. Without the
-  // entry (opened some other way) it closes at once.
-  const close = () => {
+  // entry (opened some other way) it closes at once. Only once: a second Esc or click before that popstate would go back
+  // again and leave the detail as well.
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     if (window.history.state?.[VIEWER_STATE_KEY]) window.history.back();
     else onClosedRef.current();
-  };
+  }, []);
+
+  // Opened with no photos, or none left while open: close. Otherwise keep the index on a photo that exists.
+  useEffect(() => {
+    if (empty) close();
+    else setIndex((current) => clampPhotoIndex(current, count) ?? 0);
+  }, [close, count, empty]);
 
   // Back, from the phone button or from close() above, closes the viewer.
   useEffect(() => {
@@ -61,8 +74,9 @@ export function PhotoLightbox({
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Focus moves into the viewer, and the page behind it does not scroll while it is open.
+  // Focus moves into the viewer, and the page behind it does not scroll while it shows a photo.
   useEffect(() => {
+    if (empty) return;
     closeButtonRef.current?.focus();
     const { documentElement: html, body } = document;
     const before = [html.style.overflow, body.style.overflow];
@@ -72,10 +86,11 @@ export function PhotoLightbox({
       html.style.overflow = before[0];
       body.style.overflow = before[1];
     };
-  }, []);
+  }, [empty]);
 
   // ← → move, Esc closes, and Tab stays among the viewer's buttons.
   useEffect(() => {
+    if (empty) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
       else if (event.key === 'ArrowRight') go(1);
@@ -100,10 +115,10 @@ export function PhotoLightbox({
   useEffect(() => {
     if (count < 2) return;
     for (const step of [1, -1]) {
-      const neighbour = photos[wrapPhotoIndex(index, step, count)];
+      const neighbour = photos[wrapPhotoIndex(shown, step, count)];
       if (neighbour) new Image().src = neighbour.src;
     }
-  }, [count, index, photos]);
+  }, [count, shown, photos]);
 
   if (!photo) return null;
 
@@ -118,7 +133,7 @@ export function PhotoLightbox({
       <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] md:px-6">
         <p className="min-w-0 truncate text-[15px]" aria-live="polite">
           <span className="font-bold tabular-nums">
-            {index + 1} / {count}
+            {shown + 1} / {count}
           </span>
           <span className="ml-3 text-white/80">{photo.caption}</span>
         </p>

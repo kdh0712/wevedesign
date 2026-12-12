@@ -43,6 +43,8 @@ export type PortfolioProject = {
   gallery?: GalleryImage[];
   updatedAt?: string;
   createdAt?: string;
+  // Only on the projects of the first HTML (getInitialPortfolio): their detail photos come with the browser's own load.
+  detailPhotosLeftOut?: boolean;
 };
 
 export type SiteSettings = {
@@ -280,7 +282,7 @@ export async function getProjects() {
 export type InitialPortfolio = { projects: PortfolioProject[]; categories: Category[] };
 
 const withoutDetailPhotos = (project: PortfolioProject): PortfolioProject => {
-  const card = { ...project };
+  const card: PortfolioProject = { ...project, detailPhotosLeftOut: true };
   delete card.galleryGroups;
   delete card.gallery;
   return card;

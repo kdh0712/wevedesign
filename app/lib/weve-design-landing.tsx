@@ -30,8 +30,8 @@ import { projectPath } from '@/app/lib/seo-utils';
 import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
-import { consultationSpaceForCategory, contactBarVisible, projectListState, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
-import { consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
+import { consultationSpaceForCategory, contactBarVisible, detailPhotosView, projectConsultationSpace, projectListState, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
+import { CONSULTATION_PRIVACY_TEXT, consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
@@ -76,6 +76,8 @@ export type Project = {
   beforeImage?: string;
   galleryGroups?: GalleryGroup[];
   gallery?: GalleryImage[];
+  // Set on the projects of the first HTML, which come without their detail photos (app/lib/portfolio-data.ts).
+  detailPhotosLeftOut?: boolean;
 };
 
 type HomepagePopupItem = {
@@ -327,8 +329,7 @@ const defaultSettings: Required<SiteSettings> = {
   consultationBudgetOptions: '5백만원 이하\n1천만원 이하\n2천만원 이하\n3천만원 이하\n4천만원 이하\n5천만원 이하\n6천만원 이하\n7천만원 이하\n1억원 이하\n1억원 이상\n아직 미정이에요',
   consultationTimelineQuestion: '인테리어가 언제 시작되길 희망하시나요?',
   consultationTimelineOptions: '1개월 이내\n2개월 이내\n3개월 이내\n3개월 이후\n6개월 이후',
-  consultationPrivacyText:
-    '위브디자인은 상담 신청을 받기 위해 아래와 같이 개인정보를 수집·이용합니다.\n\n수집 항목: 이름, 휴대폰번호, 시공 주소(우편번호, 주소, 상세 주소), 상담 설문 답변(공간 종류, 평수, 현재 상태, 인테리어 이유, 예산, 희망 시작 시기), 요청사항\n이용 목적: 인테리어 상담, 실측 및 견적 안내, 고객 문의 응대\n보유 기간: 상담 완료 후 1년 또는 정보주체의 삭제 요청 시까지 보유하며, 관련 법령에 별도 보존 의무가 있는 경우 해당 기간을 따릅니다.\n동의를 거부할 권리: 개인정보 수집·이용에 동의하지 않으실 수 있습니다. 다만 동의하지 않으시면 상담 신청을 하실 수 없습니다.',
+  consultationPrivacyText: CONSULTATION_PRIVACY_TEXT,
   consultationSurveyConfig: '',
   kakaoUrl: '',
   kakaoChannelManagerUrl: '',
@@ -749,6 +750,8 @@ export default function WeveDesignLanding({
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
   const [consultationStep, setConsultationStep] = useState(0);
   const [formData, setFormData] = useState<ConsultationData>(initialConsultationData);
+  // The 공간 종류 that '이 사례처럼 상담 신청' filled in, '' once the customer picks one themselves.
+  const autoFilledSpaceRef = useRef('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submitStatus, setSubmitStatus] = useState('');
@@ -1360,6 +1363,8 @@ export default function WeveDesignLanding({
   };
 
   const selectConsultationOption = (key: ConsultationStepKey, value: string) => {
+    // A space the customer picks is theirs: no later project clears it (projectConsultationSpace).
+    if (key === 'propertyType') autoFilledSpaceRef.current = '';
     setFormData((current) => {
       if (key === 'propertyType' && current.propertyType !== value) {
         return {
@@ -1380,9 +1385,12 @@ export default function WeveDesignLanding({
 
   // 사례 상세의 '이 사례처럼 상담 신청': close the detail, go to the form, and fill what the project tells us. The space
   // (공간 종류) only when the category maps to it for certain; the note '관심 사례: …' in 요청사항, where it can be edited.
+  // A space a project filled in, unlike one the customer picked, goes again when a project without a space comes next.
   const consultAboutProject = (project: Project) => {
-    const space = consultationSpaceForCategory(project, consultationSurveyConfig.propertyStep.options);
-    const spaceChanged = Boolean(space) && formData.propertyType !== space;
+    const mapped = consultationSpaceForCategory(project, consultationSurveyConfig.propertyStep.options);
+    const { space, autoFilled } = projectConsultationSpace(formData.propertyType, autoFilledSpaceRef.current, mapped);
+    autoFilledSpaceRef.current = autoFilled;
+    const spaceChanged = formData.propertyType !== space;
     setFormData((current) => ({
       ...current,
       // A different space changes the questions that follow, so its answers start over, as when the customer picks it.
@@ -1596,7 +1604,7 @@ export default function WeveDesignLanding({
           onContactClick={() => scrollToSection('contact')}
         />
         {selectedProject && (
-          <ProjectModal project={selectedProject} phone={safePhone} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
+          <ProjectModal project={selectedProject} phone={safePhone} listLoading={!isDataLoaded} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
         )}
       </div>
     );
@@ -2535,7 +2543,7 @@ export default function WeveDesignLanding({
       </footer>
 
       {selectedProject && (
-        <ProjectModal project={selectedProject} phone={safePhone} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
+        <ProjectModal project={selectedProject} phone={safePhone} listLoading={!isDataLoaded} onClose={closeProject} onConsult={() => consultAboutProject(selectedProject)} />
       )}
     </div>
   );
@@ -3148,10 +3156,20 @@ function MobileContactBar({
             카톡
           </a>
         )}
-        <button type="button" onClick={onContactClick} className="btn btn-primary h-[50px] text-[15px] font-bold">
+        {/* A link like 전화 and 카톡, so all three get the same size and weight (globals.css resets the font on <button>).
+            A plain click goes to the form on this page; a click with a modifier key opens /consultation as usual. */}
+        <a
+          href="/consultation"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onContactClick();
+          }}
+          className="btn btn-primary h-[50px] text-[15px] font-bold"
+        >
           상담 신청
           <ArrowRight size={18} />
-        </button>
+        </a>
       </div>
     </nav>
   );
@@ -3328,11 +3346,14 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
 function ProjectModal({
   project,
   phone,
+  listLoading,
   onClose,
   onConsult,
 }: {
   project: Project;
   phone: string;
+  // The browser's own load of the projects (with their detail photos) has not finished yet.
+  listLoading: boolean;
   onClose: () => void;
   onConsult: () => void;
 }) {
@@ -3368,6 +3389,7 @@ function ProjectModal({
           return groups;
         }, []);
   const detailImageCount = imageGroups.reduce((count, group) => count + group.images.length, 0);
+  const detailPhotos = detailPhotosView({ photoCount: detailImageCount, photosLeftOut: project.detailPhotosLeftOut, listLoading });
   const defaultProjectIntro = '공간의 분위기와 시공 포인트를 사진으로 확인해 보세요.';
   // A click that both starts and ends on the dark backdrop (not on the panel, not a drag out of it) closes the detail.
   const pressedOnBackdropRef = useRef(false);
@@ -3389,6 +3411,7 @@ function ProjectModal({
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const viewerOpenerRef = useRef<HTMLElement | null>(null);
   const openViewer = (index: number, opener: HTMLElement) => {
+    if (!viewerPhotos[index]) return;
     viewerOpenerRef.current = opener;
     pushPhotoViewerEntry();
     setViewerIndex(index);
@@ -3451,12 +3474,14 @@ function ProjectModal({
         <div className="grid gap-8 p-5 md:p-8">
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="min-w-0 overflow-hidden rounded-[10px] bg-[#ded7cc]">
+              {/* The photo buttons show keyboard focus as an outline drawn inside them, over the photo: a ring around them would be
+                  cut off by the rounded frame, and one painted inside them would sit under the photo. */}
               {project.mainImage ? (
                 <button
                   type="button"
                   onClick={(event) => openViewer(0, event.currentTarget)}
                   aria-label="대표 사진 크게 보기"
-                  className="block w-full cursor-zoom-in"
+                  className="block w-full cursor-zoom-in rounded-[10px] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#171512]"
                 >
                   <img
                     src={optimizedImage(project.mainImage, 1200, 84)}
@@ -3517,7 +3542,7 @@ function ProjectModal({
                   type="button"
                   onClick={(event) => openViewer(beforeViewerIndex, event.currentTarget)}
                   aria-label="시공 전 사진 크게 보기"
-                  className="block w-full cursor-zoom-in"
+                  className="block w-full cursor-zoom-in rounded-[10px] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#171512]"
                 >
                   <img src={optimizedImage(project.beforeImage, 1200, 84)} width={1500} height={1000} alt={`${project.title} 시공 전`} className="max-h-[72vh] w-full object-contain" loading="lazy" />
                 </button>
@@ -3525,7 +3550,17 @@ function ProjectModal({
             </section>
           )}
 
-          {detailImageCount > 0 && (
+          {/* Opened from the first HTML before the browser's load has brought the detail photos: a note in their place. */}
+          {detailPhotos === 'loading' && (
+            <section aria-busy="true">
+              <h3 className="mb-4 text-xl font-semibold">상세 사진</h3>
+              <p role="status" className="rounded-[10px] bg-[#f3eee6] px-5 py-10 text-center text-sm text-[#625d54]">
+                사진을 불러오는 중입니다
+              </p>
+            </section>
+          )}
+
+          {detailPhotos === 'photos' && (
             <section>
               <h3 className="mb-4 text-xl font-semibold">상세 사진</h3>
               <div className="grid gap-8">
@@ -3629,7 +3664,7 @@ function ProjectImageSlider({
           type="button"
           onClick={(event) => onOpen(Math.min(activeIndex, group.images.length - 1), event.currentTarget)}
           aria-label={`${group.title} 사진 크게 보기`}
-          className="block h-full w-full cursor-zoom-in"
+          className="block h-full w-full cursor-zoom-in rounded-[10px] focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#171512]"
         >
           <img
             src={optimizedImage(activeImage.url, 1200, 84)}

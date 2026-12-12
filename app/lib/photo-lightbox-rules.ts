@@ -8,6 +8,15 @@ export function wrapPhotoIndex(index: number, step: number, count: number): numb
 }
 
 /**
+ * The photo to stay on when the list changes while the viewer is open (the project's photos arrived or changed): the same
+ * place, or the last photo when the list got shorter. null when there is none left, and the viewer closes.
+ */
+export function clampPhotoIndex(index: number, count: number): number | null {
+  if (count <= 0) return null;
+  return Math.min(Math.max(0, Math.trunc(index) || 0), count - 1);
+}
+
+/**
  * What a finger that went down and came up `dx`, `dy` pixels away means. Left is the next photo, right the previous one.
  * A short move is a tap, a mostly vertical one is not a swipe, and two fingers (a pinch) or a zoomed-in page (the finger
  * pans the photo) never change the photo, so pinch zoom keeps working.

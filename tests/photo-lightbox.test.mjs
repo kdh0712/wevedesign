@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { swipeDirection, wrapPhotoIndex } from '../app/lib/photo-lightbox-rules.ts';
+import { clampPhotoIndex, swipeDirection, wrapPhotoIndex } from '../app/lib/photo-lightbox-rules.ts';
 
 // 사례 상세의 사진 크게 보기: 처음과 끝이 이어지는 넘기기, 좌우로 밀기.
 
@@ -39,4 +39,16 @@ test('pinching or panning a zoomed photo never changes the photo', () => {
   assert.equal(swipeDirection({ dx: -200, dy: 0, fingers: 2 }), null, 'two fingers: a pinch');
   assert.equal(swipeDirection({ dx: -200, dy: 0, zoomed: true }), null, 'zoomed in: the finger pans the photo');
   assert.equal(swipeDirection({ dx: -200, dy: 0, fingers: 1, zoomed: false }), 'next');
+});
+
+test('when the photos change, the viewer stays on a photo that exists', () => {
+  assert.equal(clampPhotoIndex(4, 21), 4);
+  assert.equal(clampPhotoIndex(20, 10), 9, 'a shorter list keeps the last photo');
+  assert.equal(clampPhotoIndex(-3, 10), 0);
+  assert.equal(clampPhotoIndex(2.7, 10), 2);
+});
+
+test('with no photos there is nothing to show', () => {
+  assert.equal(clampPhotoIndex(0, 0), null);
+  assert.equal(clampPhotoIndex(3, 0), null);
 });
