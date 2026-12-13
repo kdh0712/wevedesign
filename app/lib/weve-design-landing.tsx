@@ -2097,7 +2097,7 @@ export default function WeveDesignLanding({
                         <span className="sr-only"> · {body}</span>
                       </span>
                       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold sm:mt-2 ${METHOD_ROLE_CHIP[lead]}`}>
-                        {lead === 'together' ? '함께' : lead === 'weve' ? 'WEVE가' : '고객이'}
+                        {methodRoleLabel(lead)}
                       </span>
                     </li>
                   ))}
