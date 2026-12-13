@@ -21,9 +21,20 @@ import {
   Phone,
   Ruler,
   Search,
+  Calculator,
+  CalendarClock,
+  ClipboardCheck,
+  Handshake,
+  HardHat,
+  Images,
+  KeyRound,
+  MessagesSquare,
+  PenTool,
+  UserRound,
   Share2,
+  Pause,
+  Play,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { projectPath } from '@/app/lib/seo-utils';
@@ -31,7 +42,13 @@ import { homepageFaqItems, siteUrl } from '@/app/lib/site-content';
 import { AboutShowcase } from '@/app/lib/about-showcase';
 import { ABOUT_CARD_TITLES, aboutSlots } from '@/app/lib/about-showcase-rules';
 import { consultationSpaceForCategory, contactBarVisible, detailPhotosView, projectConsultationSpace, projectListState, siteLabel, withInterestNote } from '@/app/lib/home-design-rules';
-import { CONSULTATION_PRIVACY_TEXT, consultationComplete, consultationContactComplete } from '@/app/lib/consultation-guard';
+import {
+  CONSULTATION_PRIVACY_TEXT,
+  consultationComplete,
+  consultationContactComplete,
+  consultationContactProblems,
+  type ConsultationContactProblem,
+} from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
 import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
@@ -596,12 +613,20 @@ const constructionModels = [
     summary:
       '원하는 디자인 자료, 레퍼런스, 자재 방향이 이미 있는 고객에게 맞는 방식입니다. 고객이 큰 디자인 방향과 주요 선택을 잡고, WEVE DESIGN은 공정 일정, 현장 소통, 품질 체크, 마감 확인을 맡아 공사가 흔들리지 않도록 중심을 잡습니다. 여러 공정이 동시에 움직이는 리모델링 현장에서 순서와 품질을 놓치지 않게 관리하는 방식입니다.',
     bestFor: '원하는 스타일이 분명하고, 직접 선택해 총 공사 금액을 조정하고 싶은 경우',
+    roles: [
+      { area: '디자인 방향', who: 'customer' },
+      { area: '자재·색감 고르기', who: 'customer' },
+      { area: '견적·일정', who: 'weve' },
+      { area: '공정·현장 관리', who: 'weve' },
+      { area: '품질·마감 확인', who: 'weve' },
+      { area: '입주 후 A/S', who: 'together', note: '사전 확인' },
+    ],
     workflow: [
-      { title: '레퍼런스 정리', body: '고객이 준비한 이미지, 도면, 자재 방향을 확인하고 구현 가능한 범위를 나눕니다.' },
-      { title: '시공 범위 확정', body: '철거, 목공, 전기, 타일, 필름 등 필요한 공정을 분리해 일정과 우선순위를 정합니다.' },
-      { title: '현장 조율', body: '공정 간 충돌을 줄이고 현장 상황에 맞춰 순서, 인원, 자재 반입을 조율합니다.' },
-      { title: '품질 체크', body: '마감선, 수평·수직, 자재 적용 상태를 확인해 문제를 빠르게 잡습니다.' },
-      { title: '마감 확인', body: '고객이 선택한 디자인 의도와 실제 결과가 맞는지 최종 점검합니다.' },
+      { title: '레퍼런스 정리', lead: 'customer', Icon: Images, body: '고객이 준비한 이미지, 도면, 자재 방향을 확인하고 구현 가능한 범위를 나눕니다.' },
+      { title: '시공 범위 확정', lead: 'weve', Icon: Ruler, body: '철거, 목공, 전기, 타일, 필름 등 필요한 공정을 분리해 일정과 우선순위를 정합니다.' },
+      { title: '현장 조율', lead: 'weve', Icon: CalendarClock, body: '공정 간 충돌을 줄이고 현장 상황에 맞춰 순서, 인원, 자재 반입을 조율합니다.' },
+      { title: '품질 체크', lead: 'weve', Icon: ClipboardCheck, body: '마감선, 수평·수직, 자재 적용 상태를 확인해 문제를 빠르게 잡습니다.' },
+      { title: '마감 확인', lead: 'together', Icon: KeyRound, body: '고객이 선택한 디자인 의도와 실제 결과가 맞는지 최종 점검합니다.' },
     ],
     customerRole: [
       '원하는 디자인 이미지와 분위기 자료를 준비합니다.',
@@ -625,12 +650,20 @@ const constructionModels = [
     summary:
       '무엇부터 결정해야 할지 막막하거나, 디자인과 시공을 한 회사에서 책임 있게 관리받고 싶은 고객에게 맞는 방식입니다. 생활 방식 상담부터 디자인 제안, 자재 선택, 견적, 공정 관리, 마감 확인, 추후 A/S까지 WEVE DESIGN이 한 흐름으로 관리합니다. 고객은 중요한 취향과 예산 기준을 정하고, 복잡한 실행 과정은 회사가 책임지는 구조입니다.',
     bestFor: '디자인 제안부터 시공 관리와 추후 A/S까지 한 번에 맡기고 싶은 경우',
+    roles: [
+      { area: '디자인 방향', who: 'weve' },
+      { area: '자재·색감 고르기', who: 'together' },
+      { area: '견적·일정', who: 'weve' },
+      { area: '공정·현장 관리', who: 'weve' },
+      { area: '품질·마감 확인', who: 'weve' },
+      { area: '입주 후 A/S', who: 'weve' },
+    ],
     workflow: [
-      { title: '생활 방식 상담', body: '가족 구성, 수납, 동선, 취향, 예산을 확인해 공간의 방향을 잡습니다.' },
-      { title: '디자인 제안', body: '톤앤매너, 자재, 조명, 가구 배치까지 전체 분위기를 함께 제안합니다.' },
-      { title: '견적·일정 확정', body: '선택된 디자인을 기준으로 공사 범위, 예산, 공정표를 정리합니다.' },
-      { title: '통합 시공 관리', body: '현장 공정과 품질을 한 곳에서 관리해 디자인 의도가 흔들리지 않게 합니다.' },
-      { title: '마감·A/S 관리', body: '마감 상태를 확인하고 입주 후 필요한 보완까지 연결해 관리합니다.' },
+      { title: '생활 방식 상담', lead: 'together', Icon: MessagesSquare, body: '가족 구성, 수납, 동선, 취향, 예산을 확인해 공간의 방향을 잡습니다.' },
+      { title: '디자인 제안', lead: 'weve', Icon: PenTool, body: '톤앤매너, 자재, 조명, 가구 배치까지 전체 분위기를 함께 제안합니다.' },
+      { title: '견적·일정 확정', lead: 'together', Icon: Calculator, body: '선택된 디자인을 기준으로 공사 범위, 예산, 공정표를 정리합니다.' },
+      { title: '통합 시공 관리', lead: 'weve', Icon: HardHat, body: '현장 공정과 품질을 한 곳에서 관리해 디자인 의도가 흔들리지 않게 합니다.' },
+      { title: '마감·A/S 관리', lead: 'weve', Icon: ShieldCheck, body: '마감 상태를 확인하고 입주 후 필요한 보완까지 연결해 관리합니다.' },
     ],
     customerRole: [
       '생활 방식, 취향, 예산 범위를 알려줍니다.',
@@ -642,6 +675,33 @@ const constructionModels = [
     cons: ['CM 방식보다 초기 상담과 제안 과정이 더 깊게 진행됩니다.', '전체 범위를 맡기는 만큼 예산 계획을 초기에 더 꼼꼼히 잡아야 합니다.'],
   },
 ] as const;
+
+// The consultation contact fields share one look: 10px corners like the rest of the page, readable placeholders.
+const contactInputClass =
+  'w-full rounded-[10px] border bg-white px-5 py-4 font-medium transition placeholder:text-[#6f675c] focus:border-[#171512]';
+
+// The message under a contact field the customer still has to fill (consultationContactProblems).
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="text-sm font-semibold text-[#b3261e]">
+      {message}
+    </p>
+  );
+}
+
+type MethodRole = 'customer' | 'together' | 'weve';
+const METHOD_ROLE_COLUMNS: Array<{ who: MethodRole; label: string; Icon: typeof UserRound }> = [
+  { who: 'customer', label: '고객', Icon: UserRound },
+  { who: 'together', label: '함께', Icon: Handshake },
+  { who: 'weve', label: 'WEVE', Icon: HardHat },
+];
+const METHOD_ROLE_CHIP: Record<MethodRole, string> = {
+  customer: 'bg-[#efe9df] text-[#3d3830]',
+  together: 'border border-dashed border-[#bfb3a0] bg-white text-[#514c43]',
+  weve: 'bg-[#f6e3b4] text-[#5c4318]',
+};
+const methodRoleLabel = (who: MethodRole) => METHOD_ROLE_COLUMNS.find((column) => column.who === who)?.label || '';
 
 const optimizedImage = (src: string | undefined, width: number, quality = 88) => {
   if (!src) return '';
@@ -748,6 +808,8 @@ export default function WeveDesignLanding({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'home' | 'about' | 'portfolio' | 'location' | 'contact'>('home');
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [showContactProblems, setShowContactProblems] = useState(false);
   const [consultationStep, setConsultationStep] = useState(0);
   const [formData, setFormData] = useState<ConsultationData>(initialConsultationData);
   // The 공간 종류 that '이 사례처럼 상담 신청' filled in, '' once the customer picks one themselves.
@@ -769,6 +831,10 @@ export default function WeveDesignLanding({
   const entrySourceRef = useRef('');
   // Spam checks sent with the form: the hidden honeypot field and when the page (and so the form) was opened.
   const honeypotRef = useRef<HTMLInputElement>(null);
+  const consultationAdvanceTimerRef = useRef<number | undefined>(undefined);
+  // The contact step's fields, so a failed send can move focus to the first one that needs attention.
+  const contactFieldRefs = useRef<Partial<Record<ConsultationContactProblem['field'], HTMLElement | null>>>({});
+  const featuredRowRef = useRef<HTMLDivElement | null>(null);
   const formOpenedAtRef = useRef(0);
   useEffect(() => {
     formOpenedAtRef.current = Date.now();
@@ -887,7 +953,7 @@ export default function WeveDesignLanding({
       { threshold: 0.12 },
     );
 
-    document.querySelectorAll('.fade-up, .scroll-reveal, .image-reveal').forEach((element) => {
+    document.querySelectorAll('.fade-up').forEach((element) => {
       observer.observe(element);
     });
 
@@ -895,12 +961,16 @@ export default function WeveDesignLanding({
   }, [viewMode, filter, projects]);
 
   useEffect(() => {
+    if (heroPaused || heroSlides.length < 2) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = window.setInterval(() => {
       setActiveHeroIndex((current) => (current + 1) % heroSlides.length);
     }, 5600);
 
     return () => window.clearInterval(timer);
-  }, [heroSlides.length]);
+  }, [heroPaused, heroSlides.length]);
+
+  useEffect(() => () => window.clearTimeout(consultationAdvanceTimerRef.current), []);
 
   useEffect(() => {
     if (activeHeroIndex >= heroSlides.length) setActiveHeroIndex(0);
@@ -1081,11 +1151,6 @@ export default function WeveDesignLanding({
     const featured = projects.filter((project) => project.featured);
     return featured.length > 0 ? featured : projects;
   }, [projects]);
-  const loopedFeaturedProjects = useMemo(
-    () => (featuredProjects.length > 1 ? [...featuredProjects, ...featuredProjects] : featuredProjects),
-    [featuredProjects],
-  );
-  const projectMarqueeDuration = `${Math.max(featuredProjects.length, 1) * 8.5}s`;
   const portfolioListState = projectListState({ loaded: projectsLoaded, count: filteredProjects.length });
   const featuredListState = projectListState({ loaded: projectsLoaded, count: featuredProjects.length });
   const categoriesWithCounts = useMemo(
@@ -1127,10 +1192,6 @@ export default function WeveDesignLanding({
   const pickedMapLocation = settings.mapLocation?.lat && settings.mapLocation?.lng ? settings.mapLocation : defaultSettings.mapLocation;
   const selectedConstructionModel =
     constructionModels.find((model) => model.id === activeConstructionModel) || constructionModels[0];
-  const methodMobileSummary =
-    selectedConstructionModel.id === 'cm'
-      ? '원하는 디자인을 직접 고르고, 위브디자인이 견적과 현장 흐름을 관리하는 방식입니다.'
-      : '디자인 제안부터 견적, 시공, 마감 확인까지 한 흐름으로 맡기는 방식입니다.';
   const methodSupportNote =
     selectedConstructionModel.id === 'cm'
       ? {
@@ -1141,10 +1202,19 @@ export default function WeveDesignLanding({
           title: '관리 메모',
           body: '디자인, 자재, 공정 결정을 한 흐름으로 묶어 일정과 책임 주체를 명확하게 관리합니다.',
         };
-  const methodMobileInfoSections = [
-    { title: '고객 준비사항', items: selectedConstructionModel.customerRole.slice(0, 3), Icon: Check, iconClass: 'text-[#8f6f43]' },
-    { title: '장점', items: selectedConstructionModel.pros.slice(0, 3), Icon: Check, iconClass: 'text-[#2f7d45]' },
-    { title: '확인할 점', items: selectedConstructionModel.cons, Icon: Sparkles, iconClass: 'text-[#8f6f43]' },
+  // Shown once a send was refused, and kept up to date while the customer fixes each field.
+  const contactProblems = showContactProblems ? consultationContactProblems(formData) : [];
+  const contactProblem = (field: ConsultationContactProblem['field']) => contactProblems.find((problem) => problem.field === field)?.message;
+  const scrollFeaturedRow = (direction: 1 | -1) => {
+    const row = featuredRowRef.current;
+    if (!row) return;
+    const card = row.firstElementChild as HTMLElement | null;
+    row.scrollBy({ left: direction * ((card?.offsetWidth || 340) + 20), behavior: 'smooth' });
+  };
+  const methodLists = [
+    { title: '고객이 준비할 것', items: selectedConstructionModel.customerRole.slice(0, 3) },
+    { title: '좋은 점', items: selectedConstructionModel.pros.slice(0, 3) },
+    { title: '미리 확인할 점', items: selectedConstructionModel.cons },
   ];
   const handleLogoClick = () => {
     setViewMode('main');
@@ -1410,6 +1480,14 @@ export default function WeveDesignLanding({
     return Boolean(formData[currentConsultationStep.key]);
   };
 
+  // A choice answers the question, so the form moves on by itself after a short beat that shows the pick.
+  const chooseConsultationOption = (key: ConsultationStepKey, value: string) => {
+    selectConsultationOption(key, value);
+    const answeredStep = consultationStep;
+    window.clearTimeout(consultationAdvanceTimerRef.current);
+    consultationAdvanceTimerRef.current = window.setTimeout(() => setConsultationStep(answeredStep + 1), 240);
+  };
+
   const goToNextConsultationStep = () => {
     if (!isCurrentStepComplete()) {
       setSubmitStatus('missing');
@@ -1421,6 +1499,8 @@ export default function WeveDesignLanding({
   };
 
   const goToPreviousConsultationStep = () => {
+    window.clearTimeout(consultationAdvanceTimerRef.current);
+    setShowContactProblems(false);
     setConsultationStep((step) => Math.max(step - 1, 0));
     resetSubmitMessage();
   };
@@ -1471,6 +1551,9 @@ export default function WeveDesignLanding({
 
     if (!isCurrentStepComplete() || !consultationComplete(payload)) {
       setSubmitStatus('missing');
+      const firstProblem = consultationContactProblems(formData)[0];
+      setShowContactProblems(true);
+      if (firstProblem) window.requestAnimationFrame(() => contactFieldRefs.current[firstProblem.field]?.focus());
       return;
     }
 
@@ -1484,6 +1567,7 @@ export default function WeveDesignLanding({
 
       if (response.ok) {
         setIsSubmitted(true);
+        setShowContactProblems(false);
         setConsultationStep(0);
         setFormData(initialConsultationData);
         setSubmitStatus('');
@@ -1547,7 +1631,6 @@ export default function WeveDesignLanding({
             <div className="absolute inset-0 bg-[#171512]/60" />
             <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-[#171512]/65 to-transparent" />
             <div className="relative z-10 fade-up">
-              <p className="mb-4 text-sm font-bold uppercase tracking-[0.35em] text-[#f1c76a]">WEVE DESIGN</p>
               <PageHeading data-preview-target="portfolioTitle" className="text-5xl font-semibold leading-tight tracking-normal md:text-7xl">
                 {siteLabel(settings.portfolioTitle, defaultSettings.portfolioTitle)}
               </PageHeading>
@@ -1667,7 +1750,7 @@ export default function WeveDesignLanding({
             onClick={() => setSocialMenuOpen((value) => !value)}
             aria-expanded={socialMenuOpen}
             aria-label="SNS 링크 열기"
-            className="hover-shine inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#171512] text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#2d2922]"
+            className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#171512] text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#2d2922]"
           >
             {socialMenuOpen ? <X size={22} /> : <Share2 size={22} />}
           </button>
@@ -1712,7 +1795,7 @@ export default function WeveDesignLanding({
               width={1800}
               height={1125}
               alt={activeHero.alt}
-              className="hero-slide-active absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover"
               loading="eager"
               fetchPriority="high"
             />
@@ -1724,37 +1807,22 @@ export default function WeveDesignLanding({
 
           <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-[1600px] items-center px-5 pb-14 pt-24 sm:px-8 md:px-10 md:pb-16 md:pt-28 lg:px-12 xl:px-16">
             <div className="fade-up w-full max-w-[680px]">
-              <p data-preview-target="heroLabel" className="mb-3 font-serif text-xs uppercase tracking-normal text-[#eed7a8] sm:text-sm md:mb-4 md:text-base">
-                {settings.heroLabel || activeHero.label}
-              </p>
-              <PageHeading data-preview-target="heroTitle" className="hero-title max-w-[660px] text-[2.18rem] font-semibold leading-[1.12] tracking-normal text-[#f4dfb8] sm:text-[3.25rem] md:text-[4.1rem] md:leading-[1.08] lg:text-[4.55rem]">
+              <PageHeading data-preview-target="heroTitle" className="hero-title max-w-[660px] text-[2.18rem] font-semibold leading-[1.12] tracking-[-0.01em] text-balance sm:text-[3.25rem] md:text-[4.1rem] md:leading-[1.08] lg:text-[4.55rem]">
                 {settings.heroTitle || activeHero.title}
               </PageHeading>
-              <div className="hero-ornament my-3 flex max-w-[360px] items-center gap-3 sm:max-w-[470px] md:my-4" aria-hidden="true">
-                <span className="hero-ornament-line" />
-                <svg className="hero-ornament-mark" viewBox="0 0 92 20" fill="none">
-                  <path d="M8 10h24c5.2 0 7.6-6 14-6s8.8 6 14 6h24" />
-                  <path d="M33 10c5.4 0 7.4 5.8 13 5.8S53.6 10 59 10" />
-                  <path d="M46 3.2 52.8 10 46 16.8 39.2 10 46 3.2Z" />
-                </svg>
-                <span className="hero-ornament-line" />
-              </div>
-              <p data-preview-target="heroDescription" className="max-w-[610px] text-sm leading-6 text-white/90 md:text-base md:leading-7">
+              <p data-preview-target="heroDescription" className="mt-5 max-w-[610px] text-[15px] leading-7 text-white md:mt-6 md:text-base md:leading-7">
                 {settings.heroDescription || defaultSettings.heroDescription}
               </p>
-              <div className="mt-4 flex max-w-[700px] flex-wrap gap-x-2 gap-y-1.5 text-[11px] font-semibold leading-5 text-white/90 md:mt-5 md:gap-x-3 md:gap-y-2 md:text-xs">
-                {serviceLines.map((service, index) => (
-                  <span key={service} className="inline-flex items-center gap-3">
-                    <span>{service}</span>
-                    {index < serviceLines.length - 1 && <span className="text-[#d7b877]">|</span>}
-                  </span>
+              <ul className="mt-4 flex max-w-[700px] flex-wrap gap-x-4 gap-y-1 text-xs font-semibold leading-6 text-white md:mt-5 md:gap-x-5 md:text-sm">
+                {serviceLines.map((service) => (
+                  <li key={service}>{service}</li>
                 ))}
-              </div>
+              </ul>
               <div ref={heroButtonsRef} className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <a
                   href="#contact"
                   data-preview-target="primaryButtonLabel"
-                  className="btn btn-primary hover-shine px-5 py-3 text-sm shadow-[0_14px_34px_rgba(191,143,51,0.25)]"
+                  className="btn btn-primary px-5 py-3 text-sm shadow-[0_14px_34px_rgba(191,143,51,0.25)]"
                 >
                   {settings.primaryButtonLabel || defaultSettings.primaryButtonLabel}
                   <ChevronRight size={18} />
@@ -1769,43 +1837,50 @@ export default function WeveDesignLanding({
                     showPortfolio();
                   }}
                   data-preview-target="secondaryButtonLabel"
-                  className="btn btn-secondary hover-shine border-white px-5 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)]"
+                  className="btn btn-secondary border-white px-5 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)]"
                 >
                   {siteLabel(settings.secondaryButtonLabel, defaultSettings.secondaryButtonLabel)}
                   <ArrowUpRight size={18} />
                 </a>
               </div>
-              <div className="mt-7 flex items-center gap-3">
-                <span className="h-px w-14 bg-[#d7b877]/72" />
-                {heroSlides.map((slide, index) => (
+              {heroSlides.length > 1 && (
+                <div className="-ml-2 mt-6 flex items-center">
+                  {heroSlides.map((slide, index) => (
+                    <button
+                      key={slide.image}
+                      type="button"
+                      onClick={() => setActiveHeroIndex(index)}
+                      aria-label={`${index + 1}번째 사진 보기`}
+                      aria-current={index === activeHeroIndex ? 'true' : undefined}
+                      className="group flex h-8 w-8 items-center justify-center rounded-full"
+                    >
+                      <span
+                        className={`h-2 rounded-full transition-all duration-300 ${
+                          index === activeHeroIndex ? 'w-5 bg-[#f1c76a]' : 'w-2 bg-white/70 group-hover:bg-white'
+                        }`}
+                      />
+                    </button>
+                  ))}
                   <button
-                    key={slide.image}
-                    onClick={() => setActiveHeroIndex(index)}
-                    aria-label={`${slide.label} 배너 보기`}
-                    className={`h-2 rounded-full transition-all ${
-                      index === activeHeroIndex ? 'w-2 bg-[#e7ba63]' : 'w-2 bg-white/58'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="absolute bottom-8 left-1/2 hidden w-full max-w-[1600px] -translate-x-1/2 items-center gap-4 px-10 text-[10px] font-bold uppercase tracking-[0.24em] text-white/78 md:flex lg:px-12 xl:px-16">
-              <span className="h-px w-14 bg-white/55" />
-              Scroll
+                    type="button"
+                    onClick={() => setHeroPaused((paused) => !paused)}
+                    aria-label={heroPaused ? '사진 자동 넘김 다시 시작' : '사진 자동 넘김 멈추기'}
+                    className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white"
+                  >
+                    {heroPaused ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </section>
 
-        <section id="statement" className="scroll-reveal bg-white px-4 py-16 md:px-8 md:py-24">
+        <section id="statement" className="bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12">
-            <div className="image-reveal aspect-[16/10] overflow-hidden rounded-[10px] bg-[#eadfcd] lg:aspect-[16/11]">
+            <div className="aspect-[16/10] overflow-hidden rounded-[10px] bg-[#eadfcd] lg:aspect-[16/11]">
               <img src="/hero-kitchen-bright.webp" width={1600} height={1000} alt="WEVE DESIGN 밝은 주방 인테리어" className="h-full w-full object-cover" loading="lazy" />
             </div>
             <div>
-              <p data-preview-target="statementLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.26em] text-[#8f6f43]">
-                {settings.statementLabel || defaultSettings.statementLabel}
-              </p>
               <h2 data-preview-target="statementTitle" className="max-w-5xl text-3xl font-semibold leading-tight text-[#171512] text-balance md:text-[44px]">
                 {settings.statementTitle || defaultSettings.statementTitle}
               </h2>
@@ -1816,7 +1891,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="portfolio-preview" className="scroll-reveal bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
+        <section id="portfolio-preview" className="bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="mb-7 flex flex-col justify-between gap-4 md:mb-10 md:flex-row md:items-end md:gap-6">
               <h2 data-preview-target="projectSectionTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
@@ -1825,43 +1900,58 @@ export default function WeveDesignLanding({
               <button
                 onClick={showPortfolio}
                 data-preview-target="projectButtonLabel"
-                className="btn btn-secondary hover-shine self-start px-5 py-3 md:self-auto"
+                className="btn btn-secondary self-start px-5 py-3 md:self-auto"
               >
                 {siteLabel(settings.projectButtonLabel, defaultSettings.projectButtonLabel)}
                 <ArrowUpRight size={18} />
               </button>
             </div>
 
-            <div className="project-marquee -mx-4 overflow-hidden px-4 pb-4 md:-mx-8 md:px-8" aria-busy={featuredListState === 'loading' || undefined}>
-              <div
-                className={`flex items-stretch gap-5 ${featuredProjects.length > 1 ? 'project-marquee-track' : ''}`}
-                style={{ '--project-marquee-duration': projectMarqueeDuration } as React.CSSProperties}
-              >
-                {loopedFeaturedProjects.map((project, index) => (
-                  <div key={`${project.id}-${index}`} className="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]">
-                    <ProjectCard
-                      project={project}
-                      onClick={() => openProject(project)}
-                    />
+            {/* A row the visitor moves (swipe, scroll or the arrows), never by itself: cards stay still to read and tap. */}
+            <div
+              ref={featuredRowRef}
+              className="portfolio-scroll -mx-4 flex snap-x snap-mandatory items-stretch gap-5 overflow-x-auto scroll-px-4 px-4 pb-5 md:-mx-8 md:scroll-px-8 md:px-8"
+              aria-busy={featuredListState === 'loading' || undefined}
+            >
+              {featuredProjects.map((project) => (
+                <div key={project.id} className="w-[78vw] max-w-[320px] shrink-0 snap-start sm:w-[340px] sm:max-w-none lg:w-[390px]">
+                  <ProjectCard project={project} onClick={() => openProject(project)} />
+                </div>
+              ))}
+              {featuredListState === 'loading' &&
+                Array.from({ length: 3 }, (_, index) => (
+                  <div key={index} className="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]">
+                    <ProjectCardSkeleton />
                   </div>
                 ))}
-                {featuredListState === 'loading' &&
-                  Array.from({ length: 3 }, (_, index) => (
-                    <div key={index} className="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]">
-                      <ProjectCardSkeleton />
-                    </div>
-                  ))}
-              </div>
-              {featuredListState === 'empty' && (
-                <div className="border border-dashed border-[#cfc6b8] bg-white p-10 text-[#625d54]">
-                  준비 중인 시공 사례가 없습니다.
-                </div>
-              )}
             </div>
+            {featuredListState === 'empty' && (
+              <div className="rounded-[10px] border border-dashed border-[#cfc6b8] bg-white p-10 text-[#625d54]">준비 중인 시공 사례가 없습니다.</div>
+            )}
+            {featuredProjects.length > 1 && (
+              <div className="mt-3 hidden justify-end gap-2 md:flex">
+                <button
+                  type="button"
+                  onClick={() => scrollFeaturedRow(-1)}
+                  aria-label="이전 시공 사례"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8d1c5] bg-white text-[#171512] transition hover:border-[#171512]"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollFeaturedRow(1)}
+                  aria-label="다음 시공 사례"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8d1c5] bg-white text-[#171512] transition hover:border-[#171512]"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
-        <section id="about" className="scroll-reveal bg-white px-4 py-16 md:px-8 md:py-24">
+        <section id="about" className="bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <AboutShowcase
               slots={aboutSlots(settings)}
@@ -1869,9 +1959,6 @@ export default function WeveDesignLanding({
               photoSrc={(src) => optimizedImage(src, 1200, 84) || src}
               head={
                 <>
-                  <p data-preview-target="aboutLabel" className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
-                    {settings.aboutLabel || defaultSettings.aboutLabel}
-                  </p>
                   <h2 data-preview-target="aboutTitle" className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
                     {settings.aboutTitle || defaultSettings.aboutTitle}
                   </h2>
@@ -1888,9 +1975,8 @@ export default function WeveDesignLanding({
         </section>
 
         {historyItems.length > 0 && (
-          <section id="history" className="scroll-reveal bg-[#f7f4ee] px-4 py-16 md:px-8 md:py-24">
+          <section id="history" className="bg-[#f7f4ee] px-4 py-16 md:px-8 md:py-24">
             <div className="mx-auto max-w-7xl">
-              <p className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">History</p>
               <h2 data-preview-target="historyTitle" className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
                 {settings.historyTitle || defaultSettings.historyTitle}
               </h2>
@@ -1912,191 +1998,160 @@ export default function WeveDesignLanding({
           </section>
         )}
 
-        <section
-          ref={methodSectionRef}
-          id="work-method"
-          className="method-section scroll-reveal px-4 py-12 text-[#171512] md:px-8 md:py-24"
-        >
-          <div className="method-container mx-auto max-w-7xl">
-            <div className="grid min-w-0 gap-5 lg:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)]">
-              <div className="method-sticky-panel min-w-0 max-w-full rounded-[10px] border border-[#eadfcd] bg-white/86 p-5 backdrop-blur lg:self-start">
-                <p className="mb-3 text-sm font-bold tracking-[0.02em] text-[#8f6f43]">진행 방식</p>
-                <h2 className="text-2xl font-semibold leading-tight tracking-normal sm:text-3xl lg:text-[2rem]">
+        <section ref={methodSectionRef} id="work-method" className="bg-[#fffaf2] px-4 py-16 text-[#171512] md:px-8 md:py-24">
+          <div className="mx-auto max-w-7xl">
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:items-end lg:gap-12">
+              <div>
+                <h2 className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
                   공사 범위와 결정 방식에 맞춰 진행 흐름을 정합니다.
                 </h2>
-                <p className="mt-4 hidden text-sm leading-7 text-[#625d54] sm:block">
-                  디자인을 직접 준비하고 현장 관리를 맡길지, 디자인 제안부터 마감 이후 관리까지 한 흐름으로 맡길지에 따라
-                  상담과 견적 방식이 달라집니다.
+                <p className="mt-4 max-w-2xl text-base leading-7 text-[#625d54] md:mt-5 md:text-lg md:leading-8">
+                  디자인을 직접 준비하고 현장 관리를 맡길지, 디자인 제안부터 마감 이후 관리까지 한 흐름으로 맡길지에 따라 상담과
+                  견적 방식이 달라집니다.
                 </p>
-
-                <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-1 sm:gap-3">
-                  {constructionModels.map((model) => (
+              </div>
+              <div className="grid grid-cols-2 gap-1 rounded-full border border-[#eadfcd] bg-white p-1" role="group" aria-label="진행 방식 고르기">
+                {constructionModels.map((model) => {
+                  const active = selectedConstructionModel.id === model.id;
+                  return (
                     <button
                       key={model.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setActiveConstructionModel(model.id)}
-                      className={`method-mode-button group w-full max-w-full rounded-[10px] border p-4 text-left transition ${
-                        selectedConstructionModel.id === model.id
-                          ? 'border-[#d7a941] bg-[#f1c76a] text-[#171512] shadow-[0_16px_40px_rgba(191,143,51,0.20)]'
-                          : 'border-[#eadfcd] bg-white text-[#171512] shadow-sm hover:border-[#d7a941] hover:bg-[#fffdf8]'
+                      className={`h-12 rounded-full px-4 text-base font-semibold transition md:h-14 md:text-lg ${
+                        active ? 'bg-[#171512] text-white' : 'text-[#514c43] hover:bg-[#f8f4ec] hover:text-[#171512]'
                       }`}
                     >
-                      <span className="method-mode-eyebrow hidden text-xs font-bold uppercase tracking-[0.2em] opacity-65 sm:block">{model.eyebrow}</span>
-                      <span className="flex items-center justify-between gap-2 text-base font-semibold sm:mt-2 sm:gap-3 sm:text-lg">
-                        {model.label}
-                        <ArrowRight className="transition group-hover:translate-x-1" size={18} />
-                      </span>
-                      <span className="mt-3 hidden text-sm leading-6 opacity-80 sm:block">{model.bestFor}</span>
+                      {model.label}
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-8 rounded-[10px] border border-[#eadfcd] bg-white md:mt-12">
+              <div className="grid gap-8 p-5 md:p-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-12 lg:p-10">
+                <div>
+                  <h3 className="text-[1.45rem] font-semibold leading-tight text-balance sm:text-2xl md:text-3xl">{selectedConstructionModel.title}</h3>
+                  <p className="mt-4 text-sm font-semibold text-[#7a5c34]">이런 분께 맞습니다</p>
+                  <p className="mt-1 text-base font-semibold leading-7">{selectedConstructionModel.bestFor}</p>
+                  <p className="mt-4 hidden text-[15px] leading-7 text-[#625d54] lg:block">{methodSupportNote.body}</p>
                 </div>
 
-                <div className="mt-5 hidden rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4 md:block">
-                  <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">상담에서 보는 기준</p>
-                  <div className="mt-4 grid gap-3 text-sm leading-6 text-[#625d54]">
-                    {['공간의 현재 상태', '예산과 일정의 우선순위', '직접 결정할 범위'].map((item, index) => (
-                      <div key={item} className="flex items-center gap-3">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#9a7335]">
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                        {item}
-                      </div>
-                    ))}
-                  </div>
+                {/* Who does what: the one difference between the two ways of working, readable at a glance. */}
+                <div>
+                  <h4 className="sr-only">누가 무엇을 맡나요</h4>
+                  <table className="w-full table-fixed border-collapse text-left">
+                    <thead>
+                      <tr className="text-sm text-[#6f675c]">
+                        <th className="w-[38%] pb-2 font-normal sm:w-[40%]">
+                          <span className="sr-only">일</span>
+                        </th>
+                        {METHOD_ROLE_COLUMNS.map(({ who, label, Icon }) => (
+                          <th key={who} scope="col" className="pb-2 text-center font-semibold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Icon size={15} aria-hidden="true" />
+                              {label}
+                            </span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedConstructionModel.roles.map((role) => (
+                        <tr key={role.area} className="border-t border-[#eee6da]">
+                          <th scope="row" className="py-3 pr-2 text-[15px] font-medium leading-snug text-[#171512]">
+                            {role.area}
+                          </th>
+                          {METHOD_ROLE_COLUMNS.map(({ who }) => (
+                            <td key={who} className="py-3 text-center">
+                              {role.who === who ? (
+                                <span className={`inline-flex min-w-[3.25rem] justify-center rounded-full px-2.5 py-1 text-[13px] font-semibold sm:px-3 ${METHOD_ROLE_CHIP[who]}`}>
+                                  {'note' in role ? role.note : methodRoleLabel(who)}
+                                </span>
+                              ) : (
+                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#e3dbcd]" aria-hidden="true" />
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
-              <div className="grid min-w-0 max-w-full gap-5 overflow-hidden">
-                <div className="method-focus-card min-w-0 overflow-hidden rounded-[10px] border border-[#eadfcd] bg-white text-[#171512] shadow-[0_24px_70px_rgba(57,46,31,0.10)]">
-                  <div className="grid min-w-0 gap-5 p-5 md:p-6 lg:grid-cols-[minmax(0,1fr)_210px] lg:items-start xl:grid-cols-[minmax(0,1fr)_230px]">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#8f6f43]">{selectedConstructionModel.eyebrow}</p>
-                      <h3 className="mt-3 max-w-2xl text-[1.45rem] font-semibold leading-tight sm:text-2xl md:text-3xl">
-                        {selectedConstructionModel.title}
-                      </h3>
-                      <p className="mt-3 text-sm leading-6 text-[#625d54] md:hidden">
-                        {methodMobileSummary}
-                      </p>
-                      <p className="mt-4 hidden max-w-3xl text-base leading-7 text-[#625d54] md:block">
-                        {selectedConstructionModel.summary}
-                      </p>
-                    </div>
-                    <aside className="grid min-w-0 max-w-full content-start gap-3 self-start">
-                      <div className="min-w-0 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4">
-                        <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">추천 대상</p>
-                        <p className="mt-2 text-base font-semibold leading-7">{selectedConstructionModel.bestFor}</p>
-                      </div>
-                      <div className="min-w-0 rounded-[10px] border border-[#f1c76a] bg-[#fff7df] p-4">
-                        <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">{methodSupportNote.title}</p>
-                        <p className="mt-3 text-sm leading-6 text-[#625d54]">{methodSupportNote.body}</p>
-                      </div>
-                    </aside>
-                  </div>
+              <div className="border-t border-[#eadfcd] p-5 md:p-8">
+                <h4 className="text-base font-semibold">진행 순서</h4>
+                <ol className="relative mt-5 grid gap-4 sm:grid-cols-5 sm:gap-3">
+                  <span className="absolute left-[10%] right-[10%] top-6 hidden h-px bg-[#e3dbcd] sm:block" aria-hidden="true" />
+                  {selectedConstructionModel.workflow.map(({ title, body, lead, Icon }, index) => (
+                    <li key={title} className="relative flex items-center gap-3 sm:flex-col sm:items-center sm:gap-0 sm:text-center">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#d8d1c5] bg-white text-[#171512] sm:h-12 sm:w-12">
+                        <Icon size={20} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 sm:mt-3 sm:flex-none">
+                        <span className="block text-xs font-semibold tabular-nums text-[#7a5c34]">{index + 1}단계</span>
+                        <span className="mt-0.5 block text-base font-semibold leading-snug">{title}</span>
+                        <span className="sr-only"> · {body}</span>
+                      </span>
+                      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold sm:mt-2 ${METHOD_ROLE_CHIP[lead]}`}>
+                        {methodRoleLabel(lead)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
 
-                  <div className="grid gap-2 border-t border-[#eadfcd] bg-[#fffdf8] p-4 md:hidden">
-                    {methodMobileInfoSections.map(({ title, items, Icon, iconClass }) => (
-                      <details key={title} className="group rounded-[10px] border border-[#eadfcd] bg-white">
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 marker:content-none">
-                          <span className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">{title}</span>
-                          <span className="text-lg leading-none text-[#8f6f43] transition group-open:rotate-45">+</span>
-                        </summary>
-                        <ul className="grid gap-2 px-4 pb-4 text-sm leading-6 text-[#625d54]">
+              <details className="group border-t border-[#eadfcd]">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:content-none md:px-8">
+                  <span className="text-base font-semibold">자세히 보기 · 준비할 것, 좋은 점, 확인할 점</span>
+                  <ChevronDown size={18} className="shrink-0 text-[#7a5c34] transition group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="px-5 pb-6 md:px-8 md:pb-8">
+                  <p className="max-w-3xl text-[15px] leading-7 text-[#625d54]">{selectedConstructionModel.summary}</p>
+                  <div className="mt-6 grid gap-6 md:grid-cols-3">
+                    {methodLists.map(({ title, items }) => (
+                      <div key={title}>
+                        <h5 className="text-[15px] font-semibold">{title}</h5>
+                        <ul className="mt-2 grid gap-2 text-[15px] leading-7 text-[#625d54]">
                           {items.map((item) => (
-                            <li key={item} className="flex gap-2">
-                              <Icon className={`mt-1 shrink-0 ${iconClass}`} size={15} />
+                            <li key={item} className="flex gap-2.5">
+                              <Check className="mt-1.5 shrink-0 text-[#8f6f43]" size={15} aria-hidden="true" />
                               {item}
                             </li>
                           ))}
                         </ul>
-                      </details>
-                    ))}
-                  </div>
-
-                  <div className="hidden gap-3 border-t border-[#eadfcd] bg-[#fffdf8] p-5 md:grid md:grid-cols-3">
-                    <div className="rounded-[10px] border border-[#eadfcd] bg-white p-5">
-                      <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">고객 준비사항</p>
-                      <ul className="mt-4 grid gap-3 text-sm leading-6 text-[#625d54]">
-                        {selectedConstructionModel.customerRole.slice(0, 3).map((item) => (
-                          <li key={item} className="flex gap-2">
-                            <Check className="mt-1 shrink-0 text-[#8f6f43]" size={15} />
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="rounded-[10px] border border-[#dcebdd] bg-[#fbfffb] p-5">
-                      <p className="text-sm font-bold tracking-[0.02em] text-[#2f7d45]">장점</p>
-                      <ul className="mt-4 grid gap-3 text-sm leading-6 text-[#405044]">
-                        {selectedConstructionModel.pros.slice(0, 3).map((item) => (
-                          <li key={item} className="flex gap-2">
-                            <Check className="mt-1 shrink-0 text-[#2f7d45]" size={15} />
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-5">
-                      <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">확인할 점</p>
-                      <ul className="mt-4 grid gap-3 text-sm leading-6 text-[#625d54]">
-                        {selectedConstructionModel.cons.map((item) => (
-                          <li key={item} className="flex gap-2">
-                            <Sparkles className="mt-1 shrink-0 text-[#8f6f43]" size={15} />
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="min-w-0 max-w-full overflow-hidden rounded-[10px] border border-[#eadfcd] bg-white p-4 shadow-[0_18px_55px_rgba(57,46,31,0.07)] md:p-6">
-                  <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
-                    <div>
-                      <p className="text-sm font-bold tracking-[0.02em] text-[#8f6f43]">진행 흐름</p>
-                      <h4 className="mt-2 text-2xl font-semibold">단계별 흐름</h4>
-                    </div>
-                    <p className="hidden max-w-md text-sm leading-6 text-[#625d54] md:block">
-                      단계별로 결정할 내용과 위브디자인이 관리하는 지점을 나누어 정리합니다.
-                    </p>
-                  </div>
-                  <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5 xl:gap-3">
-                    {selectedConstructionModel.workflow.map((step, index) => (
-                      <div key={step.title} className={`relative min-w-0 ${index === selectedConstructionModel.workflow.length - 1 ? 'col-span-2 sm:col-span-1' : ''}`}>
-                        <div className="workflow-step method-flow-card h-full rounded-[10px] border border-[#eadfcd] bg-[#fffdf8] p-3.5 sm:p-4">
-                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#f1c76a] text-sm font-bold text-[#171512]">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                          <h5 className="mt-3 text-base font-semibold leading-tight md:mt-4 md:text-lg">{step.title}</h5>
-                          <p className="mt-3 hidden text-sm leading-6 text-[#625d54] sm:block">{step.body}</p>
-                        </div>
-                        {index < selectedConstructionModel.workflow.length - 1 && (
-                          <div className="workflow-arrow hidden lg:flex" aria-hidden="true">
-                            <ArrowRight size={18} />
-                          </div>
-                        )}
                       </div>
                     ))}
                   </div>
+                  <ol className="mt-6 grid gap-3 text-sm leading-6 text-[#625d54] sm:grid-cols-2 lg:grid-cols-5">
+                    {selectedConstructionModel.workflow.map((step, index) => (
+                      <li key={step.title}>
+                        <span className="font-semibold text-[#171512]">
+                          {index + 1}. {step.title}
+                        </span>
+                        <br />
+                        {step.body}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
-              </div>
+              </details>
             </div>
           </div>
         </section>
 
-        <section id="process" className="scroll-reveal bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
+        <section id="process" className="bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
-            <div className="mb-8 grid gap-4 md:mb-12 lg:grid-cols-[0.7fr_1.3fr] lg:items-end lg:gap-8">
-              <p data-preview-target="processLabel" className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
-                {settings.processLabel || defaultSettings.processLabel}
-              </p>
-              <h2 data-preview-target="processTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
-                {settings.processTitle || defaultSettings.processTitle}
-              </h2>
-            </div>
+            <h2 data-preview-target="processTitle" className="mb-8 max-w-3xl text-3xl font-semibold tracking-normal text-balance md:mb-12 md:text-[44px] md:leading-tight">
+              {settings.processTitle || defaultSettings.processTitle}
+            </h2>
             <ol className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
               {processSteps.map((step) => (
-                <li key={step.number} className="motion-card border border-[#eadfcd] bg-white p-4 md:p-6">
-                  <span className="text-sm font-bold text-[#8f6f43]">{step.number}</span>
+                <li key={step.number} className="rounded-[10px] border border-[#eadfcd] bg-white p-4 md:p-6">
+                  <span className="text-sm font-semibold tabular-nums text-[#7a5c34]">{step.number}</span>
                   <h3 className="mt-4 text-[19px] font-semibold md:mt-8 md:text-[22px]">{step.title}</h3>
                   <p className="mt-2 text-sm leading-6 text-[#625d54] md:mt-4 md:text-base md:leading-7">{step.body}</p>
                 </li>
@@ -2105,12 +2160,9 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="location" className="scroll-reveal bg-white px-4 py-16 md:px-8 md:py-24">
+        <section id="location" className="bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
-              <p data-preview-target="locationLabel" className="mb-3 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
-                {settings.locationLabel || defaultSettings.locationLabel}
-              </p>
               <h2 data-preview-target="locationTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
                 {locationTitleText(settings.locationTitle || defaultSettings.locationTitle)}
               </h2>
@@ -2119,7 +2171,7 @@ export default function WeveDesignLanding({
                   <MapPin className="mt-1 shrink-0 text-[#8f6f43]" size={20} />
                   <span>
                     <span data-preview-target="address" className="block">도로명: {roadAddress}</span>
-                    <span data-preview-target="lotAddress" className="mt-1 block text-sm text-[#8b8276]">지번: {lotAddress}</span>
+                    <span data-preview-target="lotAddress" className="mt-1 block text-sm text-[#6f675c]">지번: {lotAddress}</span>
                   </span>
                 </p>
                 <p className="flex gap-3">
@@ -2132,7 +2184,7 @@ export default function WeveDesignLanding({
               </p>
             </div>
             <div className="relative">
-              <div id="map" className="motion-card h-[300px] overflow-hidden rounded-[10px] border border-[#eadfcd] bg-[#f3ecdf] md:h-[440px]" />
+              <div id="map" className="h-[300px] overflow-hidden rounded-[10px] border border-[#eadfcd] bg-[#f3ecdf] md:h-[440px]" />
               {mapStatus && (
                 <div className="absolute bottom-4 left-4 right-4 rounded-[10px] bg-white/92 px-4 py-3 text-sm font-semibold text-[#625d54] shadow-lg backdrop-blur">
                   {mapStatus}
@@ -2142,12 +2194,11 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="faq" className="scroll-reveal bg-[#fffdf8] px-4 py-16 md:px-8 md:py-24">
+        <section id="faq" className="bg-[#fffdf8] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-4 lg:grid-cols-[0.48fr_1fr] lg:items-end lg:gap-10">
               <div>
-                <p className="text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">FAQ</p>
-                <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
+                <h2 className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
                   상담 전에 자주 묻는 질문을 정리했습니다.
                 </h2>
               </div>
@@ -2157,20 +2208,15 @@ export default function WeveDesignLanding({
               </p>
             </div>
             <div className="mt-8 overflow-hidden rounded-[10px] border border-[#eadfcd] bg-white shadow-[0_18px_45px_rgba(57,46,31,0.06)] md:mt-12">
-              {homepageFaqItems.map((item, index) => (
+              {homepageFaqItems.map((item) => (
                 <details key={item.question} className="group border-b border-[#eadfcd] last:border-b-0">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-5 marker:content-none md:px-7 md:py-6">
-                    <div className="flex min-w-0 items-start gap-4">
-                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fff4d8] text-sm font-bold text-[#9a7335]">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                      <h3 className="text-base font-semibold leading-7 text-[#171512] md:text-lg">{item.question}</h3>
-                    </div>
+                    <h3 className="min-w-0 text-base font-semibold leading-7 text-[#171512] md:text-lg">{item.question}</h3>
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#eadfcd] text-lg font-light text-[#8f6f43] transition group-open:rotate-45 group-open:bg-[#f1c76a] group-open:text-[#171512]" aria-hidden="true">
                       +
                     </span>
                   </summary>
-                  <p className="px-5 pb-6 pl-[68px] text-sm leading-7 text-[#625d54] md:px-7 md:pb-7 md:pl-[76px] md:text-base md:leading-8">
+                  <p className="max-w-3xl px-5 pb-6 text-sm leading-7 text-[#625d54] md:px-7 md:pb-7 md:text-base md:leading-8">
                     {item.answer}
                   </p>
                 </details>
@@ -2181,55 +2227,77 @@ export default function WeveDesignLanding({
 
         <section
           id="contact"
-          className={`min-h-[calc(100svh-72px)] scroll-mt-[72px] bg-white px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-8 md:pb-28 ${isDirectConsultation ? 'pt-7 md:pt-14 lg:pt-28' : 'scroll-reveal pt-10 md:pt-28'}`}
+          className={`min-h-[calc(100svh-72px)] scroll-mt-[72px] bg-white px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-8 md:pb-28 ${isDirectConsultation ? 'pt-7 md:pt-14 lg:pt-28' : 'pt-10 md:pt-28'}`}
         >
-          <div className={`mx-auto grid max-w-7xl lg:grid-cols-[0.72fr_1.28fr] lg:items-start lg:gap-12 ${isDirectConsultation ? 'gap-0' : 'gap-8'}`}>
-            <div className="hidden lg:block">
-              <p data-preview-target="contactLabel" className="mb-3 text-sm font-bold uppercase tracking-[0.24em] text-[#8f6f43]">
-                {settings.contactLabel || defaultSettings.contactLabel}
-              </p>
-              <h2 data-preview-target="contactTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
+          <div className="mx-auto grid max-w-7xl gap-7 lg:grid-cols-[0.72fr_1.28fr] lg:items-start lg:gap-12">
+            {/* What the form costs and what happens next, on every screen size: phone visitors are most of the visitors. */}
+            <div>
+              <h2 data-preview-target="contactTitle" className="text-2xl font-semibold tracking-normal text-balance sm:text-3xl md:text-[44px] md:leading-tight">
                 {settings.contactTitle || defaultSettings.contactTitle}
               </h2>
-              <p data-preview-target="contactBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-6 md:text-lg md:leading-8">
+              <p data-preview-target="contactBody" className="mt-4 hidden text-base leading-7 text-[#625d54] md:mt-6 md:text-lg md:leading-8 lg:block">
                 {settings.contactBody || defaultSettings.contactBody}
               </p>
-              <div className="mt-7 border-t border-[#eadfcd] pt-5 md:mt-10 md:pt-7">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#b08a4a] md:text-sm md:tracking-[0.22em]">Before Consultation</p>
-                <div className="mt-4 grid grid-cols-3 gap-2 md:mt-5 md:grid-cols-1 md:gap-3">
+              <ul className="mt-4 grid gap-1.5 text-[15px] font-medium leading-6 text-[#3d3830] md:mt-6 md:gap-2 md:text-base">
+                {['상담·방문 실측·견적은 무료입니다.', `약 1분이면 신청할 수 있습니다. (${consultationTotalSteps}단계)`, '담당자가 확인한 뒤 연락드립니다.'].map((item) => (
+                  <li key={item} className="flex gap-2.5">
+                    <Check className="mt-1 shrink-0 text-[#8f6f43]" size={16} aria-hidden="true" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-10 hidden border-t border-[#eadfcd] pt-7 lg:block">
+                <h3 className="text-base font-semibold text-[#171512]">미리 알려 주시면 더 정확해요</h3>
+                <dl className="mt-4 grid gap-4">
                   {[
-                    ['01', '시공 주소', '우편번호 검색으로 현장 위치를 정확히 남겨주세요.'],
-                    ['02', '공간 상태', '현재 거주 여부와 공사 희망 시기를 알려주세요.'],
-                    ['03', '예산 방향', '대략적인 예산만 선택해도 상담 중 조정할 수 있습니다.'],
-                  ].map(([number, title, body]) => (
-                    <div key={number} className="group grid gap-2 rounded-[10px] bg-[#fffaf0] p-3 md:grid-cols-[42px_1fr] md:gap-4 md:rounded-none md:border-b md:border-[#eee6da] md:bg-transparent md:px-0 md:py-4">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f8efd9] text-xs font-bold text-[#9a7335] transition group-hover:bg-[#171512] group-hover:text-white md:h-10 md:w-10 md:text-sm">
-                        {number}
-                      </span>
-                      <div>
-                        <p className="text-sm font-semibold text-[#171512] md:text-base">{title}</p>
-                        <p className="mt-1 hidden text-sm leading-6 text-[#625d54] md:block">{body}</p>
-                      </div>
+                    ['시공 주소', '우편번호 검색으로 현장 위치를 정확히 남겨주세요.'],
+                    ['공간 상태', '현재 거주 여부와 공사 희망 시기를 알려주세요.'],
+                    ['예산 방향', '대략적인 예산만 선택해도 상담 중 조정할 수 있습니다.'],
+                  ].map(([title, body]) => (
+                    <div key={title}>
+                      <dt className="text-[15px] font-semibold text-[#171512]">{title}</dt>
+                      <dd className="mt-0.5 text-sm leading-6 text-[#625d54]">{body}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
               </div>
             </div>
 
             <div className="flex min-h-0 flex-col justify-between py-0 lg:min-h-[560px] lg:py-6">
               {isSubmitted ? (
-                <div className="motion-card flex min-h-[520px] flex-col items-center justify-center bg-[#fffdf8] p-8 text-center shadow-sm md:p-12">
+                <div className="flex min-h-[460px] flex-col items-center justify-center rounded-[10px] border border-[#eadfcd] bg-[#fffdf8] p-8 text-center md:p-12" role="status">
                   <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#e9f7ed] text-[#2f8f50]">
-                    <Check size={34} />
+                    <Check size={34} aria-hidden="true" />
                   </div>
-                  <h3 className="text-3xl font-semibold">상담 신청이 접수되었습니다.</h3>
-                  <p className="mt-4 max-w-md text-[#625d54]">담당자가 확인 후 빠르게 연락드리겠습니다.</p>
+                  <h3 className="text-2xl font-semibold md:text-3xl">상담 신청이 접수되었습니다.</h3>
+                  <p className="mt-4 max-w-md leading-7 text-[#625d54]">
+                    담당자가 확인한 뒤 연락드리겠습니다.
+                    <br />
+                    급하신 일은{' '}
+                    <a href={`tel:${safePhone.replace(/[^\d+]/g, '')}`} className="font-semibold text-[#171512] underline underline-offset-4">
+                      {safePhone}
+                    </a>
+                    로 전화 주세요.
+                  </p>
+                  <a
+                    href="/portfolio"
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      showPortfolio();
+                    }}
+                    className="btn btn-primary mt-8 px-6 py-3"
+                  >
+                    기다리는 동안 시공 사례 보기
+                    <ArrowUpRight size={18} />
+                  </a>
                   <button
+                    type="button"
                     onClick={() => {
                       setIsSubmitted(false);
                       setConsultationStep(0);
                     }}
-                    className="btn btn-primary hover-shine mt-8 px-6 py-3"
+                    className="mt-4 text-sm font-semibold text-[#625d54] underline underline-offset-4 transition hover:text-[#171512]"
                   >
                     새 상담 작성
                   </button>
@@ -2237,14 +2305,11 @@ export default function WeveDesignLanding({
               ) : consultationStep < consultationTotalSteps - 1 ? (
                 <>
                   <div>
-                    <p data-preview-target="contactLabel" className="text-xs font-semibold text-[#8f6f43] md:text-base">
-                      인테리어 상담신청
-                    </p>
-                    <div className="mt-2 flex items-end justify-between gap-3 md:mt-4 md:gap-4">
-                      <h2 className="max-w-3xl text-[1.75rem] font-semibold leading-[1.22] tracking-normal sm:text-3xl md:text-4xl">
+                    <div className="flex items-end justify-between gap-3 md:gap-4">
+                      <h3 className="max-w-3xl text-[1.6rem] font-semibold leading-[1.25] tracking-normal text-balance sm:text-3xl md:text-4xl">
                         {currentConsultationStep.title}
-                      </h2>
-                      <span className="shrink-0 text-sm font-semibold text-[#8b8276]">{consultationStep + 1} / {consultationTotalSteps}</span>
+                      </h3>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-[#6f675c]">{consultationStep + 1} / {consultationTotalSteps}</span>
                     </div>
                     {'description' in currentConsultationStep && currentConsultationStep.description && (
                       <p className="mt-3 text-sm leading-6 text-[#625d54]">{currentConsultationStep.description}</p>
@@ -2261,13 +2326,15 @@ export default function WeveDesignLanding({
                           <button
                             key={option}
                             type="button"
-                            onClick={() => selectConsultationOption(currentConsultationStep.key, option)}
-                            className={`min-h-[56px] rounded-xl border px-3 py-2 text-sm font-semibold leading-5 transition hover:-translate-y-0.5 hover:shadow-[0_16px_40px_rgba(57,46,31,0.1)] sm:rounded-full md:min-h-[68px] md:px-5 md:text-base ${
+                            aria-pressed={selected}
+                            onClick={() => chooseConsultationOption(currentConsultationStep.key, option)}
+                            className={`flex min-h-[56px] items-center justify-center gap-2 rounded-[10px] border px-3 py-2 text-sm font-semibold leading-5 transition md:min-h-[68px] md:px-5 md:text-base ${
                               selected
-                                ? 'border-[#2f64ff] bg-[#eef2ff] text-[#2f64ff]'
-                                : 'border-transparent bg-[#f6f6f6] text-[#171512] hover:border-[#d8d1c5] hover:bg-white'
+                                ? 'border-[#171512] bg-[#171512] text-white'
+                                : 'border-[#ece4d6] bg-[#faf7f1] text-[#171512] hover:border-[#bfb3a0] hover:bg-white'
                             }`}
                           >
+                            {selected && <Check size={16} className="shrink-0" aria-hidden="true" />}
                             {option}
                           </button>
                         );
@@ -2281,10 +2348,14 @@ export default function WeveDesignLanding({
                       </div>
                     )}
 
-                    {submitStatus === 'missing' && <p className="mt-5 text-sm font-semibold text-red-600">필수 항목을 선택해 주세요.</p>}
+                    {submitStatus === 'missing' && (
+                      <p role="alert" className="mt-5 text-sm font-semibold text-[#b3261e]">
+                        답을 하나 골라 주세요.
+                      </p>
+                    )}
                   </div>
 
-                  <div className="mt-8 flex justify-center gap-2 md:mt-12 md:gap-3">
+                  <div className="mt-8 flex items-center justify-center gap-2 md:mt-12 md:gap-3">
                     {consultationStep > 0 && (
                       <button
                         type="button"
@@ -2294,56 +2365,74 @@ export default function WeveDesignLanding({
                         이전
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={goToNextConsultationStep}
-                      className="h-12 w-full max-w-[260px] rounded-full bg-[#171512] px-8 font-semibold text-white transition hover:bg-[#2f2a23] md:h-14 md:min-w-[220px] md:w-auto md:px-10"
-                    >
-                      다음
-                    </button>
+                    {/* Choosing moves on by itself; 다음 is there for a question answered earlier (after 이전). */}
+                    {isCurrentStepComplete() ? (
+                      <button
+                        type="button"
+                        onClick={goToNextConsultationStep}
+                        className="h-12 w-full max-w-[260px] rounded-full bg-[#171512] px-8 font-semibold text-white transition hover:bg-[#2f2a23] md:h-14 md:min-w-[220px] md:w-auto md:px-10"
+                      >
+                        다음
+                      </button>
+                    ) : (
+                      <p className="flex-1 text-center text-sm text-[#6f675c] sm:flex-none">고르면 다음 질문으로 넘어갑니다.</p>
+                    )}
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <p className="text-base font-semibold text-[#8f6f43]">인테리어 상담신청</p>
-                    <div className="mt-3 bg-[#eee1d5] px-4 py-5 md:mt-5 md:px-10 md:py-7">
-                      <h2 className="text-xl font-semibold md:text-2xl">고객님의 소중한 정보는</h2>
-                      <p className="mt-2 text-[#625d54]">오직 상담 목적으로만 활용됩니다.</p>
+                    <div className="flex items-end justify-between gap-3 md:gap-4">
+                      <h3 className="text-[1.6rem] font-semibold leading-[1.25] tracking-normal sm:text-3xl md:text-4xl">연락받으실 정보를 남겨주세요</h3>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-[#6f675c]">{consultationTotalSteps} / {consultationTotalSteps}</span>
                     </div>
-                    <div className="mt-5 flex items-center gap-4 md:mt-8">
-                      <div className="h-px flex-1 bg-[#171512]" />
-                      <span className="text-sm font-semibold text-[#8b8276]">{consultationTotalSteps} / {consultationTotalSteps}</span>
-                    </div>
+                    <p className="mt-3 text-sm leading-6 text-[#625d54]">남겨 주신 정보는 상담 목적으로만 사용합니다.</p>
+                    <div className="mt-5 h-px w-full bg-[#171512] md:mt-8" />
 
-                    <div className="mt-5 grid gap-4 md:mt-8 md:gap-6">
+                    <div className="mt-6 grid gap-5 md:mt-8 md:gap-6">
                       <label className="grid gap-2">
-                        <span className="font-semibold">이름 <span className="text-red-500">*</span></span>
+                        <span className="font-semibold">이름 <span className="text-[#b3261e]">*</span></span>
                         <input
+                          ref={(element) => {
+                            contactFieldRefs.current.name = element;
+                          }}
                           type="text"
                           name="name"
+                          autoComplete="name"
+                          enterKeyHint="next"
                           value={formData.name}
                           onChange={handleChange}
-                          className="w-full border border-[#d8d1c5] bg-white px-5 py-4 font-medium outline-none transition focus:border-[#171512]"
+                          aria-invalid={Boolean(contactProblem('name')) || undefined}
+                          aria-describedby={contactProblem('name') ? 'contact-name-error' : undefined}
+                          className={`${contactInputClass} ${contactProblem('name') ? 'border-[#b3261e]' : 'border-[#d8d1c5]'}`}
                           placeholder="이름 입력"
                         />
+                        <FieldError id="contact-name-error" message={contactProblem('name')} />
                       </label>
                       <label className="grid gap-2">
-                        <span className="font-semibold">휴대폰번호 <span className="text-red-500">*</span></span>
+                        <span className="font-semibold">휴대폰번호 <span className="text-[#b3261e]">*</span></span>
                         <input
+                          ref={(element) => {
+                            contactFieldRefs.current.phone = element;
+                          }}
                           type="tel"
                           name="phone"
+                          autoComplete="tel"
+                          enterKeyHint="next"
                           value={formData.phone}
                           onChange={handleChange}
                           inputMode="numeric"
                           maxLength={13}
-                          className="w-full border border-[#d8d1c5] bg-white px-5 py-4 font-medium outline-none transition focus:border-[#171512]"
+                          aria-invalid={Boolean(contactProblem('phone')) || undefined}
+                          aria-describedby={contactProblem('phone') ? 'contact-phone-error' : undefined}
+                          className={`${contactInputClass} ${contactProblem('phone') ? 'border-[#b3261e]' : 'border-[#d8d1c5]'}`}
                           placeholder="숫자만 입력"
                         />
+                        <FieldError id="contact-phone-error" message={contactProblem('phone')} />
                       </label>
                       <div className="grid gap-3">
-                        <span className="font-semibold">시공 주소 <span className="text-red-500">*</span></span>
-                        <p className="text-sm text-[#8b8276]">우편번호 검색으로 주소를 찾아주세요. 동·호수가 있으면 상세 주소에 적어주세요.</p>
+                        <span className="font-semibold">시공 주소 <span className="text-[#b3261e]">*</span></span>
+                        <p className="text-sm text-[#6f675c]">우편번호 검색으로 주소를 찾아주세요. 동·호수가 있으면 상세 주소에 적어주세요.</p>
                         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                           {/* Shows the postcode the search filled in; a click opens the same search. Keyboard users have
                               the 우편번호 검색 button right beside it, so this one stays out of the tab order. */}
@@ -2355,28 +2444,35 @@ export default function WeveDesignLanding({
                             tabIndex={-1}
                             onClick={openPostcodeSearch}
                             aria-label="우편번호"
-                            className="w-full cursor-pointer border border-[#d8d1c5] bg-white px-5 py-4 font-medium text-[#171512] outline-none transition hover:border-[#171512]"
+                            className={`${contactInputClass} cursor-pointer border-[#d8d1c5] text-[#171512] hover:border-[#171512]`}
                             placeholder="우편번호"
                           />
                           <button
                             type="button"
                             onClick={openPostcodeSearch}
-                            className="inline-flex items-center justify-center gap-2 border border-[#d8d1c5] bg-white px-5 py-4 font-semibold transition hover:border-[#171512]"
+                            className="inline-flex items-center justify-center gap-2 rounded-[10px] border border-[#d8d1c5] bg-white px-5 py-4 font-semibold transition hover:border-[#171512]"
                           >
-                            <Search size={18} />
+                            <Search size={18} aria-hidden="true" />
                             우편번호 검색
                           </button>
                         </div>
                         {/* The address comes only from the postcode search, so it is a button that opens it, not a dead input. */}
                         <button
+                          ref={(element) => {
+                            contactFieldRefs.current.address = element;
+                          }}
                           type="button"
                           onClick={openPostcodeSearch}
                           aria-label={formData.address ? `시공 주소 ${formData.address}, 눌러서 주소 다시 검색` : '주소 검색'}
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 border border-[#d8d1c5] bg-white px-5 py-4 text-left font-medium outline-none transition hover:border-[#171512] focus-visible:border-[#171512]"
+                          aria-describedby={contactProblem('address') ? 'contact-address-error' : undefined}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] border bg-white px-5 py-4 text-left font-medium transition hover:border-[#171512] ${
+                            contactProblem('address') ? 'border-[#b3261e]' : 'border-[#d8d1c5]'
+                          }`}
                         >
-                          <span className={formData.address ? 'text-[#171512]' : 'text-[#8b8276]'}>{formData.address || '주소 검색'}</span>
+                          <span className={formData.address ? 'text-[#171512]' : 'text-[#6f675c]'}>{formData.address || '주소 검색'}</span>
                           <Search size={18} className="shrink-0 text-[#625d54]" aria-hidden="true" />
                         </button>
+                        <FieldError id="contact-address-error" message={contactProblem('address')} />
                         <input
                           type="text"
                           name="detailAddress"
@@ -2384,22 +2480,22 @@ export default function WeveDesignLanding({
                           onChange={handleChange}
                           maxLength={120}
                           aria-label="상세 주소 (선택)"
-                          className="w-full border border-[#d8d1c5] bg-white px-5 py-4 font-medium outline-none transition focus:border-[#171512]"
+                          className={`${contactInputClass} border-[#d8d1c5]`}
                           placeholder="상세 주소 (선택)"
                         />
                       </div>
                       <label className="grid gap-2">
-                        <span className="font-semibold">요청사항 <span className="text-[#8b8276]">(선택)</span></span>
+                        <span className="font-semibold">요청사항 <span className="font-normal text-[#6f675c]">(선택)</span></span>
                         <textarea
                           name="message"
                           value={formData.message}
                           onChange={handleChange}
                           rows={4}
                           maxLength={300}
-                          className="w-full resize-none border border-[#d8d1c5] bg-white px-5 py-4 font-medium outline-none transition focus:border-[#171512]"
+                          className={`${contactInputClass} resize-none border-[#d8d1c5]`}
                           placeholder="예) 5인 가족이라 짐이 많아요. 수납공간을 넉넉하게 배치하고 싶어요."
                         />
-                        <span className="text-right text-xs text-[#8b8276]">({formData.message.length} / 300)</span>
+                        <span className="text-right text-xs tabular-nums text-[#6f675c]">({formData.message.length} / 300)</span>
                       </label>
                       {/* Spam trap: hidden from people and screen readers; only form-filling bots put a value in it. */}
                       <input
@@ -2412,30 +2508,44 @@ export default function WeveDesignLanding({
                         defaultValue=""
                         className="absolute -left-[9999px] h-px w-px opacity-0"
                       />
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ece6dc] pt-5 text-sm font-semibold">
-                        <label className="flex items-center gap-3">
-                          <input
-                            type="checkbox"
-                            name="privacyAgreed"
-                            checked={formData.privacyAgreed}
-                            onChange={handleChange}
-                            className="h-5 w-5 accent-[#171512]"
-                          />
-                          <span><span className="text-red-500">(필수)</span> 개인정보 수집·이용 동의</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setShowPrivacyPolicy(true)}
-                          className="rounded-full border border-[#d8d1c5] px-4 py-2 text-xs font-semibold text-[#625d54] transition hover:border-[#171512] hover:text-[#171512]"
-                        >
-                          내용 보기
-                        </button>
+                      <div className="grid gap-2 border-t border-[#ece6dc] pt-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3 text-sm font-semibold">
+                          <label className="flex min-h-11 items-center gap-3">
+                            <input
+                              ref={(element) => {
+                                contactFieldRefs.current.privacyAgreed = element;
+                              }}
+                              type="checkbox"
+                              name="privacyAgreed"
+                              checked={formData.privacyAgreed}
+                              onChange={handleChange}
+                              aria-invalid={Boolean(contactProblem('privacyAgreed')) || undefined}
+                              aria-describedby={contactProblem('privacyAgreed') ? 'contact-privacy-error' : undefined}
+                              className="h-5 w-5 accent-[#171512]"
+                            />
+                            <span>
+                              <span className="text-[#b3261e]">(필수)</span> 개인정보 수집·이용 동의
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setShowPrivacyPolicy(true)}
+                            className="rounded-full border border-[#d8d1c5] px-4 py-2 text-xs font-semibold text-[#625d54] transition hover:border-[#171512] hover:text-[#171512]"
+                          >
+                            내용 보기
+                          </button>
+                        </div>
+                        <FieldError id="contact-privacy-error" message={contactProblem('privacyAgreed')} />
                       </div>
                     </div>
 
-                    {submitStatus === 'missing' && <p className="mt-5 text-sm font-semibold text-red-600">필수 정보를 모두 입력해 주세요.</p>}
+                    {submitStatus === 'missing' && (
+                      <p role="alert" className="mt-5 text-sm font-semibold text-[#b3261e]">
+                        {contactProblems.length > 0 ? '표시한 칸을 확인해 주세요.' : '앞 단계에서 빠진 답이 있습니다. 이전 버튼으로 확인해 주세요.'}
+                      </p>
+                    )}
                     {submitStatus === 'server' && (
-                      <p className="mt-5 text-sm font-semibold text-red-600">
+                      <p role="alert" className="mt-5 text-sm font-semibold text-[#b3261e]">
                         {submitErrorMessage || '상담 신청 전송 설정을 확인해야 합니다.'}
                       </p>
                     )}
@@ -2455,7 +2565,7 @@ export default function WeveDesignLanding({
                       disabled={isSubmitting}
                       className="h-12 min-w-0 flex-[1.4] rounded-full bg-[#171512] px-6 font-semibold text-white transition hover:bg-[#2f2a23] disabled:cursor-not-allowed disabled:bg-[#ececec] disabled:text-[#b8b0a3] md:h-14 md:min-w-[220px] md:flex-none md:px-10"
                     >
-                      {isSubmitting ? '전송 중...' : '상담신청'}
+                      {isSubmitting ? '보내는 중…' : '상담 신청'}
                     </button>
                   </div>
                 </>
@@ -2469,17 +2579,14 @@ export default function WeveDesignLanding({
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#171512]/55 px-4 py-6 backdrop-blur-sm" onClick={() => setShowPrivacyPolicy(false)}>
           <div className="max-h-[82vh] w-full max-w-xl overflow-y-auto rounded-[10px] bg-white p-6 shadow-2xl md:p-8" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#8f6f43]">Privacy</p>
-                <h3 className="mt-2 text-2xl font-semibold">개인정보 수집·이용 동의</h3>
-              </div>
+              <h3 className="text-2xl font-semibold">개인정보 수집·이용 동의</h3>
               <button
                 type="button"
                 onClick={() => setShowPrivacyPolicy(false)}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-[#f3efe7] text-xl"
                 aria-label="개인정보 동의 내용 닫기"
               >
-                ×
+                <X size={20} aria-hidden="true" />
               </button>
             </div>
             <div className="mt-6 whitespace-pre-wrap rounded-[10px] border border-[#eadfcd] bg-[#fffdf8] p-5 text-sm leading-7 text-[#625d54]">
@@ -2512,7 +2619,7 @@ export default function WeveDesignLanding({
                 ))}
               </div>
             )}
-            <p data-preview-target="companyStartYear" className="mt-6 text-xs uppercase tracking-[0.2em] text-[#81796d]">
+            <p data-preview-target="companyStartYear" className="mt-6 text-xs uppercase tracking-[0.2em] text-[#a39a8c]">
               © {settings.companyStartYear || defaultSettings.companyStartYear} WEVE DESIGN. All rights reserved.
             </p>
           </div>
@@ -2945,14 +3052,13 @@ function PopupContent({
 }) {
   return (
     <div className={`grid gap-4 px-6 py-7 md:px-8 md:py-8 ${centered ? 'text-center' : ''}`}>
-      <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#8f6f43]">WEVE DESIGN</p>
       <h2 className="text-2xl font-semibold leading-tight md:text-3xl">{title}</h2>
       {body && <p className="whitespace-pre-line text-base leading-7 text-[#514c43]">{body}</p>}
       {buttonLabel && buttonUrl && (
         <button
           type="button"
           onClick={onButtonClick}
-          className={`btn btn-primary hover-shine mt-1 px-5 py-3 text-sm font-bold shadow-[0_12px_26px_rgba(191,143,51,0.2)] ${centered ? 'mx-auto' : 'self-start'}`}
+          className={`btn btn-primary mt-1 px-5 py-3 text-sm font-bold shadow-[0_12px_26px_rgba(191,143,51,0.2)] ${centered ? 'mx-auto' : 'self-start'}`}
         >
           {buttonLabel}
           <ArrowUpRight size={16} />
@@ -3045,7 +3151,7 @@ function Header({
           </button>
           <button
             onClick={() => onSectionClick('contact')}
-            className={`hover-shine rounded-[10px] px-4 py-2.5 shadow-[0_10px_24px_rgba(191,143,51,0.16)] transition lg:px-5 lg:py-3 ${
+            className={`rounded-[10px] px-4 py-2.5 shadow-[0_10px_24px_rgba(191,143,51,0.16)] transition lg:px-5 lg:py-3 ${
               activeContact
                 ? 'bg-[#ffd879] text-[#171512]'
                 : onDarkHeader
@@ -3189,7 +3295,7 @@ function FilterButton({
   return (
     <button
       onClick={onClick}
-      className={`hover-shine shrink-0 rounded-full px-5 py-3 text-sm font-semibold transition ${
+      className={`shrink-0 rounded-full px-5 py-3 text-sm font-semibold transition ${
         active
           ? 'bg-[#f1c76a] text-[#171512] shadow-[0_10px_24px_rgba(191,143,51,0.18)]'
           : 'border border-[#d8d1c5] bg-white text-[#625d54] hover:text-[#171512]'
@@ -3298,7 +3404,7 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
     <a
       href={projectPath(project)}
       onClick={handleClick}
-      className="project-card-3d motion-card fade-up group flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-white text-left transition"
+      className="project-card-3d group flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-white text-left transition-shadow"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-[#ded7cc]">
         {project.mainImage ? (
@@ -3570,7 +3676,7 @@ function ProjectModal({
                       <span className="h-px flex-1 bg-[#d8d1c5]" />
                       <h4 className="rounded-full bg-[#fff7df] px-4 py-2 text-sm font-bold text-[#8f6f43]">
                         {group.title}
-                        <span className="ml-2 text-xs text-[#b09356]">{group.images.length}</span>
+                        <span className="ml-2 text-xs tabular-nums text-[#7a5c34]">{group.images.length}</span>
                       </h4>
                       <span className="h-px flex-1 bg-[#d8d1c5]" />
                     </div>
@@ -3600,7 +3706,7 @@ function ProjectModal({
                 전화 상담
                 <span className="font-medium text-[#625d54]">{phone}</span>
               </a>
-              <a href="/consultation" onClick={consultClick} className="btn btn-primary hover-shine px-6 py-3">
+              <a href="/consultation" onClick={consultClick} className="btn btn-primary px-6 py-3">
                 이 사례처럼 상담 신청
                 <ArrowRight size={18} />
               </a>

@@ -52,6 +52,21 @@ export function consultationContactComplete(fields: ConsultationFields) {
   return CONSULTATION_CONTACT_FIELDS.every((key) => isFilled(fields[key])) && fields.privacyAgreed === true;
 }
 
+export type ConsultationContactProblem = { field: 'name' | 'phone' | 'address' | 'privacyAgreed'; message: string };
+
+// What the contact step still needs, one message per field in screen order, so the form can say it under that field.
+export function consultationContactProblems(fields: ConsultationFields): ConsultationContactProblem[] {
+  const problems: ConsultationContactProblem[] = [];
+  if (!isFilled(fields.name)) problems.push({ field: 'name', message: '이름을 입력해 주세요.' });
+  if (!isFilled(fields.phone)) problems.push({ field: 'phone', message: '휴대폰번호를 입력해 주세요.' });
+  else if (!isValidKoreanPhone(fields.phone)) {
+    problems.push({ field: 'phone', message: '휴대폰번호를 정확히 입력해 주세요. (예: 010-1234-5678)' });
+  }
+  if (!isFilled(fields.address)) problems.push({ field: 'address', message: '주소 검색으로 시공 주소를 찾아 주세요.' });
+  if (fields.privacyAgreed !== true) problems.push({ field: 'privacyAgreed', message: '개인정보 수집·이용에 동의해 주세요.' });
+  return problems;
+}
+
 // The same rule on the page (before sending) and on the server (before saving and alerting).
 export function consultationComplete(fields: ConsultationFields) {
   return CONSULTATION_REQUIRED_FIELDS.every((key) => isFilled(fields[key])) && fields.privacyAgreed === true;

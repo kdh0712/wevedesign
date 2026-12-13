@@ -199,7 +199,7 @@ export async function LocalLandingPage({ config }: { config: LocalLandingConfig 
             <p className="text-sm font-bold uppercase tracking-[0.22em] text-[#f1c76a]">위브디자인 상담</p>
             <h2 className="mt-3 text-3xl font-semibold">{config.city} 인테리어 상담을 시작해보세요.</h2>
           </div>
-          <a href="/#contact" className="hover-shine inline-flex items-center justify-center rounded-md bg-[#f1c76a] px-6 py-3 font-bold text-[#171512]">
+          <a href="/#contact" className="inline-flex items-center justify-center rounded-md bg-[#f1c76a] px-6 py-3 font-bold text-[#171512]">
             상담 신청하기
           </a>
         </div>
