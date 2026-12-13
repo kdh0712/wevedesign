@@ -62,3 +62,22 @@ test('the detailed address keeps its length limit', () => {
   assert.equal(consultationFieldError({ ...full, detailAddress: '가'.repeat(120) }), '');
   assert.match(consultationFieldError({ ...full, detailAddress: '가'.repeat(121) }), /상세 주소은\(는\) 120자/);
 });
+
+test('contact problems name each field the customer still has to fill, in screen order', async () => {
+  const { consultationContactProblems } = await import('../app/lib/consultation-guard.ts');
+  assert.deepEqual(consultationContactProblems(contact), []);
+  assert.deepEqual(
+    consultationContactProblems({ name: ' ', phone: '', address: '', privacyAgreed: false }).map((problem) => problem.field),
+    ['name', 'phone', 'address', 'privacyAgreed'],
+  );
+  assert.deepEqual(consultationContactProblems({ ...contact, phone: '010-12' }), [
+    { field: 'phone', message: '휴대폰번호를 정확히 입력해 주세요. (예: 010-1234-5678)' },
+  ]);
+  assert.deepEqual(consultationContactProblems({ ...contact, name: '' }), [{ field: 'name', message: '이름을 입력해 주세요.' }]);
+  assert.deepEqual(consultationContactProblems({ ...contact, address: '' }), [
+    { field: 'address', message: '주소 검색으로 시공 주소를 찾아 주세요.' },
+  ]);
+  assert.deepEqual(consultationContactProblems({ ...contact, privacyAgreed: false }), [
+    { field: 'privacyAgreed', message: '개인정보 수집·이용에 동의해 주세요.' },
+  ]);
+});
