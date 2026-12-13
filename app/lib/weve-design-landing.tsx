@@ -21,6 +21,16 @@ import {
   Phone,
   Ruler,
   Search,
+  Calculator,
+  CalendarClock,
+  ClipboardCheck,
+  Handshake,
+  HardHat,
+  Images,
+  KeyRound,
+  MessagesSquare,
+  PenTool,
+  UserRound,
   Share2,
   Pause,
   Play,
@@ -603,12 +613,20 @@ const constructionModels = [
     summary:
       '원하는 디자인 자료, 레퍼런스, 자재 방향이 이미 있는 고객에게 맞는 방식입니다. 고객이 큰 디자인 방향과 주요 선택을 잡고, WEVE DESIGN은 공정 일정, 현장 소통, 품질 체크, 마감 확인을 맡아 공사가 흔들리지 않도록 중심을 잡습니다. 여러 공정이 동시에 움직이는 리모델링 현장에서 순서와 품질을 놓치지 않게 관리하는 방식입니다.',
     bestFor: '원하는 스타일이 분명하고, 직접 선택해 총 공사 금액을 조정하고 싶은 경우',
+    roles: [
+      { area: '디자인 방향', who: 'customer' },
+      { area: '자재·색감 고르기', who: 'customer' },
+      { area: '견적·일정', who: 'weve' },
+      { area: '공정·현장 관리', who: 'weve' },
+      { area: '품질·마감 확인', who: 'weve' },
+      { area: '입주 후 A/S', who: 'together', note: '사전 확인' },
+    ],
     workflow: [
-      { title: '레퍼런스 정리', body: '고객이 준비한 이미지, 도면, 자재 방향을 확인하고 구현 가능한 범위를 나눕니다.' },
-      { title: '시공 범위 확정', body: '철거, 목공, 전기, 타일, 필름 등 필요한 공정을 분리해 일정과 우선순위를 정합니다.' },
-      { title: '현장 조율', body: '공정 간 충돌을 줄이고 현장 상황에 맞춰 순서, 인원, 자재 반입을 조율합니다.' },
-      { title: '품질 체크', body: '마감선, 수평·수직, 자재 적용 상태를 확인해 문제를 빠르게 잡습니다.' },
-      { title: '마감 확인', body: '고객이 선택한 디자인 의도와 실제 결과가 맞는지 최종 점검합니다.' },
+      { title: '레퍼런스 정리', lead: 'customer', Icon: Images, body: '고객이 준비한 이미지, 도면, 자재 방향을 확인하고 구현 가능한 범위를 나눕니다.' },
+      { title: '시공 범위 확정', lead: 'weve', Icon: Ruler, body: '철거, 목공, 전기, 타일, 필름 등 필요한 공정을 분리해 일정과 우선순위를 정합니다.' },
+      { title: '현장 조율', lead: 'weve', Icon: CalendarClock, body: '공정 간 충돌을 줄이고 현장 상황에 맞춰 순서, 인원, 자재 반입을 조율합니다.' },
+      { title: '품질 체크', lead: 'weve', Icon: ClipboardCheck, body: '마감선, 수평·수직, 자재 적용 상태를 확인해 문제를 빠르게 잡습니다.' },
+      { title: '마감 확인', lead: 'together', Icon: KeyRound, body: '고객이 선택한 디자인 의도와 실제 결과가 맞는지 최종 점검합니다.' },
     ],
     customerRole: [
       '원하는 디자인 이미지와 분위기 자료를 준비합니다.',
@@ -632,12 +650,20 @@ const constructionModels = [
     summary:
       '무엇부터 결정해야 할지 막막하거나, 디자인과 시공을 한 회사에서 책임 있게 관리받고 싶은 고객에게 맞는 방식입니다. 생활 방식 상담부터 디자인 제안, 자재 선택, 견적, 공정 관리, 마감 확인, 추후 A/S까지 WEVE DESIGN이 한 흐름으로 관리합니다. 고객은 중요한 취향과 예산 기준을 정하고, 복잡한 실행 과정은 회사가 책임지는 구조입니다.',
     bestFor: '디자인 제안부터 시공 관리와 추후 A/S까지 한 번에 맡기고 싶은 경우',
+    roles: [
+      { area: '디자인 방향', who: 'weve' },
+      { area: '자재·색감 고르기', who: 'together' },
+      { area: '견적·일정', who: 'weve' },
+      { area: '공정·현장 관리', who: 'weve' },
+      { area: '품질·마감 확인', who: 'weve' },
+      { area: '입주 후 A/S', who: 'weve' },
+    ],
     workflow: [
-      { title: '생활 방식 상담', body: '가족 구성, 수납, 동선, 취향, 예산을 확인해 공간의 방향을 잡습니다.' },
-      { title: '디자인 제안', body: '톤앤매너, 자재, 조명, 가구 배치까지 전체 분위기를 함께 제안합니다.' },
-      { title: '견적·일정 확정', body: '선택된 디자인을 기준으로 공사 범위, 예산, 공정표를 정리합니다.' },
-      { title: '통합 시공 관리', body: '현장 공정과 품질을 한 곳에서 관리해 디자인 의도가 흔들리지 않게 합니다.' },
-      { title: '마감·A/S 관리', body: '마감 상태를 확인하고 입주 후 필요한 보완까지 연결해 관리합니다.' },
+      { title: '생활 방식 상담', lead: 'together', Icon: MessagesSquare, body: '가족 구성, 수납, 동선, 취향, 예산을 확인해 공간의 방향을 잡습니다.' },
+      { title: '디자인 제안', lead: 'weve', Icon: PenTool, body: '톤앤매너, 자재, 조명, 가구 배치까지 전체 분위기를 함께 제안합니다.' },
+      { title: '견적·일정 확정', lead: 'together', Icon: Calculator, body: '선택된 디자인을 기준으로 공사 범위, 예산, 공정표를 정리합니다.' },
+      { title: '통합 시공 관리', lead: 'weve', Icon: HardHat, body: '현장 공정과 품질을 한 곳에서 관리해 디자인 의도가 흔들리지 않게 합니다.' },
+      { title: '마감·A/S 관리', lead: 'weve', Icon: ShieldCheck, body: '마감 상태를 확인하고 입주 후 필요한 보완까지 연결해 관리합니다.' },
     ],
     customerRole: [
       '생활 방식, 취향, 예산 범위를 알려줍니다.',
@@ -663,6 +689,19 @@ function FieldError({ id, message }: { id: string; message?: string }) {
     </p>
   );
 }
+
+type MethodRole = 'customer' | 'together' | 'weve';
+const METHOD_ROLE_COLUMNS: Array<{ who: MethodRole; label: string; Icon: typeof UserRound }> = [
+  { who: 'customer', label: '고객', Icon: UserRound },
+  { who: 'together', label: '함께', Icon: Handshake },
+  { who: 'weve', label: 'WEVE', Icon: HardHat },
+];
+const METHOD_ROLE_CHIP: Record<MethodRole, string> = {
+  customer: 'bg-[#efe9df] text-[#3d3830]',
+  together: 'border border-dashed border-[#bfb3a0] bg-white text-[#514c43]',
+  weve: 'bg-[#f6e3b4] text-[#5c4318]',
+};
+const methodRoleLabel = (who: MethodRole) => METHOD_ROLE_COLUMNS.find((column) => column.who === who)?.label || '';
 
 const optimizedImage = (src: string | undefined, width: number, quality = 88) => {
   if (!src) return '';
@@ -1992,66 +2031,114 @@ export default function WeveDesignLanding({
             </div>
 
             <div className="mt-8 rounded-[10px] border border-[#eadfcd] bg-white md:mt-12">
-              <div className="grid gap-6 p-5 md:p-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-12 lg:p-10">
+              <div className="grid gap-8 p-5 md:p-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-12 lg:p-10">
                 <div>
                   <h3 className="text-[1.45rem] font-semibold leading-tight text-balance sm:text-2xl md:text-3xl">{selectedConstructionModel.title}</h3>
-                  <p className="mt-4 hidden max-w-3xl text-base leading-7 text-[#625d54] md:block">{selectedConstructionModel.summary}</p>
+                  <p className="mt-4 text-sm font-semibold text-[#7a5c34]">이런 분께 맞습니다</p>
+                  <p className="mt-1 text-base font-semibold leading-7">{selectedConstructionModel.bestFor}</p>
+                  <p className="mt-4 hidden text-[15px] leading-7 text-[#625d54] lg:block">{methodSupportNote.body}</p>
                 </div>
-                <dl className="grid content-start gap-5 border-t border-[#eadfcd] pt-5 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
-                  <div>
-                    <dt className="text-sm font-semibold text-[#7a5c34]">이런 분께 맞습니다</dt>
-                    <dd className="mt-1.5 text-base font-semibold leading-7">{selectedConstructionModel.bestFor}</dd>
-                  </div>
-                  <div className="hidden md:block">
-                    <dt className="text-sm font-semibold text-[#7a5c34]">{methodSupportNote.title}</dt>
-                    <dd className="mt-1.5 text-[15px] leading-7 text-[#625d54]">{methodSupportNote.body}</dd>
-                  </div>
-                </dl>
-              </div>
 
-              <div className="grid border-t border-[#eadfcd] md:grid-cols-3">
-                {methodLists.map(({ title, items }, index) => {
-                  const list = (
-                    <ul className="grid gap-2.5 text-[15px] leading-7 text-[#625d54]">
-                      {items.map((item) => (
-                        <li key={item} className="flex gap-2.5">
-                          <Check className="mt-1.5 shrink-0 text-[#8f6f43]" size={15} aria-hidden="true" />
-                          {item}
-                        </li>
+                {/* Who does what: the one difference between the two ways of working, readable at a glance. */}
+                <div>
+                  <h4 className="sr-only">누가 무엇을 맡나요</h4>
+                  <table className="w-full table-fixed border-collapse text-left">
+                    <thead>
+                      <tr className="text-sm text-[#6f675c]">
+                        <th className="w-[38%] pb-2 font-normal sm:w-[40%]">
+                          <span className="sr-only">일</span>
+                        </th>
+                        {METHOD_ROLE_COLUMNS.map(({ who, label, Icon }) => (
+                          <th key={who} scope="col" className="pb-2 text-center font-semibold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Icon size={15} aria-hidden="true" />
+                              {label}
+                            </span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedConstructionModel.roles.map((role) => (
+                        <tr key={role.area} className="border-t border-[#eee6da]">
+                          <th scope="row" className="py-3 pr-2 text-[15px] font-medium leading-snug text-[#171512]">
+                            {role.area}
+                          </th>
+                          {METHOD_ROLE_COLUMNS.map(({ who }) => (
+                            <td key={who} className="py-3 text-center">
+                              {role.who === who ? (
+                                <span className={`inline-flex min-w-[3.25rem] justify-center rounded-full px-2.5 py-1 text-[13px] font-semibold sm:px-3 ${METHOD_ROLE_CHIP[who]}`}>
+                                  {'note' in role ? role.note : methodRoleLabel(who)}
+                                </span>
+                              ) : (
+                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#e3dbcd]" aria-hidden="true" />
+                              )}
+                            </td>
+                          ))}
+                        </tr>
                       ))}
-                    </ul>
-                  );
-                  return (
-                    <div key={title} className={index > 0 ? 'border-t border-[#eadfcd] md:border-l md:border-t-0' : ''}>
-                      {/* Phones get the three lists folded, so the comparison stays one screen; wider screens show them open. */}
-                      <details className="group md:hidden">
-                        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 marker:content-none">
-                          <span className="text-base font-semibold">{title}</span>
-                          <ChevronDown size={18} className="shrink-0 text-[#7a5c34] transition group-open:rotate-180" aria-hidden="true" />
-                        </summary>
-                        <div className="px-5 pb-5">{list}</div>
-                      </details>
-                      <div className="hidden p-8 md:block">
-                        <h4 className="mb-3 text-base font-semibold">{title}</h4>
-                        {list}
-                      </div>
-                    </div>
-                  );
-                })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div className="border-t border-[#eadfcd] p-5 md:p-8">
                 <h4 className="text-base font-semibold">진행 순서</h4>
-                <ol className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-6">
-                  {selectedConstructionModel.workflow.map((step, index) => (
-                    <li key={step.title} className="border-t-2 border-[#171512] pt-3">
-                      <p className="text-sm font-semibold tabular-nums text-[#7a5c34]">{index + 1}단계</p>
-                      <p className="mt-1 text-base font-semibold leading-snug">{step.title}</p>
-                      <p className="mt-2 hidden text-sm leading-6 text-[#625d54] sm:block">{step.body}</p>
+                <ol className="relative mt-5 grid gap-4 sm:grid-cols-5 sm:gap-3">
+                  <span className="absolute left-[10%] right-[10%] top-6 hidden h-px bg-[#e3dbcd] sm:block" aria-hidden="true" />
+                  {selectedConstructionModel.workflow.map(({ title, body, lead, Icon }, index) => (
+                    <li key={title} className="relative flex items-center gap-3 sm:flex-col sm:items-center sm:gap-0 sm:text-center">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#d8d1c5] bg-white text-[#171512] sm:h-12 sm:w-12">
+                        <Icon size={20} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 sm:mt-3 sm:flex-none">
+                        <span className="block text-xs font-semibold tabular-nums text-[#7a5c34]">{index + 1}단계</span>
+                        <span className="mt-0.5 block text-base font-semibold leading-snug">{title}</span>
+                        <span className="sr-only"> · {body}</span>
+                      </span>
+                      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold sm:mt-2 ${METHOD_ROLE_CHIP[lead]}`}>
+                        {lead === 'together' ? '함께' : lead === 'weve' ? 'WEVE가' : '고객이'}
+                      </span>
                     </li>
                   ))}
                 </ol>
               </div>
+
+              <details className="group border-t border-[#eadfcd]">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:content-none md:px-8">
+                  <span className="text-base font-semibold">자세히 보기 · 준비할 것, 좋은 점, 확인할 점</span>
+                  <ChevronDown size={18} className="shrink-0 text-[#7a5c34] transition group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="px-5 pb-6 md:px-8 md:pb-8">
+                  <p className="max-w-3xl text-[15px] leading-7 text-[#625d54]">{selectedConstructionModel.summary}</p>
+                  <div className="mt-6 grid gap-6 md:grid-cols-3">
+                    {methodLists.map(({ title, items }) => (
+                      <div key={title}>
+                        <h5 className="text-[15px] font-semibold">{title}</h5>
+                        <ul className="mt-2 grid gap-2 text-[15px] leading-7 text-[#625d54]">
+                          {items.map((item) => (
+                            <li key={item} className="flex gap-2.5">
+                              <Check className="mt-1.5 shrink-0 text-[#8f6f43]" size={15} aria-hidden="true" />
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                  <ol className="mt-6 grid gap-3 text-sm leading-6 text-[#625d54] sm:grid-cols-2 lg:grid-cols-5">
+                    {selectedConstructionModel.workflow.map((step, index) => (
+                      <li key={step.title}>
+                        <span className="font-semibold text-[#171512]">
+                          {index + 1}. {step.title}
+                        </span>
+                        <br />
+                        {step.body}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </details>
             </div>
           </div>
         </section>
