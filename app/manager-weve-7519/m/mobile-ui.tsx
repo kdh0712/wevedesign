@@ -66,7 +66,10 @@ export function CallButton({ phone, label, filled = false, small = false }: { ph
 }
 
 export function ActionTile({ icon, label, href, onClick }: { icon: ReactNode; label: string; href?: string; onClick?: () => void }) {
-  const className = 'flex min-h-[64px] flex-1 flex-col items-center justify-center gap-1 rounded-2xl border border-[#eadfcd] bg-white text-xs font-semibold text-[#171512] active:bg-[#faf6ef]';
+  // The label size is marked important (!): globals.css gives every <button> `font: inherit` outside any layer, which beats
+  // Tailwind's utilities, so a button tile showed a larger, lighter label than a link tile (전화·길 안내) beside it.
+  const className =
+    'flex min-h-[64px] flex-1 flex-col items-center justify-center gap-1 rounded-2xl border border-[#eadfcd] bg-white text-[13px]! font-semibold! leading-tight! text-[#171512] active:bg-[#faf6ef]';
   if (href) {
     return (
       <a href={href} className={className} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer">
