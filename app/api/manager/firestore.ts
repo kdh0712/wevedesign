@@ -419,6 +419,16 @@ export async function patchFirestoreFields<T extends Record<string, unknown>>(
   fields: Record<string, unknown>,
   options: { idToken?: string; precondition?: FirestorePrecondition } = {},
 ) {
+  return (await patchFirestoreFieldsWithVersion<T>(collection, id, fields, options)).record;
+}
+
+// patchFirestoreFields, also returning the version the write made (its updateTime), for the next write's precondition.
+export async function patchFirestoreFieldsWithVersion<T extends Record<string, unknown>>(
+  collection: string,
+  id: string,
+  fields: Record<string, unknown>,
+  options: { idToken?: string; precondition?: FirestorePrecondition } = {},
+): Promise<{ record: T; updateTime: string }> {
   const query = buildPatchQuery(Object.keys(fields), options.precondition);
   const response = await fetch(`${docBaseUrl()}/${encodePath(collection, id)}?${query}`, {
     method: 'PATCH',
@@ -438,7 +448,7 @@ export async function patchFirestoreFields<T extends Record<string, unknown>>(
   if (shouldBumpForPatch(collection, Object.keys(fields), { officeSites: SERVER_OWNED_SITE_FIELDS })) {
     await bumpOfficeChanges(collection, options.idToken);
   }
-  return toRecord<T>(data);
+  return { record: toRecord<T>(data), updateTime: data.updateTime || '' };
 }
 
 // Writes only the given fields of the change marker (managerSettings/officeChanges) with an update mask, creating

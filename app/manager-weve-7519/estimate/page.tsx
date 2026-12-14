@@ -69,6 +69,8 @@ import { normalizeReceiptId } from '../../lib/site-receipts';
 import { appendMissingLines, parsePaidCell, workLedgerFilterOptions, workLedgerMoney, workLedgerSums, workLinePaid, workLineProcesses } from '../../lib/estimate-work-lines';
 import { createReceiptApi } from '../receipt-api';
 import { fetchWithHeaders } from '../site-notes-api';
+import { createSiteMeasureApi } from '../site-measure-api';
+import { SiteMeasureCard } from './site-measure-card';
 import { ReceiptPanel, type ReceiptLineDraft } from './receipt-panel';
 import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
@@ -1291,6 +1293,7 @@ export default function EstimateWorkspacePage() {
   const authHeadersRef = useRef(authHeaders);
   authHeadersRef.current = authHeaders;
   const receiptApi = useMemo(() => createReceiptApi(fetchWithHeaders(() => authHeadersRef.current())), []);
+  const measureApi = useMemo(() => createSiteMeasureApi(fetchWithHeaders(() => authHeadersRef.current())), []);
 
   // 401: the session expired or was rejected, so show the login form. 403: the account lacks the estimates permission.
   const handleAuthFailure = (response: Response) => {
@@ -2947,6 +2950,7 @@ export default function EstimateWorkspacePage() {
                 <span className="block truncate">{[selectedSite?.customerName, selectedSite?.customerPhone].filter(Boolean).join(' · ') || '고객 정보 없음'}</span>
                 <span className="block truncate">{selectedSite?.address || '주소 정보 없음'}</span>
               </p>
+              {selectedSite && <SiteMeasureCard key={selectedSite._id} siteId={selectedSite._id} siteTitle={selectedSite.title || selectedSite.address || '현장'} api={measureApi} />}
             </div>
             <div className="grid gap-2 rounded-md bg-[#f7fafb] p-3">
               <div className="grid grid-cols-[116px_minmax(0,1fr)] gap-2">

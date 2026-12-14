@@ -7,6 +7,7 @@ import type { CustomerEstimateView } from '../../lib/mobile-estimate';
 import type { ProgressUpdateView } from '../../lib/site-progress';
 import { createProgressApi } from '../progress-manager';
 import { createPhoneWorkLineApi, createReceiptApi } from '../receipt-api';
+import { createSiteMeasureApi } from '../site-measure-api';
 import { createSiteNotesApi } from '../site-notes-api';
 import { ConsultationsTab, type ConsultationChange } from './consultations-tab';
 import { LoginScreen } from './login-screen';
@@ -257,7 +258,7 @@ export default function StaffAppPage() {
     if (tabs.length > 0 && !tabs.includes(tab)) setTab(tabs[0]);
   }, [tabs, tab]);
 
-  // The estimate is a level on top of the site detail; another site always opens on its detail.
+  // The estimate and the 실측 도면 are levels on top of the site detail; another site always opens on its detail.
   const [siteView, setSiteView] = useState<SiteView>('detail');
   const [siteViewFor, setSiteViewFor] = useState(siteId);
   if (siteViewFor !== siteId) {
@@ -267,11 +268,12 @@ export default function StaffAppPage() {
   const siteViewRef = useRef(siteView);
   siteViewRef.current = siteView;
 
-  // The Android back button closes the top level (estimate, then site detail) instead of the app (see createBackGuard). A
+  // The Android back button closes the top level (estimate or 실측, then site detail) instead of the app (see createBackGuard). A
   // detail opened from 오늘 or 일정 goes back to that tab; the on-screen "현장 목록" button still goes to the site list.
   const detailOpen = phase === 'ready' && tab === 'sites' && Boolean(siteId && overview?.sites.some((site) => site.id === siteId));
   // The receipt sheet sits on top of everything, so it is the first level back closes.
-  const backDepth = (detailOpen ? (siteView === 'estimate' && overview?.canViewEstimates ? 2 : 1) : 0) + (receiptOpen ? 1 : 0);
+  const levelOpen = siteView === 'measure' || (siteView === 'estimate' && Boolean(overview?.canViewEstimates));
+  const backDepth = (detailOpen ? (levelOpen ? 2 : 1) : 0) + (receiptOpen ? 1 : 0);
   const receiptOpenRef = useRef(receiptOpen);
   receiptOpenRef.current = receiptOpen;
   const backDepthRef = useRef(backDepth);
@@ -292,7 +294,7 @@ export default function StaffAppPage() {
         setReceiptOpen(false);
         return;
       }
-      if (siteViewRef.current === 'estimate') {
+      if (siteViewRef.current !== 'detail') {
         setSiteView('detail');
         return;
       }
@@ -370,6 +372,7 @@ export default function StaffAppPage() {
   const notesApi = useMemo(() => createSiteNotesApi(authedFetch), [authedFetch]);
   const receiptApi = useMemo(() => createReceiptApi(authedFetch), [authedFetch]);
   const workLineApi = useMemo(() => createPhoneWorkLineApi(authedFetch), [authedFetch]);
+  const measureApi = useMemo(() => createSiteMeasureApi(authedFetch), [authedFetch]);
   const onReceiptDirty = useCallback((dirty: boolean) => {
     receiptStateRef.current.dirty = dirty;
   }, []);
@@ -527,6 +530,7 @@ export default function StaffAppPage() {
                 view={siteView}
                 onViewChange={setSiteView}
                 loadEstimate={loadEstimate}
+                measureApi={measureApi}
               />
             )}
             {tab === 'report' && (

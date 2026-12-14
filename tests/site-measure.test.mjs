@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildMeasureDxf,
+  emptyMeasurePlan,
+  isMeasureSiteId,
+  measureFileName,
+  measureRecord,
+  parseMeasurePlan,
+  parseMeasureSave,
+  summarizeMeasure,
+  toSiteMeasureView,
+} from '../app/lib/site-measure.ts';
+
+const room = (id, name, x, y, top, right, bottom = top, left = right, extra = {}) => ({
+  id, name, x, y, top, right, bottom, left, ceil: 2300, sep: false, walls: [], ...extra,
+});
+const op = (id, roomId, side, t, off, w, h, sill = 0, extra = {}) => ({ id, room: roomId, side, t, off, w, h, sill, ...extra });
+
+// 거실 with 안방 to its right (one 120 wall between them) and 주방 below.
+const house = () => ({
+  rooms: [
+    room('lv', '거실', 0, 0, 4200, 3600),
+    room('bd', '안방', 4320, 0, 3300, 3000, 3285, 3000, { walls: [{ x1: 2400, y1: 0, x2: 2400, y2: 1100, h: 1200 }] }),
+    room('kt', '주방', 0, 3720, 2700, 2400),
+  ],
+  ops: [
+    op('o1', 'lv', 'top', 'win', 900, 2400, 1200, 900),
+    op('o2', 'lv', 'right', 'door', 1900, 900, 2100, 0, { out: true, hinge: 'b' }),
+    op('o3', 'lv', 'bottom', 'pass', 750, 1200, 2100),
+  ],
+  lock: false,
+});
+const author = { loginId: 'staff1', name: '김직원' };
+const now = '2026-12-14T01:00:00.000Z';
+
+test('a real plan is accepted as a clean copy', () => {
+  const input = { ...house(), extra: 'dropped' };
+  input.rooms[0].junk = 1;
+  const parsed = parseMeasurePlan(input);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.plan.rooms.length, 3);
+  assert.equal('extra' in parsed.plan, false);
+  assert.equal('junk' in parsed.plan.rooms[0], false);
+  assert.equal(parsed.plan.rooms[1].sep, true, 'sides measured differently are marked as separate');
+  assert.deepEqual(parsed.plan.rooms[1].walls, [{ x1: 2400, y1: 0, x2: 2400, y2: 1100, h: 1200 }]);
+  assert.equal(parsed.plan.ops[1].out, true);
+  assert.equal(parsed.plan.ops[1].hinge, 'b');
+});
+
+test('sizes no site can have are refused, not corrected', () => {
+  const bad = (change) => {
+    const plan = house();
+    change(plan);
+    return parseMeasurePlan(plan);
+  };
+  assert.equal(bad((p) => { p.rooms[0].top = 0; }).ok, false);
+  assert.equal(bad((p) => { p.rooms[0].top = '4200'; }).ok, false);
+  assert.equal(bad((p) => { p.rooms[0].ceil = 100; }).ok, false);
+  assert.equal(bad((p) => { p.rooms[0].x = Number.NaN; }).ok, false);
+  assert.equal(bad((p) => { p.rooms[1].id = p.rooms[0].id; }).ok, false, 'two spaces with one id');
+  assert.equal(bad((p) => { p.ops[0].room = 'gone'; }).ok, false, 'an opening of a missing space');
+  assert.equal(bad((p) => { p.ops[0].t = 'hole'; }).ok, false);
+  assert.equal(bad((p) => { p.ops[0].w = -5; }).ok, false);
+  assert.equal(bad((p) => { p.rooms[0].walls = [{ x1: 0, y1: 0, x2: 'a', y2: 0 }]; }).ok, false);
+  assert.equal(bad((p) => { p.rooms = Array.from({ length: 81 }, (_, i) => room(`r${i}`, '', i * 5000, 0, 3000, 3000)); p.ops = []; }).ok, false);
+  assert.equal(parseMeasurePlan(null).ok, false);
+  assert.equal(parseMeasurePlan({ rooms: [] }).ok, false);
+});
+
+test('an empty plan is a valid plan', () => {
+  assert.deepEqual(parseMeasurePlan(emptyMeasurePlan()), { ok: true, plan: { rooms: [], ops: [], lock: false } });
+});
+
+test('the summary counts spaces, openings and floor area', () => {
+  const summary = summarizeMeasure(parseMeasurePlan(house()).plan);
+  // 15.12 + 3.2925×3.0 + 6.48 = 31.4775
+  assert.deepEqual(summary, { rooms: 3, openings: 3, areaM2: 31.48 });
+});
+
+test('a saved record reads back as the same plan, with its version', () => {
+  const plan = parseMeasurePlan(house()).plan;
+  const record = measureRecord('site-1', plan, author, now);
+  assert.equal(record.updatedByName, '김직원');
+  assert.equal(record.rooms, 3);
+  const view = toSiteMeasureView(record, '2026-12-14T01:00:00.123456Z');
+  assert.deepEqual(view.plan, plan);
+  assert.equal(view.version, '2026-12-14T01:00:00.123456Z');
+  assert.equal(view.updatedAt, now);
+  assert.equal(toSiteMeasureView({ ...record, planJson: '{broken' }, 'v'), null);
+  assert.equal(toSiteMeasureView(null, 'v'), null);
+});
+
+test('a save names its site and the version it was opened at', () => {
+  const plan = house();
+  assert.equal(parseMeasureSave({ siteId: 'site-1', version: '', plan }).ok, true);
+  assert.equal(parseMeasureSave({ siteId: 'site-1', plan }).ok, false, 'version is required, even when empty');
+  assert.equal(parseMeasureSave({ siteId: '../x', version: '', plan }).ok, false);
+  assert.equal(parseMeasureSave({ siteId: 'site-1', version: '', plan: { rooms: 1 } }).ok, false);
+  assert.equal(isMeasureSiteId('a.b_c-1'), true);
+  assert.equal(isMeasureSiteId(''), false);
+});
+
+test('the DXF is an R12 drawing with the layers, walls, doors and text CAD needs', () => {
+  const dxf = buildMeasureDxf(parseMeasurePlan(house()).plan, { title: '101동 1203호', dateText: '2026. 12. 14.' });
+  const lines = dxf.split('\r\n');
+  assert.equal(lines[0], '0');
+  assert.equal(lines[1], 'SECTION');
+  assert.ok(dxf.includes('$ACADVER\r\n1\r\nAC1009'));
+  assert.ok(dxf.includes('$INSUNITS\r\n70\r\n4'), 'millimetres');
+  for (const layer of ['WALL', 'PARTITION', 'DOOR', 'WINDOW', 'DIM', 'TEXT']) assert.ok(dxf.includes(`LAYER\r\n2\r\n${layer}\r\n`), layer);
+  assert.ok(dxf.endsWith('0\r\nEOF\r\n'));
+  assert.match(dxf, /\r\n0\r\nARC\r\n8\r\nDOOR\r\n/, 'a door has its swing arc');
+  assert.equal(/[^\x00-\x7f]/.test(dxf), false, 'R12 text stays ASCII');
+  // 거실 as \U+ escapes, the title, and the schedule row of the shared door.
+  assert.ok(dxf.includes('\\U+AC70\\U+C2E4'));
+  assert.ok(dxf.includes('101\\U+B3D9 1203\\U+D638'));
+  assert.ok(dxf.includes('D1  \\U+BB38  900\\U+00D72,100'));
+  // Group codes and values come in pairs.
+  const entities = lines.slice(lines.indexOf('ENTITIES') + 1, lines.lastIndexOf('ENDSEC') + 1);
+  assert.equal(entities.length % 2, 0);
+});
+
+test('an empty plan still makes a drawing with its title', () => {
+  const dxf = buildMeasureDxf(emptyMeasurePlan(), { title: '', dateText: '2026. 12. 14.' });
+  assert.ok(dxf.includes('EOF'));
+  assert.ok(dxf.includes('\\U+C2E4\\U+CE21 \\U+D3C9\\U+BA74'), '실측 평면');
+});
+
+test('the file name is safe for Windows', () => {
+  assert.equal(measureFileName('101동 1203호', '2026-12-14T03:00:00Z'), '101동 1203호 실측 2026-12-14.dxf');
+  assert.equal(measureFileName('a/b:c*?', '2026-12-14'), 'a_b_c__ 실측 2026-12-14.dxf');
+  assert.equal(measureFileName('  ', '2026-12-14'), '현장 실측 2026-12-14.dxf');
+});
