@@ -1,11 +1,13 @@
 'use client';
 
-import { ArrowLeft, Camera, ChevronRight, FileText, MapPin, Phone, Search } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronRight, FileText, MapPin, Phone, Ruler, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { CustomerEstimateView } from '../../lib/mobile-estimate';
 import { sortSitesForList, type MobileOverview, type MobileSite } from '../../lib/mobile-overview';
 import type { ProgressUpdateView } from '../../lib/site-progress';
 import { errorText, formatReportDay, memoPreview } from '../progress-manager';
+import { SiteMeasureEditor } from '../site-measure-editor';
+import type { SiteMeasureApi } from '../site-measure-api';
 import type { SiteNotesApi } from '../site-notes-api';
 import { SiteNotesSection } from '../site-notes-section';
 import { EstimateView } from './estimate-view';
@@ -20,7 +22,8 @@ type NotesProps = {
   onOpenTodoCountChange: (siteId: string, count: number) => void;
 };
 
-export type SiteView = 'detail' | 'estimate';
+// The estimate and the 실측 도면 are levels on top of the site detail.
+export type SiteView = 'detail' | 'estimate' | 'measure';
 
 export function SitesTab({
   overview,
@@ -31,6 +34,7 @@ export function SitesTab({
   view,
   onViewChange,
   loadEstimate,
+  measureApi,
   ...notes
 }: {
   overview: MobileOverview;
@@ -42,10 +46,14 @@ export function SitesTab({
   view: SiteView;
   onViewChange: (view: SiteView) => void;
   loadEstimate: (siteId: string) => Promise<CustomerEstimateView | null>;
+  measureApi: SiteMeasureApi;
 } & NotesProps) {
   const selected = selectedId ? overview.sites.find((site) => site.id === selectedId) : undefined;
   if (selected && view === 'estimate' && overview.canViewEstimates) {
     return <EstimateView siteId={selected.id} siteTitle={selected.title} load={loadEstimate} onBack={() => onViewChange('detail')} />;
+  }
+  if (selected && view === 'measure') {
+    return <SiteMeasureEditor siteId={selected.id} siteTitle={selected.title} api={measureApi} onClose={() => onViewChange('detail')} />;
   }
   if (selected) {
     return (
@@ -54,6 +62,7 @@ export function SitesTab({
         onBack={() => onSelect(null)}
         onOpenReport={onOpenReport}
         onOpenEstimate={overview.canViewEstimates ? () => onViewChange('estimate') : undefined}
+        onOpenMeasure={() => onViewChange('measure')}
         loadReports={loadReports}
         {...notes}
       />
@@ -117,6 +126,7 @@ function SiteDetail({
   onBack,
   onOpenReport,
   onOpenEstimate,
+  onOpenMeasure,
   loadReports,
   notesApi,
   viewer,
@@ -126,6 +136,7 @@ function SiteDetail({
   onBack: () => void;
   onOpenReport?: (siteId: string) => void;
   onOpenEstimate?: () => void;
+  onOpenMeasure: () => void;
   loadReports: (siteId: string) => Promise<ProgressUpdateView[]>;
 } & NotesProps) {
   const [reports, setReports] = useState<ProgressUpdateView[] | null>(null);
@@ -163,6 +174,7 @@ function SiteDetail({
         {site.address && <ActionTile icon={<MapPin className="h-5 w-5" aria-hidden="true" />} label="길 안내" href={mapHref(site.address)} />}
         {onOpenReport && <ActionTile icon={<Camera className="h-5 w-5" aria-hidden="true" />} label="보고 쓰기" onClick={() => onOpenReport(site.id)} />}
         {onOpenEstimate && <ActionTile icon={<FileText className="h-5 w-5" aria-hidden="true" />} label="견적" onClick={onOpenEstimate} />}
+        <ActionTile icon={<Ruler className="h-5 w-5" aria-hidden="true" />} label="실측" onClick={onOpenMeasure} />
       </div>
 
       {site.memo && (

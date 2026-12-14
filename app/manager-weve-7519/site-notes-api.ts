@@ -29,7 +29,8 @@ export function createSiteNotesApi(request: SiteNotesRequest) {
 
 export type SiteNotesApi = ReturnType<typeof createSiteNotesApi>;
 
-// The PC's request function: its session headers, JSON both ways, the server's message on failure.
+// The PC's request function: its session headers, JSON both ways, the server's message on failure (with the HTTP status,
+// so a caller can tell a refused save from a broken connection).
 export function fetchWithHeaders(authHeaders: () => Record<string, string>): SiteNotesRequest {
   return async (url, init = {}) => {
     let response: Response;
@@ -39,7 +40,10 @@ export function fetchWithHeaders(authHeaders: () => Record<string, string>): Sit
       throw new Error('연결이 불안정합니다. 다시 시도해 주세요.');
     }
     const data = ((await response.json().catch(() => ({}))) || {}) as Record<string, unknown>;
-    if (!response.ok) throw new Error(typeof data.error === 'string' && data.error ? data.error : '요청을 처리하지 못했어요.');
+    if (!response.ok) {
+      const message = typeof data.error === 'string' && data.error ? data.error : '요청을 처리하지 못했어요.';
+      throw Object.assign(new Error(message), { status: response.status });
+    }
     return data;
   };
 }
