@@ -329,6 +329,38 @@ export function sortSitesForList(sites: MobileSite[]): MobileSite[] {
   return [...sites].sort((a, b) => rank(a.status) - rank(b.status) || a.title.localeCompare(b.title, 'ko'));
 }
 
+// The 현장 tab shows one category at a time, chosen with chips above the list, in work order. 상담중·상담완료 share 상담;
+// any other status (none set, an old value) is 기타. '' (전체) shows every category, each under its own heading.
+export const SITE_CATEGORIES = ['시공중', '계약', '실측 예정', '견적', '상담', '기타'] as const;
+export type SiteCategory = (typeof SITE_CATEGORIES)[number];
+export type SiteCategoryChoice = SiteCategory | '';
+const STATUS_CATEGORY = new Map<string, SiteCategory>([
+  ['시공중', '시공중'],
+  ['계약', '계약'],
+  ['실측 예정', '실측 예정'],
+  ['견적', '견적'],
+  ['상담중', '상담'],
+  ['상담완료', '상담'],
+]);
+
+export function siteCategory(status: string): SiteCategory {
+  return STATUS_CATEGORY.get(status) || '기타';
+}
+
+export function countSiteCategories(sites: readonly { status: string }[]): Record<SiteCategory, number> {
+  const counts: Record<SiteCategory, number> = { 시공중: 0, 계약: 0, '실측 예정': 0, 견적: 0, 상담: 0, 기타: 0 };
+  for (const site of sites) counts[siteCategory(site.status)] += 1;
+  return counts;
+}
+
+// The category to open with: the one remembered on this phone (전체 included) while it still has sites, else the first
+// category in work order that has any, else 전체.
+export function pickSiteCategory(remembered: unknown, counts: Record<SiteCategory, number>): SiteCategoryChoice {
+  if (remembered === '') return '';
+  if ((SITE_CATEGORIES as readonly unknown[]).includes(remembered) && counts[remembered as SiteCategory] > 0) return remembered as SiteCategory;
+  return SITE_CATEGORIES.find((category) => counts[category] > 0) || '';
+}
+
 // The phone report form checks what POST /api/manager/progress (parseCreateUpdate) would refuse, before any photo goes up.
 export const REPORT_MAX_PHOTOS = 40;
 export const REPORT_MAX_TEXT = 5000;

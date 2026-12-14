@@ -1,9 +1,18 @@
 'use client';
 
 import { ArrowLeft, Camera, ChevronRight, FileText, MapPin, Phone, Ruler, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CustomerEstimateView } from '../../lib/mobile-estimate';
-import { sortSitesForList, type MobileOverview, type MobileSite } from '../../lib/mobile-overview';
+import {
+  SITE_CATEGORIES,
+  countSiteCategories,
+  pickSiteCategory,
+  siteCategory,
+  sortSitesForList,
+  type MobileOverview,
+  type MobileSite,
+  type SiteCategoryChoice,
+} from '../../lib/mobile-overview';
 import type { ProgressUpdateView } from '../../lib/site-progress';
 import { errorText, formatReportDay, memoPreview } from '../progress-manager';
 import { SiteMeasureEditor } from '../site-measure-editor';
@@ -71,16 +80,65 @@ export function SitesTab({
   return <SiteList sites={overview.sites} onSelect={onSelect} />;
 }
 
+// The category chosen last on this phone; storage can throw (private mode, blocked storage), and then it is not kept.
+const CATEGORY_KEY = 'weve-staff-site-category';
+function readCategory(): unknown {
+  try {
+    return window.localStorage.getItem(CATEGORY_KEY);
+  } catch {
+    return null;
+  }
+}
+function keepCategory(category: SiteCategoryChoice) {
+  try {
+    window.localStorage.setItem(CATEGORY_KEY, category);
+  } catch {
+    // Not kept; the list opens on the first category with sites next time.
+  }
+}
+
+// One category at a time (chips above the list), so the list stays short. A search looks through every category.
 function SiteList({ sites, onSelect }: { sites: MobileSite[]; onSelect: (siteId: string) => void }) {
   const [query, setQuery] = useState('');
-  const shown = useMemo(() => {
+  const counts = useMemo(() => countSiteCategories(sites), [sites]);
+  const [chosen, setChosen] = useState<SiteCategoryChoice | null>(null);
+  const category: SiteCategoryChoice = chosen ?? pickSiteCategory(typeof window === 'undefined' ? null : readCategory(), counts);
+  const choose = (next: SiteCategoryChoice) => {
+    setChosen(next);
+    keepCategory(next);
+  };
+  const searching = query.trim() !== '';
+  const groups = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matches = (site: MobileSite) => {
       const text = `${site.title} ${site.customerName} ${site.address} ${site.status}`.toLowerCase();
       return words.every((word) => text.includes(word));
     };
-    return sortSitesForList(sites.filter(matches));
-  }, [sites, query]);
+    const shown = sortSitesForList(sites.filter(matches));
+    if (words.length > 0) return [{ title: '', sites: shown }];
+    if (category) return [{ title: '', sites: shown.filter((site) => siteCategory(site.status) === category) }];
+    return SITE_CATEGORIES.map((title) => ({ title, sites: shown.filter((site) => siteCategory(site.status) === title) })).filter(
+      (group) => group.sites.length > 0,
+    );
+  }, [sites, query, category]);
+  const empty = groups.every((group) => group.sites.length === 0);
+  const chip = (value: SiteCategoryChoice, label: string, count: number) => {
+    const active = !searching && category === value;
+    return (
+      <button
+        key={value || 'all'}
+        type="button"
+        onClick={() => choose(value)}
+        aria-pressed={active}
+        className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px]! font-semibold! ${
+          active ? 'border-[#171512] bg-[#171512] text-white' : 'border-[#d8d1c5] bg-white text-[#171512] active:bg-[#faf6ef]'
+        } ${count === 0 && !active ? 'opacity-50' : ''}`}
+      >
+        {label}
+        <span className={`text-[12px]! tabular-nums ${active ? 'text-white/75' : 'text-[#8b8276]'}`}>{count}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="space-y-3">
@@ -95,27 +153,41 @@ function SiteList({ sites, onSelect }: { sites: MobileSite[]; onSelect: (siteId:
           className="min-w-0 flex-1 bg-transparent text-base text-[#171512] outline-none placeholder:text-[#a59d90]"
         />
       </label>
-      {shown.length === 0 ? (
-        <EmptyText>{query ? '찾는 현장이 없어요.' : '진행 중인 현장이 없어요.'}</EmptyText>
+      <nav aria-label="현장 분류" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        {SITE_CATEGORIES.filter((value) => value !== '기타' || counts.기타 > 0).map((value) => chip(value, value, counts[value]))}
+        {chip('', '전체', sites.length)}
+      </nav>
+      {searching && <p className="px-1 text-xs text-[#625d54]">모든 분류에서 찾았어요.</p>}
+      {empty ? (
+        <EmptyText>{searching ? '찾는 현장이 없어요.' : category ? `${category} 현장이 없어요.` : '진행 중인 현장이 없어요.'}</EmptyText>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[#eadfcd] bg-white">
-          {shown.map((site, index) => (
-            <button
-              key={site.id}
-              type="button"
-              onClick={() => onSelect(site.id)}
-              className={`flex w-full items-center gap-3 px-4 py-3 text-left active:bg-[#faf6ef] ${index > 0 ? 'border-t border-[#f1ebe0]' : ''}`}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold text-[#171512]">{site.title}</span>
-                <span className="block truncate text-xs text-[#625d54]">
-                  {[site.status, site.customerName, site.schedule ? `${site.schedule.percent}%` : ''].filter(Boolean).join(' · ')}
-                </span>
-              </span>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[#a59d90]" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
+        groups.map((group) => (
+          <section key={group.title || 'list'} className="space-y-1.5">
+            {group.title && (
+              <h2 className="px-1 pt-1 text-sm font-bold text-[#625d54]">
+                {group.title} <span className="font-semibold text-[#8b8276]">{group.sites.length}</span>
+              </h2>
+            )}
+            <div className="overflow-hidden rounded-2xl border border-[#eadfcd] bg-white">
+              {group.sites.map((site, index) => (
+                <button
+                  key={site.id}
+                  type="button"
+                  onClick={() => onSelect(site.id)}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left active:bg-[#faf6ef] ${index > 0 ? 'border-t border-[#f1ebe0]' : ''}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold text-[#171512]">{site.title}</span>
+                    <span className="block truncate text-xs text-[#625d54]">
+                      {[site.status, site.customerName, site.schedule ? `${site.schedule.percent}%` : ''].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#a59d90]" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </section>
+        ))
       )}
     </div>
   );
@@ -196,10 +268,14 @@ function SiteDetail({
               {shortDate(site.schedule.startDate)} ~ {shortDate(site.schedule.endDate)}
             </p>
           </Card>
-          <SectionTitle>공정표</SectionTitle>
-          <div className="overflow-hidden rounded-2xl border border-[#eadfcd] bg-white">
+          <SectionTitle aside={site.schedule.tasks.length > 6 ? '위아래로 넘겨 보기' : undefined}>공정표 · {site.schedule.tasks.length}개</SectionTitle>
+          <ScheduleBox siteId={site.id} currentIndex={site.schedule.tasks.findIndex((task) => task.state !== 'done')}>
             {site.schedule.tasks.map((task, index) => (
-              <div key={task.id} className={`flex min-h-[52px] items-center gap-3 px-4 py-2 ${index > 0 ? 'border-t border-[#f1ebe0]' : ''}`}>
+              <div
+                key={task.id}
+                data-task-index={index}
+                className={`flex min-h-[52px] items-center gap-3 px-4 py-2 ${index > 0 ? 'border-t border-[#f1ebe0]' : ''}`}
+              >
                 <StatePill state={task.state} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-[#171512]">
@@ -214,7 +290,7 @@ function SiteDetail({
                 <CallButton phone={task.vendorPhone} label={`${task.vendorName || '거래처'} 전화`} small />
               </div>
             ))}
-          </div>
+          </ScheduleBox>
         </>
       ) : (
         <EmptyText>견적에 공정표가 없어요.</EmptyText>
@@ -252,6 +328,29 @@ function SiteDetail({
           );
         })
       )}
+    </div>
+  );
+}
+
+// The 공정표 in a box of about six rows that scrolls on its own, opened at the first task not done yet (finished tasks
+// sit above it), so a long schedule does not push 현장 기록 and 최근 보고 far down the page.
+function ScheduleBox({ siteId, currentIndex, children }: { siteId: string; currentIndex: number; children: ReactNode }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || currentIndex <= 0) return;
+    const row = box.querySelector<HTMLElement>(`[data-task-index="${currentIndex}"]`);
+    // One finished task stays in view above the current one.
+    if (row) box.scrollTop = Math.max(0, row.offsetTop - 52);
+  }, [siteId, currentIndex]);
+  return (
+    <div
+      ref={boxRef}
+      tabIndex={0}
+      aria-label="공정표 (위아래로 넘겨 보기)"
+      className="relative max-h-[324px] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin] border border-[#eadfcd] bg-white"
+    >
+      {children}
     </div>
   );
 }
