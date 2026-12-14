@@ -6,6 +6,9 @@ import {
   consultationGroup,
   koreanDateLabel,
   sortSitesForList,
+  siteCategory,
+  countSiteCategories,
+  pickSiteCategory,
   timeAgo,
   listedConsultations,
   listedSites,
@@ -267,4 +270,25 @@ test('buildMobileSites ends tasks like the PC calendar: weekends skipped when th
       ['도배', '2026-12-17', false],
     ],
   );
+});
+
+test('site categories: 상담중·상담완료 are 상담, anything else unknown is 기타', () => {
+  assert.equal(siteCategory('시공중'), '시공중');
+  assert.equal(siteCategory('실측 예정'), '실측 예정');
+  assert.equal(siteCategory('상담중'), '상담');
+  assert.equal(siteCategory('상담완료'), '상담');
+  assert.equal(siteCategory(''), '기타');
+  assert.equal(siteCategory('constructor'), '기타');
+  const counts = countSiteCategories([{ status: '시공중' }, { status: '시공중' }, { status: '상담중' }, { status: '?' }]);
+  assert.deepEqual(counts, { 시공중: 2, 계약: 0, '실측 예정': 0, 견적: 0, 상담: 1, 기타: 1 });
+});
+
+test('the site category to open with: remembered while it has sites, else the first with sites, else 전체', () => {
+  const counts = { 시공중: 0, 계약: 2, '실측 예정': 1, 견적: 0, 상담: 0, 기타: 0 };
+  assert.equal(pickSiteCategory('실측 예정', counts), '실측 예정');
+  assert.equal(pickSiteCategory('', counts), '');
+  assert.equal(pickSiteCategory('시공중', counts), '계약');
+  assert.equal(pickSiteCategory(null, counts), '계약');
+  assert.equal(pickSiteCategory('없는 분류', counts), '계약');
+  assert.equal(pickSiteCategory('시공중', { 시공중: 0, 계약: 0, '실측 예정': 0, 견적: 0, 상담: 0, 기타: 0 }), '');
 });
