@@ -13,6 +13,7 @@ import {
   contractTotalOf,
   normalizeContractTerms,
   switchContractVat,
+  withContractTotal,
   type ContractFields,
   type ContractPaymentKey,
   type ContractTerms,
@@ -408,12 +409,21 @@ export function ContractTermsPanel({
       {vatCleared && vatUndo && (
         <p className="text-xs font-semibold text-[#b9741c]">직접 넣은 금액은 자동 계산으로 돌아갔어요. {vatModeLabel(vatUndo.from.vat).slice(1, -1)}를 다시 누르면 되돌아가요.</p>
       )}
-      <div className="flex items-baseline justify-between gap-2">
+      {/* Typed straight in: the 부가세-included figure when 포함; 계약금~잔금 are split from it again (withContractTotal). */}
+      <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-[#60717d]">총 공사금액</span>
-        <span className="font-bold">{won(contractTotal)}</span>
+        <span className="flex items-center gap-1">
+          <NumberTextInput value={contractTotal} ariaLabel="계약서 총 공사금액 직접 입력" onChange={(value) => onChange(withContractTotal(terms, total, value))} className="w-32 bg-white py-1! font-bold" />
+          <span className="text-xs">원</span>
+        </span>
       </div>
       {terms.total !== null && terms.total !== autoTotal ? (
-        <p className="-mt-1 text-right text-xs text-[#b9741c]">계약서만 · {terms.vat === 'included' ? `견적 금액 + 부가세 ${won(autoTotal)}` : `견적 금액 ${won(estimateWon)}`}</p>
+        <p className="-mt-1 flex flex-wrap items-center justify-end gap-x-2 text-right text-xs text-[#b9741c]">
+          <span>계약서만 · {terms.vat === 'included' ? `견적 금액 + 부가세 ${won(autoTotal)}` : `견적 금액 ${won(estimateWon)}`}</span>
+          <button type="button" onClick={() => onChange(withContractTotal(terms, total, autoTotal))} className="font-semibold text-[#1d6d7b] underline underline-offset-2">
+            되돌리기
+          </button>
+        </p>
       ) : (
         terms.vat === 'included' && <p className="-mt-1 text-right text-xs text-[#60717d]">견적 {won(estimateWon)} + 부가세 {won(autoTotal - estimateWon)}</p>
       )}
