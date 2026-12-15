@@ -63,6 +63,7 @@ import {
 import { estimateWorkbook } from '../../lib/estimate-workbook';
 import { COLLAPSED_CATEGORY_CHIPS, visibleCategoryChips } from '../../lib/category-chips';
 import { DEFAULT_OVERHEAD_RATE, initialOverheadRate, normalizeOverheadRate, overheadAmount, overheadLabel } from '../../lib/estimate-overhead';
+import { vatAmount, vatModeLabel, vatTotal, type VatMode } from '../../lib/estimate-vat';
 import { EstimateSitePicker } from './site-picker';
 import { ToolbarMenu } from './toolbar-menu';
 import { normalizeReceiptId } from '../../lib/site-receipts';
@@ -381,7 +382,9 @@ type DetailPrintRow =
   | { type: 'nameSubtotal'; key: string; amount: number }
   | { type: 'subtotal'; key: string; amount: number; hasNameSubtotals: boolean }
   | { type: 'overhead'; key: string; amount: number; rate: number }
-  | { type: 'total'; key: string; amount: number };
+  | { type: 'total'; key: string; amount: number }
+  // The 부가세 포함 세부내역서 closes with 총합계 (부가세 포함): the 총합계 plus its 세액.
+  | { type: 'vatTotal'; key: string; amount: number };
 
 const SESSION_EXPIRED_MESSAGE = '로그인이 만료되었습니다. 다시 로그인해 주세요.';
 const MATERIAL_SETTINGS_UNAVAILABLE_MESSAGE = '견적 DB 설정(견적 카테고리·자재 순서)을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.';
@@ -782,6 +785,9 @@ export default function EstimateWorkspacePage() {
   const [isPurchaseDocsOpen, setIsPurchaseDocsOpen] = useState(false);
   const [documentDetailPageIndex, setDocumentDetailPageIndex] = useState(0);
   const [isDocumentBatchOpen, setIsDocumentBatchOpen] = useState(false);
+  // 서류 출력: the 표지, 갑지 and 세부내역서 print 부가세 별도 (as always) or 부가세 포함, one switch for all three (and for
+  // 여러 서류 선택 출력). Starts at 별도 each time; not saved.
+  const [vatMode, setVatMode] = useState<VatMode>('excluded');
   // 견적서 tab (spec 2026-10-23 §3): 공간 보기 filter, the two side panels, and a 'DB에 저장' request from a line menu.
   const [lineSpaceFilter, setLineSpaceFilter] = useState('');
   const [isDbPanelOpen, setIsDbPanelOpen] = useState(true);
@@ -870,6 +876,7 @@ export default function EstimateWorkspacePage() {
     documentView === 'cover' || documentView === 'summary' ? documentView : 'detail';
   const isContractView = documentView === 'contract';
   const isNoticeView = documentView === 'notice';
+  const isEstimateDocumentView = documentView === 'cover' || documentView === 'summary' || documentView === 'detail';
   const printPageOrientation: 'portrait' | 'landscape' = documentPurchaseOrder || isContractView || isNoticeView ? 'portrait' : 'landscape';
   // The company stamp for the 계약서, fetched with the session once a contract is shown (alone or in 여러 서류 출력).
   const contractStampUrl = useContractStamp(activeTab === 'documents' && (isContractView || isDocumentBatchOpen), () => managerFetch('/api/manager/contract-stamp'));
@@ -2275,7 +2282,8 @@ export default function EstimateWorkspacePage() {
         customerName: selectedSite?.customerName || '',
         dateText: new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date()),
         versionLabel,
-        rows: [...detail.groups.flat(), ...detail.tail],
+        // The workbook stays 부가세 별도, so it never gets the 부가세 포함 closing row.
+        rows: [...detail.groups.flat(), ...detail.tail].filter((row): row is Exclude<DetailPrintRow, { type: 'vatTotal' }> => row.type !== 'vatTotal'),
         unnamedAmount: lines.filter((line) => !line.name).reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0),
       });
       const book = XLSX.utils.book_new();
@@ -4829,6 +4837,7 @@ export default function EstimateWorkspacePage() {
                   </DocumentGroup>
                 )}
               </div>
+              {isEstimateDocumentView && <VatModeSwitch value={vatMode} onChange={setVatMode} className="mt-5" />}
               {isNoticeView && (
                 <SiteNoticePanel
                   terms={noticeTerms}
@@ -4854,7 +4863,7 @@ export default function EstimateWorkspacePage() {
                   const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서', notice: '공사안내문' };
                   const documentName = documentPurchaseOrder
                     ? `발주서 - ${purchaseDocumentTitle(documentPurchaseOrder)}`
-                    : names[documentView] || '서류';
+                    : `${names[documentView] || '서류'}${isEstimateDocumentView && vatMode === 'included' ? ` ${vatModeLabel(vatMode)}` : ''}`;
                   printWithFileName(printFileTitle(printSiteName(selectedSite), documentName));
                 }}
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white"
@@ -4901,6 +4910,7 @@ export default function EstimateWorkspacePage() {
                       view={estimateDocumentView}
                       detailPreviewPageIndex={documentDetailPageIndex}
                       onDetailPageCount={setDetailPageCount}
+                      vatMode={vatMode}
                     />
                   )}
                   {documentView === 'detail' && detailPageCount > 1 && (
@@ -5623,6 +5633,8 @@ export default function EstimateWorkspacePage() {
           extraItems={extraItems}
           contract={{ fields: contractDocumentFields, stampUrl: contractStampUrl }}
           notice={noticeDocumentFields}
+          vatMode={vatMode}
+          onVatModeChange={setVatMode}
           onClose={() => setIsDocumentBatchOpen(false)}
         />
       )}
@@ -5829,6 +5841,8 @@ function DocumentBatchPrintModal({
   extraItems,
   contract,
   notice,
+  vatMode = 'excluded',
+  onVatModeChange,
   onClose,
 }: {
   // scheduleOnly: the 공정 달력 tab's '달력 출력' window (only the 공정표 and its options).
@@ -5849,6 +5863,9 @@ function DocumentBatchPrintModal({
   contract?: { fields: ContractFields; stampUrl: string };
   // The filled 공사안내문 (서류 출력 → 공사안내문); the 공정 달력 print leaves it out.
   notice?: NoticeFields;
+  // 서류 출력's 부가세 switch, shared: the window shows it too while a 표지, 갑지 or 세부내역서 is picked.
+  vatMode?: VatMode;
+  onVatModeChange?: (mode: VatMode) => void;
   onClose: () => void;
 }) {
   const [selectedKeys, setSelectedKeys] = useState<string[]>(scheduleOnly ? ['schedule'] : ['cover', 'summary', 'detail']);
@@ -5896,9 +5913,11 @@ function DocumentBatchPrintModal({
     key === 'extras' || key === 'contract' || key === 'notice' || key.startsWith('purchase:') ? 'portrait' : 'landscape';
   const firstOrientation = selectedKeys.length > 0 ? orientationOfKey(selectedKeys[0]) : 'landscape';
   // Saved as a PDF, the file is named 현장이름_서류명: the 공정표, or the documents chosen (app/lib/print-file-name.ts).
+  const hasEstimateDocument = selectedKeys.some((key) => key === 'cover' || key === 'summary' || key === 'detail');
   const printSelected = () => {
     const labels = selectedKeys.map((key) => documentOptions.find((option) => option.key === key)?.label || '').filter(Boolean);
-    printWithFileName(printFileTitle(printSiteName(site), scheduleOnly ? '공정표' : batchDocumentName(labels)));
+    const vatSuffix = hasEstimateDocument && vatMode === 'included' ? ` ${vatModeLabel(vatMode)}` : '';
+    printWithFileName(printFileTitle(printSiteName(site), scheduleOnly ? '공정표' : `${batchDocumentName(labels)}${vatSuffix}`));
   };
 
   return (
@@ -5990,6 +6009,7 @@ function DocumentBatchPrintModal({
             )}
           </div>
         )}
+        {!scheduleOnly && hasEstimateDocument && onVatModeChange && <VatModeSwitch value={vatMode} onChange={onVatModeChange} className="mt-5" />}
         <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
           <Printer size={17} />
           {scheduleOnly ? `인쇄 (${scheduleSheets.length}장)` : '선택 서류 한 번에 출력'}
@@ -6007,9 +6027,9 @@ function DocumentBatchPrintModal({
             <section className="print-portrait rounded-lg bg-white p-10 text-center text-sm text-[#60717d]">왼쪽에서 출력할 서류를 선택해주세요.</section>
           )}
           {selectedKeys.map((key) => {
-            if (key === 'cover') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="cover" unwrap />;
-            if (key === 'summary') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="summary" unwrap />;
-            if (key === 'detail') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="detail" unwrap />;
+            if (key === 'cover') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="cover" unwrap vatMode={vatMode} />;
+            if (key === 'summary') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="summary" unwrap vatMode={vatMode} />;
+            if (key === 'detail') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="detail" unwrap vatMode={vatMode} />;
             if (key === 'schedule') return <SchedulePrintPages key={key} sheets={scheduleSheets} tasks={scheduleTasks} holidays={holidaySet} startDate={startDate} site={site} />;
             if (key === 'extras') return <ExtraItemsPrintPage key={key} items={extraItems} site={site} />;
             if (key === 'contract') return contract ? <ContractPrintPages key={key} fields={contract.fields} stampUrl={contract.stampUrl} /> : null;
@@ -7313,6 +7333,7 @@ function LandscapeEstimateDocumentPreview({
   detailPreviewPageIndex = 0,
   unwrap = false,
   onDetailPageCount,
+  vatMode = 'excluded',
 }: {
   site?: Site;
   lines: EstimateLine[];
@@ -7322,15 +7343,20 @@ function LandscapeEstimateDocumentPreview({
   detailPreviewPageIndex?: number;
   unwrap?: boolean;
   onDetailPageCount?: (count: number) => void;
+  // 부가세 포함: 세액 beside every amount and totals that include it (app/lib/estimate-vat.ts); 별도 prints as always.
+  vatMode?: VatMode;
 }) {
-  const { pages: detailPages, measurer: detailMeasurer } = useDetailPrintPages(lines, totals, view === 'detail');
+  const { pages: detailPages, measurer: detailMeasurer } = useDetailPrintPages(lines, totals, view === 'detail', vatMode);
+  const withVat = vatMode === 'included';
+  const documentTotal = vatTotal(totals.customerEstimateTotal, vatMode);
   useEffect(() => {
     if (view === 'detail') onDetailPageCount?.(detailPages.length);
   }, [detailPages.length, onDetailPageCount, view]);
   const visibleLines = lines.filter((line) => line.name);
   const grouped = groupLinesByCategory(visibleLines);
-  // The 갑지 keeps to one A4 page: blank rows fill to 13 and more 공정 draw tighter rows (summaryLayout).
-  const summary = summaryLayout(grouped.length, totals.overheadAmount !== 0);
+  // The 갑지 keeps to one A4 page: blank rows fill to 13 and more 공정 draw tighter rows (summaryLayout). The 부가세 포함
+  // 갑지's 합계 (부가세 포함) row is drawn at the same row height, so it counts as one more row.
+  const summary = summaryLayout(grouped.length, totals.overheadAmount !== 0, withVat ? 1 : 0);
   const summaryCell = SUMMARY_CELL[summary.density];
   const safeDetailPreviewPageIndex = Math.min(Math.max(0, detailPreviewPageIndex), Math.max(0, detailPages.length - 1));
   const today = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
@@ -7338,7 +7364,7 @@ function LandscapeEstimateDocumentPreview({
   const customerName = site?.customerName || '고객';
   const customerPhone = site?.customerPhone || '';
   const constructionTitle = site?.title || `${site?.siteType || '인테리어'} 공사`;
-  const estimateAmountText = toKoreanEstimateAmount(totals.customerEstimateTotal);
+  const estimateAmountText = toKoreanEstimateAmount(documentTotal);
   const documentTitle = versionLabel ? `견적서 · ${versionLabel}` : '견적서';
   const company = {
     name: '위브디자인',
@@ -7367,7 +7393,7 @@ function LandscapeEstimateDocumentPreview({
               <tbody>
                 <DocumentCoverLine label="고객명" value={`${customerAddress} · ${customerName} 귀하`} side={customerPhone ? `(연락처: ${customerPhone})` : ''} />
                 <DocumentCoverLine label="공사명" value={constructionTitle} side={`발행일 : ${today}`} />
-                <DocumentCoverLine label="견적금액" value={`일금 ${estimateAmountText} 원정`} side={`${formatWonAmount(totals.customerEstimateTotal)} (부가세 별도)`} strong />
+                <DocumentCoverLine label="견적금액" value={`일금 ${estimateAmountText} 원정`} side={`${formatWonAmount(documentTotal)} ${vatModeLabel(vatMode)}`} strong />
               </tbody>
             </table>
             <p className="border-b-[6px] border-[#bfbfbf] px-8 py-5 text-lg font-semibold">상기와 같이 견적을 제출합니다.</p>
@@ -7403,11 +7429,11 @@ function LandscapeEstimateDocumentPreview({
               <div className="mt-2 grid grid-cols-[145px_1fr] border-t border-[#111] pt-2 text-sm">
                 <div className="text-center text-base font-semibold leading-6">
                   <p>합계금액</p>
-                  <p className="text-sm font-normal">(부가세 별도)</p>
+                  <p className="text-sm font-normal">{vatModeLabel(vatMode)}</p>
                 </div>
                 <div className="flex items-end justify-between gap-4 font-semibold">
                   <span>일금&nbsp;&nbsp; {estimateAmountText} 원정</span>
-                  <span>({formatWonAmount(totals.customerEstimateTotal)})</span>
+                  <span>({formatWonAmount(documentTotal)})</span>
                 </div>
               </div>
             </div>
@@ -7443,7 +7469,7 @@ function LandscapeEstimateDocumentPreview({
                   <td className={`${summaryCell} text-center`}>1</td>
                   <td className={`${summaryCell} text-center`}>식</td>
                   <td className={`${summaryCell} text-right`}>{formatPlainNumber(group.customerAmount)}</td>
-                  <td className={summaryCell}></td>
+                  <td className={`${summaryCell} text-right`}>{withVat ? formatPlainNumber(vatAmount(group.customerAmount)) : ''}</td>
                 </tr>
               ))}
               {Array.from({ length: summary.blankRows }).map((_, index) => (
@@ -7463,14 +7489,21 @@ function LandscapeEstimateDocumentPreview({
                   <td className={`${summaryCell} text-center`}>1</td>
                   <td className={`${summaryCell} text-center`}>식</td>
                   <td className={`${summaryCell} text-right`}>{formatPlainNumber(totals.overheadAmount)}</td>
-                  <td className={summaryCell}></td>
+                  <td className={`${summaryCell} text-right`}>{withVat ? formatPlainNumber(vatAmount(totals.overheadAmount)) : ''}</td>
                 </tr>
               )}
               <tr className="bg-[#f8e8da] text-base font-semibold">
-                <td className="border border-[#111] px-3 py-1.5 text-center" colSpan={4}>합계 (부가세 별도)</td>
+                <td className="border border-[#111] px-3 py-1.5 text-center" colSpan={4}>{withVat ? '합계' : '합계 (부가세 별도)'}</td>
                 <td className="border border-[#111] px-3 py-1.5 text-right">{formatPlainNumber(totals.customerEstimateTotal)}</td>
-                <td className="border border-[#111] px-3 py-1.5"></td>
+                <td className="border border-[#111] px-3 py-1.5 text-right">{withVat ? formatPlainNumber(vatAmount(totals.customerEstimateTotal)) : ''}</td>
               </tr>
+              {/* Drawn with the sheet's own cell (row height and, when tightest, its smaller text), so it takes one row's place. */}
+              {withVat && (
+                <tr className="bg-[#f8e8da] text-base font-semibold">
+                  <td className={`${summaryCell} text-center`} colSpan={4}>합계 {vatModeLabel(vatMode)}</td>
+                  <td className={`${summaryCell} text-right`} colSpan={2}>{formatPlainNumber(documentTotal)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
           <p className="mt-1 text-sm">※ 비고 및 특이사항</p>
@@ -7487,6 +7520,7 @@ function LandscapeEstimateDocumentPreview({
             companyName={company.name}
             documentTitle={documentTitle}
             hiddenOnScreen={!unwrap && pageIndex !== safeDetailPreviewPageIndex}
+            withVat={withVat}
           />
         ))
       )}
@@ -7503,8 +7537,13 @@ function LandscapeEstimateDocumentPreview({
   );
 }
 
-// Column widths of the 세부내역서 (품명, 규격, 단위, 수량, 단가, 금액, 비고), in percent of the table.
+// Column widths of the 세부내역서 (품명, 규격, 단위, 수량, 단가, 금액, 비고), in percent of the table. The 부가세 포함 one has
+// 세액 between 금액 and 비고, and the other columns narrow to make room.
 const DETAIL_COLUMN_PERCENT = [24, 23, 9, 7, 12, 14, 11];
+const DETAIL_VAT_COLUMN_PERCENT = [21, 19, 7, 6, 11, 13, 12, 11];
+const DETAIL_HEADERS = ['품명', '규격', '단위', '수량', '단가', '금액', '비고'];
+const DETAIL_VAT_HEADERS = ['품명', '규격', '단위', '수량', '단가', '금액', '세액', '비고'];
+const detailColumnPercent = (withVat: boolean) => (withVat ? DETAIL_VAT_COLUMN_PERCENT : DETAIL_COLUMN_PERCENT);
 
 // Heights (CSS px) of the parts of a printed 세부내역서 page, for the page breaks. Keep them in step with the classes in
 // DetailEstimatePrintPage and renderDetailPrintRow (they were measured with the print styles applied).
@@ -7522,24 +7561,25 @@ const DETAIL_TABLE_WIDTH_PX = DETAIL_PAGE_WIDTH_MM * PX_PER_MM - DETAIL_LAYOUT.p
 const DETAIL_PAGE_CAPACITY_PX =
   DETAIL_PAGE_HEIGHT_MM * PX_PER_MM - DETAIL_LAYOUT.paddingY - DETAIL_LAYOUT.title - DETAIL_LAYOUT.head - DETAIL_LAYOUT.footer;
 // Text width inside a cell: the column minus its padding (px-3, or px-2 for 비고) and border.
-const detailCellTextWidth = (column: number, paddingX = 24) => (DETAIL_TABLE_WIDTH_PX * DETAIL_COLUMN_PERCENT[column]) / 100 - paddingX - 1;
+const detailCellTextWidth = (column: number, paddingX = 24, withVat = false) =>
+  (DETAIL_TABLE_WIDTH_PX * detailColumnPercent(withVat)[column]) / 100 - paddingX - 1;
 
 // The printed height of a row: one text line, plus a line for each wrap of its longest 품명, 규격 or 공사 name.
-function detailRowHeight(row: DetailPrintRow): number {
-  if (row.type === 'total') return DETAIL_LAYOUT.total;
+function detailRowHeight(row: DetailPrintRow, withVat = false): number {
+  if (row.type === 'total' || row.type === 'vatTotal') return DETAIL_LAYOUT.total;
   if (row.type === 'group') {
-    const lines = estimateTextLines(`${row.groupIndex + 1}. ${row.category}`, detailCellTextWidth(0), 14.5);
+    const lines = estimateTextLines(`${row.groupIndex + 1}. ${row.category}`, detailCellTextWidth(0, 24, withVat), 14.5);
     return DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line;
   }
   if (row.type !== 'line') return DETAIL_LAYOUT.row;
   const { line } = row;
   const lines = Math.max(
-    estimateTextLines(line.name, detailCellTextWidth(0), 14),
-    estimateTextLines(line.spec || line.space, detailCellTextWidth(1), 14),
+    estimateTextLines(line.name, detailCellTextWidth(0, 24, withVat), 14),
+    estimateTextLines(line.spec || line.space, detailCellTextWidth(1, 24, withVat), 14),
   );
-  // 비고 is 11px text (leading-tight) with py-1.
+  // 비고 (the last column) is 11px text (leading-tight) with py-1.
   const note = documentNote(line);
-  const noteHeight = note ? estimateTextLines(note, detailCellTextWidth(6, 16), 11) * 13.75 + 9 : 0;
+  const noteHeight = note ? estimateTextLines(note, detailCellTextWidth(withVat ? 7 : 6, 16, withVat), 11) * 13.75 + 9 : 0;
   return Math.max(DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line, noteHeight);
 }
 
@@ -7552,14 +7592,16 @@ function useDetailPrintPages(
   lines: EstimateLine[],
   totals: Pick<ReturnType<typeof calculateTotals>, 'customerEstimateTotal' | 'overheadAmount' | 'overheadRate'>,
   measure: boolean,
+  vatMode: VatMode = 'excluded',
 ) {
-  const detail = useMemo(() => buildEstimateDetailRows(lines, totals), [lines, totals]);
+  const withVat = vatMode === 'included';
+  const detail = useMemo(() => buildEstimateDetailRows(lines, totals, vatMode), [lines, totals, vatMode]);
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
   const pages = useMemo(
-    () => paginateByHeight(detail.groups, detail.tail, measuredHeightOr(heights, detailRowHeight), DETAIL_PAGE_CAPACITY_PX),
-    [detail, heights],
+    () => paginateByHeight(detail.groups, detail.tail, measuredHeightOr(heights, (row: DetailPrintRow) => detailRowHeight(row, withVat)), DETAIL_PAGE_CAPACITY_PX),
+    [detail, heights, withVat],
   );
-  return { pages, measurer: measure ? <DetailRowMeasurer rows={detail} onMeasure={setHeights} /> : null };
+  return { pages, measurer: measure ? <DetailRowMeasurer rows={detail} withVat={withVat} onMeasure={setHeights} /> : null };
 }
 
 // Every 세부내역서 row in one table as wide as the printed one, off screen (and never printed), measured after each change
@@ -7568,11 +7610,14 @@ function useDetailPrintPages(
 // then needs its full height on a single row. Measured unmerged, a row is never shorter than it can print (a merged run
 // prints the same or shorter). The table is 1% narrower than on paper, so text that only just fits on screen is counted
 // as wrapping in case print lays it out a hair wider.
+// withVat: laid out with the 부가세 포함 columns (세액 too, the others narrower), measured again when it changes.
 function DetailRowMeasurer({
   rows,
+  withVat,
   onMeasure,
 }: {
   rows: DetailRows;
+  withVat: boolean;
   onMeasure: (update: (current: ReadonlyMap<string, number>) => ReadonlyMap<string, number>) => void;
 }) {
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
@@ -7596,7 +7641,7 @@ function DetailRowMeasurer({
     return () => {
       cancelled = true;
     };
-  }, [allRows, host, onMeasure]);
+  }, [allRows, host, onMeasure, withVat]);
   if (!host) return null;
   return createPortal(
     <div
@@ -7613,11 +7658,11 @@ function DetailRowMeasurer({
     >
       <table className="print-detail-table w-full table-fixed border-collapse text-sm text-[#111]">
         <colgroup>
-          {DETAIL_COLUMN_PERCENT.map((percent, index) => (
+          {detailColumnPercent(withVat).map((percent, index) => (
             <col key={index} style={{ width: `${percent}%` }} />
           ))}
         </colgroup>
-        <tbody ref={bodyRef}>{allRows.map((row) => renderDetailPrintRow(row, 1))}</tbody>
+        <tbody ref={bodyRef}>{allRows.map((row) => renderDetailPrintRow(row, 1, withVat))}</tbody>
       </table>
     </div>,
     host,
@@ -7675,6 +7720,7 @@ function DetailEstimatePrintPage({
   companyName,
   documentTitle,
   hiddenOnScreen = false,
+  withVat = false,
 }: {
   rows: DetailPrintRow[];
   pageNumber: number;
@@ -7682,6 +7728,7 @@ function DetailEstimatePrintPage({
   companyName: string;
   documentTitle: string;
   hiddenOnScreen?: boolean;
+  withVat?: boolean;
 }) {
   const pageRef = useFitPageZoom();
 
@@ -7694,13 +7741,13 @@ function DetailEstimatePrintPage({
       <h1 className="pb-3 text-center text-2xl font-semibold tracking-[0.7em]">[ 내 역 서 ]</h1>
       <table className="print-detail-table w-full table-fixed border-collapse text-sm">
         <colgroup>
-          {DETAIL_COLUMN_PERCENT.map((percent, index) => (
+          {detailColumnPercent(withVat).map((percent, index) => (
             <col key={index} style={{ width: `${percent}%` }} />
           ))}
         </colgroup>
         <thead>
           <tr className="bg-[#e6e6f6]">
-            {['품명', '규격', '단위', '수량', '단가', '금액', '비고'].map((header) => (
+            {(withVat ? DETAIL_VAT_HEADERS : DETAIL_HEADERS).map((header) => (
               <th key={header} className="border border-[#111] px-2 py-1.5 text-center text-base font-semibold tracking-[0.25em]">{header}</th>
             ))}
           </tr>
@@ -7708,7 +7755,7 @@ function DetailEstimatePrintPage({
         <tbody>
           {(() => {
             const nameSpans = detailNameRowSpans(rows);
-            return rows.map((row, index) => renderDetailPrintRow(row, nameSpans[index]));
+            return rows.map((row, index) => renderDetailPrintRow(row, nameSpans[index], withVat));
           })()}
         </tbody>
       </table>
@@ -7740,7 +7787,10 @@ function detailNameRowSpans(rows: DetailPrintRow[]) {
   return spans;
 }
 
-function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1) {
+// withVat: the 부가세 포함 세부내역서, with a 세액 cell (10% of the row's amount, vatAmount) between 금액 and 비고.
+function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1, withVat = false) {
+  const vatCell = (amount?: number) =>
+    withVat ? <td className="border border-[#111] px-3 py-1 text-right">{amount === undefined ? '' : formatPlainNumber(vatAmount(amount))}</td> : null;
   if (row.type === 'group') {
     return (
       <tr key={row.key} data-detail-row={row.key} className="font-semibold">
@@ -7750,6 +7800,17 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1) {
         <td className="border border-[#111] px-3 py-1"></td>
         <td className="border border-[#111] px-3 py-1"></td>
         <td className="border border-[#111] px-3 py-1"></td>
+        {vatCell()}
+        <td className="border border-[#111] px-3 py-1"></td>
+      </tr>
+    );
+  }
+
+  if (row.type === 'vatTotal') {
+    return (
+      <tr key={row.key} data-detail-row={row.key} className="bg-[#dff1f4] text-lg font-semibold">
+        <td className="border border-[#111] px-3 py-1 text-center" colSpan={5}>총합계 {vatModeLabel('included')}</td>
+        <td className="border border-[#111] px-3 py-1 text-right" colSpan={2}>{formatPlainNumber(row.amount)}</td>
         <td className="border border-[#111] px-3 py-1"></td>
       </tr>
     );
@@ -7774,6 +7835,7 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1) {
         ) : (
           <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(line.quantity * line.customerUnitPrice)}</td>
         )}
+        {vatCell(isReferenceLine(line) ? undefined : line.quantity * line.customerUnitPrice)}
         {/* A 참고사항 line's 비고 drops the word its 금액 cell already shows (documentNote). */}
         <td className="border border-[#111] px-2 py-1 text-center text-[11px] font-semibold leading-tight text-[#c00000]">{documentNote(line)}</td>
       </tr>
@@ -7793,6 +7855,7 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1) {
       <td className="border border-[#111] px-3 py-1"></td>
       <td className="border border-[#111] px-3 py-1"></td>
       <td className="border border-[#111] px-3 py-1 text-right">{formatPlainNumber(row.amount)}</td>
+      {vatCell(row.amount)}
       <td className="border border-[#111] px-3 py-1"></td>
     </tr>
   );
@@ -7981,6 +8044,34 @@ function EstimateDocumentPreview({
         </section>
       )}
     </article>
+  );
+}
+
+// 서류 출력's 부가세 switch for the 표지, 갑지 and 세부내역서 (spec docs/superpowers/specs/2026-12-15-estimate-vat-print-design.md).
+// The text size sits on the group: the global button rule resets a button's own font.
+function VatModeSwitch({ value, onChange, className = '' }: { value: VatMode; onChange: (mode: VatMode) => void; className?: string }) {
+  const options: Array<[VatMode, string]> = [
+    ['excluded', '부가세 별도'],
+    ['included', '부가세 포함'],
+  ];
+  return (
+    <div className={`no-print rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 ${className}`}>
+      <p className="text-xs font-bold text-[#60717d]">부가세 (표지·갑지·세부내역서)</p>
+      <div role="group" aria-label="부가세" className="mt-2 grid grid-cols-2 gap-1 rounded-full border border-[#d5dde2] bg-white p-1 text-sm font-semibold">
+        {options.map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={value === mode}
+            onClick={() => onChange(mode)}
+            className={`rounded-full px-3 py-1.5 text-center ${value === mode ? 'bg-[#171512] text-white' : 'text-[#4d5d66] hover:bg-[#eef3f5]'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs leading-5 text-[#8a979f]">포함을 고르면 세액 칸에 10%가 채워지고, 합계가 부가세 포함 금액이 돼요.</p>
+    </div>
   );
 }
 
@@ -8829,6 +8920,7 @@ function clusterLinesByName(lines: EstimateLine[]) {
 function buildEstimateDetailRows(
   lines: EstimateLine[],
   totals: Pick<ReturnType<typeof calculateTotals>, 'customerEstimateTotal' | 'overheadAmount' | 'overheadRate'>,
+  vatMode: VatMode = 'excluded',
 ): DetailRows {
   // A 품명 set to 세부내역서에서 한 줄로 is one line here, and a line's 세부내역서 표시 its own 품명/규격/단위/수량
   // (detailDocumentLines); the amounts stay the same.
@@ -8866,6 +8958,7 @@ function buildEstimateDetailRows(
   const tail: DetailPrintRow[] = [
     ...(totals.overheadAmount !== 0 ? [{ type: 'overhead' as const, key: 'detail-overhead', amount: totals.overheadAmount, rate: totals.overheadRate }] : []),
     { type: 'total', key: 'detail-total', amount: totals.customerEstimateTotal },
+    ...(vatMode === 'included' ? [{ type: 'vatTotal' as const, key: 'detail-vat-total', amount: vatTotal(totals.customerEstimateTotal, vatMode) }] : []),
   ];
   return { groups, tail };
 }

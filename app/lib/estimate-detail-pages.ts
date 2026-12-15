@@ -93,8 +93,9 @@ export function sameRowHeights(a: ReadonlyMap<string, number>, b: ReadonlyMap<st
 export const SUMMARY_MIN_ROWS = 13;
 export type SummaryDensity = 'normal' | 'tight' | 'tightest';
 
-export function summaryLayout(groupCount: number, hasOverhead: boolean): { blankRows: number; density: SummaryDensity } {
-  const filled = groupCount + (hasOverhead ? 1 : 0);
+// extraRows: closing rows drawn at the sheet's row height (the 부가세 포함 갑지's 합계 (부가세 포함) row).
+export function summaryLayout(groupCount: number, hasOverhead: boolean, extraRows = 0): { blankRows: number; density: SummaryDensity } {
+  const filled = groupCount + (hasOverhead ? 1 : 0) + extraRows;
   return {
     blankRows: Math.max(0, SUMMARY_MIN_ROWS - filled),
     density: filled <= SUMMARY_MIN_ROWS ? 'normal' : filled <= 15 ? 'tight' : 'tightest',

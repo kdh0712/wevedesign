@@ -71,6 +71,17 @@ test('summaryLayout: blank rows fill to 13, density tightens past 13 and 15 rows
   assert.deepEqual(summaryLayout(0, false), { blankRows: 13, density: 'normal' });
 });
 
+// The 부가세 포함 갑지 closes with one more row (합계 (부가세 포함)), drawn at the sheet's row height: it takes the place of
+// one blank or data row, so the sheet still fits one page.
+test('summaryLayout counts the 부가세 포함 합계 row as one more filled row', async () => {
+  const { summaryLayout } = await import('../app/lib/estimate-detail-pages.ts');
+  assert.deepEqual(summaryLayout(8, true, 1), { blankRows: 3, density: 'normal' });
+  assert.deepEqual(summaryLayout(11, true, 1), { blankRows: 0, density: 'normal' });
+  assert.deepEqual(summaryLayout(12, true, 1), { blankRows: 0, density: 'tight' });
+  assert.deepEqual(summaryLayout(14, true, 1), { blankRows: 0, density: 'tightest' });
+  assert.deepEqual(summaryLayout(8, true, 0), summaryLayout(8, true));
+});
+
 test('measuredHeightOr: measured print heights replace the estimate, so a 공사 fills the gap the estimate left', () => {
   // The first 공사 has 13 lines; the estimate thinks four of them wrap (49px), on paper each is one line (29px).
   const row = (key, estimate) => ({ key, estimate });
