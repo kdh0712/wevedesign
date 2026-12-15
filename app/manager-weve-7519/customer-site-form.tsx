@@ -15,7 +15,7 @@ import { CustomerPicker, unconfirmedSamePhone, type PickedCustomer } from './cus
 import { FieldError, focusField, invalidFieldClass } from './field-error';
 import type { Customer, Site } from './office-types';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
-import { statusToSave } from '../lib/site-form-status';
+import { followStoredStatus, statusToSave } from '../lib/site-form-status';
 
 export type SaveOfficeRecord = (type: 'customer' | 'site', data: Record<string, unknown>, id?: string) => Promise<{ _id?: string } | null>;
 
@@ -88,6 +88,20 @@ export function CustomerSiteForm({
       ? { ...initialFields(site, linkedAtOpen), customerId: linkedAtOpen?._id || '' }
       : { ...initialFields(undefined, undefined), ...prefill?.fields, customerId: customerIdOf(prefill?.picked ?? null) },
   );
+  // The check can move the site while this form is open (계약 → 시공중): the form then starts from the stored status and its
+  // select follows unless the person had picked another one, so it matches the badge and choosing 계약 again is saved.
+  // Only a change of the stored status counts, not this form's own saves.
+  const storedStatus = site?.status || '상담중';
+  const seenStoredStatus = useRef(storedStatus);
+  useEffect(() => {
+    if (mode !== 'edit' || seenStoredStatus.current === storedStatus) return;
+    seenStoredStatus.current = storedStatus;
+    const next = followStoredStatus(baseline.status, fields.status, storedStatus);
+    if (!next) return;
+    setBaseline((current) => ({ ...current, status: next.opened }));
+    setFields((current) => ({ ...current, status: next.chosen }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to the stored status only; the rest is read as it is now.
+  }, [mode, storedStatus]);
   const [choosingCustomer, setChoosingCustomer] = useState(false);
   const separateAtOpen = useRef(Boolean(site && linkedAtOpen && isSeparatePhone(site.customerPhone, linkedAtOpen.phone)));
   const savingRef = useRef(false);

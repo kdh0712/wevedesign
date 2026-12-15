@@ -55,23 +55,35 @@ export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpe
   const latest = useRef({ authHeaders, onError, onSiteChanged });
   latest.current = { authHeaders, onError, onSiteChanged };
 
-  const load = useCallback(async () => {
+  // The whole list (open and 30 days of handled) when the panel opens and after an action; only the open ones for the count,
+  // so the 30-second check reads just those from Firestore. A failed read keeps the last list; the next one tries again.
+  const loadAll = useCallback(async () => {
     try {
       const response = await fetch('/api/manager/notifications', { headers: latest.current.authHeaders(), cache: 'no-store' });
       const data = (await response.json().catch(() => null)) as (Lists & { error?: string }) | null;
       if (response.ok && data && Array.isArray(data.open) && Array.isArray(data.handled)) setLists({ open: data.open, handled: data.handled });
     } catch {
-      // The next refresh tries again; the bell keeps the last list it had.
+      // Kept as it was.
+    }
+  }, []);
+  const loadOpen = useCallback(async () => {
+    try {
+      const response = await fetch('/api/manager/notifications?open=1', { headers: latest.current.authHeaders(), cache: 'no-store' });
+      const data = (await response.json().catch(() => null)) as { open?: SiteNotification[] } | null;
+      const open = data?.open;
+      if (response.ok && Array.isArray(open)) setLists((current) => ({ ...current, open }));
+    } catch {
+      // Kept as it was.
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    void loadOpen();
     const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
+      if (!document.hidden) void loadOpen();
     }, Math.max(10, refreshSeconds) * 1000);
     return () => window.clearInterval(timer);
-  }, [load, refreshSeconds]);
+  }, [loadOpen, refreshSeconds]);
 
   useEffect(() => {
     if (!open) return;
@@ -114,7 +126,7 @@ export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpe
       latest.current.onError('알림을 처리하지 못했습니다. 네트워크를 확인해 주세요.');
     } finally {
       setBusyId('');
-      await load();
+      await loadAll();
     }
   };
 
@@ -185,7 +197,7 @@ export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpe
         aria-expanded={open}
         onClick={() => {
           setOpen((current) => !current);
-          if (!open) void load();
+          if (!open) void loadAll();
         }}
         className={`relative inline-flex h-9 w-9 items-center justify-center rounded-md border text-[#273541] ${
           open ? 'border-[#38a9bd] bg-[#edf8fb]' : 'border-[#d5dde2] bg-white hover:bg-[#f7fafb]'

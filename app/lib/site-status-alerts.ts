@@ -209,3 +209,67 @@ export function decideNotificationAction(input: {
   }
   return { ok: true, completeSite: true, fields: { state: 'done', ...handled, doneAction: 'complete' } };
 }
+
+export type SiteStatusRun = { started: number; created: number; reopened: number; closed: number; pruned: number; failed: number };
+
+export type SiteStatusWrites = {
+  startSite: (siteId: string, startDate: string) => Promise<unknown>;
+  // False when the notification already existed.
+  create: (notification: SiteNotification) => Promise<boolean>;
+  reopen: (id: string, asked: number) => Promise<unknown>;
+  close: (id: string, note: string) => Promise<unknown>;
+  prune: (id: string) => Promise<unknown>;
+  log: (label: string, error: unknown) => void;
+};
+
+// Applies a plan in an order a failure cannot break: a site's '공사 시작' notification is made BEFORE its status moves, so
+// a run that fails between the two leaves either nothing (the next run does both) or the notification without the move
+// (the next run moves it and keeps the notification). A site whose notification failed gets no other notification this run.
+export async function applySiteStatusPlan(plan: StatusPlan, writes: SiteStatusWrites): Promise<SiteStatusRun> {
+  const run: SiteStatusRun = { started: 0, created: 0, reopened: 0, closed: 0, pruned: 0, failed: 0 };
+  const attempt = async (label: string, write: () => Promise<unknown>) => {
+    try {
+      await write();
+      return true;
+    } catch (error) {
+      run.failed += 1;
+      writes.log(label, error);
+      return false;
+    }
+  };
+  const createOne = (notification: SiteNotification) =>
+    attempt('create', async () => {
+      if (await writes.create(notification)) run.created += 1;
+    });
+
+  const creates = new Map(plan.create.map((notification) => [notification.id, notification]));
+  const skipped = new Set<string>();
+  for (const { siteId, startDate } of plan.startSites) {
+    const notice = creates.get(siteNotificationId('start', siteId, startDate));
+    if (notice) {
+      creates.delete(notice.id);
+      if (!(await createOne(notice))) {
+        skipped.add(siteId);
+        continue;
+      }
+    }
+    if (await attempt('start', () => writes.startSite(siteId, startDate))) run.started += 1;
+  }
+  for (const notification of creates.values()) {
+    if (!skipped.has(notification.siteId)) await createOne(notification);
+  }
+  for (const { id, asked } of plan.reopen) if (await attempt('reopen', () => writes.reopen(id, asked))) run.reopened += 1;
+  for (const { id, note } of plan.autoClose) if (await attempt('close', () => writes.close(id, note))) run.closed += 1;
+  for (const id of plan.prune) if (await attempt('prune', () => writes.prune(id))) run.pruned += 1;
+  return run;
+}
+
+// What the last clean run saw. The check can only find something new on a new Seoul day (start days, last days and 아직이에요
+// dates come due) or after a site or an estimate version changed (the office change marker's tokens), so other runs skip
+// reading every site and version.
+export type SiteStatusCheckState = { day: string; sites: string; estimates: string };
+
+export function siteStatusCheckNeeded(last: SiteStatusCheckState | null, current: SiteStatusCheckState): boolean {
+  if (!last || !current.sites || !current.estimates) return true;
+  return last.day !== current.day || last.sites !== current.sites || last.estimates !== current.estimates;
+}

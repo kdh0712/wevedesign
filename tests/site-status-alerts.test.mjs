@@ -229,3 +229,80 @@ test('decideNotificationAction refuses a handled notification or an action of th
   assert.deepEqual(decide(note(), 'ack'), { ok: false, error: '이 알림에서는 할 수 없는 동작입니다.' });
   assert.deepEqual(decide(note({ kind: 'start' }), 'later'), { ok: false, error: '이 알림에서는 할 수 없는 동작입니다.' });
 });
+
+// --- Final review fixes ---
+import { applySiteStatusPlan, siteStatusCheckNeeded } from '../app/lib/site-status-alerts.ts';
+import { readFileSync } from 'node:fs';
+
+function recorder({ failCreate = [], existing = [], failStart = [] } = {}) {
+  const calls = [];
+  const writes = {
+    startSite: async (siteId) => {
+      calls.push(`start:${siteId}`);
+      if (failStart.includes(siteId)) throw new Error('write failed');
+    },
+    create: async (notification) => {
+      calls.push(`create:${notification.id}`);
+      if (failCreate.includes(notification.id)) throw new Error('create failed');
+      return !existing.includes(notification.id);
+    },
+    reopen: async (id) => calls.push(`reopen:${id}`),
+    close: async (id) => calls.push(`close:${id}`),
+    prune: async (id) => calls.push(`prune:${id}`),
+    log: () => undefined,
+  };
+  return { calls, writes };
+}
+
+test('the start notification is made before the status write', async () => {
+  const { calls, writes } = recorder();
+  const result = await applySiteStatusPlan(plan([site({ startDate: '2026-12-01', endDate: '2026-12-10' })]), writes);
+  assert.deepEqual(calls, ['create:site-start-s1-2026-12-01', 'start:s1', 'create:site-finish-s1-2026-12-10']);
+  assert.deepEqual(result, { started: 1, created: 2, reopened: 0, closed: 0, pruned: 0, failed: 0 });
+});
+
+test('a failed start notification leaves the site for the next run', async () => {
+  const { calls, writes } = recorder({ failCreate: ['site-start-s1-2026-12-01'] });
+  const result = await applySiteStatusPlan(plan([site({ startDate: '2026-12-01', endDate: '2026-12-10' })]), writes);
+  assert.deepEqual(calls, ['create:site-start-s1-2026-12-01']);
+  assert.equal(result.failed, 1);
+  assert.equal(result.started, 0);
+});
+
+test('a start notification made by an earlier run still lets the status move', async () => {
+  const { calls, writes } = recorder({ existing: ['site-start-s1-2026-12-15'] });
+  await applySiteStatusPlan(plan([site()]), writes);
+  assert.deepEqual(calls, ['create:site-start-s1-2026-12-15', 'start:s1']);
+  const stored = note({ id: 'site-start-s1-2026-12-15', kind: 'start', date: '2026-12-15' });
+  const again = recorder();
+  await applySiteStatusPlan(plan([site()], [stored]), again.writes);
+  assert.deepEqual(again.calls, ['start:s1']);
+});
+
+test('a failed status write is counted and the other writes go on', async () => {
+  const { calls, writes } = recorder({ failStart: ['s1'] });
+  const later = note({ id: 'site-finish-s2-2026-12-14', siteId: 's2', state: 'later', askAgainOn: '2026-12-15', doneAt: nowIso, doneAction: 'later' });
+  const old = note({ id: 'old', state: 'done', doneAt: '2026-11-01T00:00:00.000Z', doneAction: 'ack' });
+  const result = await applySiteStatusPlan(plan([site(), site({ id: 's2', status: '시공중', endDate: '2026-12-14' })], [later, old]), writes);
+  assert.deepEqual(calls, ['create:site-start-s1-2026-12-15', 'start:s1', 'reopen:site-finish-s2-2026-12-14', 'prune:old']);
+  assert.deepEqual(result, { started: 0, created: 1, reopened: 1, closed: 0, pruned: 1, failed: 1 });
+});
+
+test('the check runs only on a new day or after a site or estimate changed', () => {
+  const last = { day: '2026-12-15', sites: 'a', estimates: 'b' };
+  assert.equal(siteStatusCheckNeeded(last, { day: '2026-12-15', sites: 'a', estimates: 'b' }), false);
+  assert.equal(siteStatusCheckNeeded(last, { day: '2026-12-16', sites: 'a', estimates: 'b' }), true);
+  assert.equal(siteStatusCheckNeeded(last, { day: '2026-12-15', sites: 'c', estimates: 'b' }), true);
+  assert.equal(siteStatusCheckNeeded(last, { day: '2026-12-15', sites: 'a', estimates: 'c' }), true);
+  assert.equal(siteStatusCheckNeeded(null, { day: '2026-12-15', sites: 'a', estimates: 'b' }), true);
+  // Without the change marker nothing can be ruled out.
+  assert.equal(siteStatusCheckNeeded(last, { day: '2026-12-15', sites: '', estimates: 'b' }), true);
+});
+
+test("the bell's 30-second check reads only the open notifications", () => {
+  const bell = readFileSync(new URL('../app/manager-weve-7519/notification-bell.tsx', import.meta.url), 'utf8');
+  assert.match(bell, /\/api\/manager\/notifications\?open=1/);
+  assert.match(bell, /setInterval\(\(\) => \{\s*if \(!document\.hidden\) void loadOpen\(\);/);
+  const route = readFileSync(new URL('../app/api/manager/notifications/route.ts', import.meta.url), 'utf8');
+  assert.match(route, /listOpenSiteNotifications\(\)/);
+});

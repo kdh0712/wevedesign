@@ -1,6 +1,6 @@
 import { FirestoreConflictError } from '../_firestore-rest';
 import { canUseFirestoreOnServer, getFirestoreDocumentWithVersion, officeFirestoreCollections, patchFirestoreFields } from '../firestore';
-import { getSiteNotification, listSiteNotifications, updateSiteNotification } from '../_notifications-store';
+import { getSiteNotification, listOpenSiteNotifications, listSiteNotifications, updateSiteNotification } from '../_notifications-store';
 import { shouldCloseLinkOnSave } from '../_progress-link-rules';
 import { saveSiteProgressFields } from '../_progress-store';
 import { requireManager } from '../_session';
@@ -14,11 +14,14 @@ export const runtime = 'nodejs';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 
+// ?open=1 (the bell's 30-second check): only the open ones, read by a query, as { open }. Otherwise { open, handled }.
 export async function GET(request: Request) {
   const access = requireManager(request, { anyOf: ['sites'] });
   if (access.error) return access.error;
-  if (!canUseFirestoreOnServer()) return json({ open: [], handled: [] });
+  const openOnly = new URL(request.url).searchParams.get('open') === '1';
+  if (!canUseFirestoreOnServer()) return json(openOnly ? { open: [] } : { open: [], handled: [] });
   try {
+    if (openOnly) return json({ open: splitNotifications(await listOpenSiteNotifications(), todayInSeoul()).open });
     return json(splitNotifications(await listSiteNotifications(), todayInSeoul()));
   } catch (error) {
     console.error('Notifications read failed:', error instanceof Error ? error.message : error);

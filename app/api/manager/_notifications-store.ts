@@ -2,7 +2,7 @@
 // document per notification, its id fixed by kind, site and date, so making one twice is harmless. Firestore only, read and
 // written with the server's service account; this collection is not tracked by the office change markers.
 import { FirestoreConflictError } from './_firestore-rest';
-import { deleteFirestoreDocument, getFirestoreDocument, listFirestoreCollection, patchFirestoreFields } from './firestore';
+import { deleteFirestoreDocument, getFirestoreDocument, listFirestoreCollection, patchFirestoreFields, queryFirestoreCollectionByField } from './firestore';
 import { toSiteNotification, type SiteNotification } from '../../lib/site-status-alerts';
 
 export const NOTIFICATIONS_COLLECTION = 'managerNotifications';
@@ -12,6 +12,12 @@ export type SiteNotificationFields = { [K in keyof SiteNotification]?: SiteNotif
 
 export async function listSiteNotifications(): Promise<SiteNotification[]> {
   const rows = await listFirestoreCollection<Record<string, unknown>>(NOTIFICATIONS_COLLECTION);
+  return rows.map(toSiteNotification).filter((item): item is SiteNotification => item !== null);
+}
+
+// Only the ones nobody has handled (the bell's 30-second check): a query reads just those, not the 30 days of handled ones.
+export async function listOpenSiteNotifications(): Promise<SiteNotification[]> {
+  const rows = await queryFirestoreCollectionByField<Record<string, unknown>>(NOTIFICATIONS_COLLECTION, 'state', 'open');
   return rows.map(toSiteNotification).filter((item): item is SiteNotification => item !== null);
 }
 

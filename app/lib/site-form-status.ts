@@ -5,3 +5,11 @@ export function statusToSave(mode: 'new' | 'edit', openedStatus: string, chosenS
   if (mode === 'new') return chosenStatus;
   return chosenStatus === openedStatus ? undefined : chosenStatus;
 }
+
+// When the stored status changes under an open edit form (the check moved the site), the form takes it as its starting
+// point, and its select follows unless the person had already picked another status. Choosing the old status again is then
+// a change that is sent. Null when nothing changed underneath.
+export function followStoredStatus(openedStatus: string, chosenStatus: string, storedStatus: string): { opened: string; chosen: string } | null {
+  if (openedStatus === storedStatus) return null;
+  return { opened: storedStatus, chosen: chosenStatus === openedStatus ? storedStatus : chosenStatus };
+}
