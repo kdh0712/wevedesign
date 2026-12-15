@@ -7,7 +7,9 @@ export type VatMode = 'excluded' | 'included';
 // 세액: 10% of the amount at the won it shows as, cut below one won toward zero (원 미만 절사), so a discount line gets a
 // negative 세액 of the same size. A total's 세액 is 10% of the total, not the sum of its rows' 세액.
 export function vatAmount(amount: number): number {
-  const won = Math.round(Number(amount) || 0);
+  const value = Number(amount) || 0;
+  // Half a won rounds away from zero either side, so a discount's 세액 mirrors the same amount's.
+  const won = Math.sign(value) * Math.round(Math.abs(value));
   return Math.trunc(won / 10) || 0;
 }
 

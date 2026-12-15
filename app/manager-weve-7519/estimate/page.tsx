@@ -6010,7 +6010,7 @@ function DocumentBatchPrintModal({
           </div>
         )}
         {!scheduleOnly && hasEstimateDocument && onVatModeChange && <VatModeSwitch value={vatMode} onChange={onVatModeChange} className="mt-5" />}
-        <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
+        <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
           <Printer size={17} />
           {scheduleOnly ? `인쇄 (${scheduleSheets.length}장)` : '선택 서류 한 번에 출력'}
         </button>

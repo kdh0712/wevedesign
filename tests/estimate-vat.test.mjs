@@ -13,6 +13,8 @@ test('vatAmount is 10% of the amount, cut below one won', () => {
 test('vatAmount of a discount line is negative and the same size, never a won more', () => {
   assert.equal(vatAmount(-12345), -1234);
   assert.equal(vatAmount(-500000), -50000);
+  // -1.5 × 333 = -499.5 rounds away from zero like 499.5 does, so it is -50 as 499.5 is 50.
+  assert.equal(vatAmount(-1.5 * 333), -50);
 });
 
 test('vatAmount takes a fractional amount at the won it shows as', () => {
