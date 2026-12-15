@@ -5,6 +5,7 @@ import {
   CONTRACT_PAYMENTS,
   autospaceParts,
   contractDateOf,
+  contractHasTypedAmounts,
   contractPaymentAmounts,
   contractPaymentDates,
   contractPaymentGap,
@@ -12,10 +13,12 @@ import {
   contractRoundingUnit,
   contractTotalOf,
   normalizeContractTerms,
+  withContractVat,
   type ContractFields,
   type ContractPaymentKey,
   type ContractTerms,
 } from '../../lib/contract-document';
+import { vatModeLabel, type VatMode } from '../../lib/estimate-vat';
 import { NumberTextInput } from './number-text-input';
 
 // 서류 출력 → 계약서: the company's contract form (계약서 (1).docx) drawn as three A4 portrait pages — the contract,
@@ -177,7 +180,7 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
       <p className="contract-bold" style={bold11}>{sp(`주          소 : ${fields.siteName}`)}</p>
       <p className="contract-bold" style={bold11}>
         {sp(`총 공 사 금 액 : 일금 ${fields.totalWords}원정(₩ ${fields.totalAmount || BLANK_AMOUNT} ) `)}
-        <span style={{ ...text10, WebkitTextStroke: 0 }}>※ 부가세 별도</span>
+        <span style={{ ...text10, WebkitTextStroke: 0 }}>{fields.vatIncluded ? '※ 부가세 포함' : '※ 부가세 별도'}</span>
       </p>
       <Gap />
       <p style={{ textIndent: '3.5mm' }}>
@@ -221,7 +224,9 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
       {/* One line, as on the form: with a name of three letters it runs a few millimetres long, so its letters sit a
           hair closer (13.2px instead of 13.3px apart). */}
       <p className="contract-bold" style={{ fontFamily: BATANG, textAlign: 'left', letterSpacing: '-0.1px' }}>
-        {`*기타사항* 부가세 별도로 계약하므로 세금 신고 시 모든 발생 비용을 갑(${fields.customerName || '      '})이 부담할 것을 협의합니다.`}
+        {fields.vatIncluded
+          ? '*기타사항* 위 총 공사금액과 계약금~잔금은 부가세를 포함한 금액입니다.'
+          : `*기타사항* 부가세 별도로 계약하므로 세금 신고 시 모든 발생 비용을 갑(${fields.customerName || '      '})이 부담할 것을 협의합니다.`}
       </p>
       <Gap />
       <p style={{ fontFamily: BATANG, textIndent: '70.6mm' }}>{sp(`  ${fields.contractDate || BLANK_DATE}`)}</p>
@@ -334,6 +339,30 @@ function gapText(gap: number): { text: string; tone: string } {
   return { text: `${won(gap)} 넘칩니다`, tone: 'border-red-200 bg-red-50 text-red-600' };
 }
 
+// The contract's own 부가세 별도 | 포함 switch, saved with its terms (spec docs/superpowers/specs/2026-12-15-contract-vat-design.md).
+// The text size sits on the group: the global button rule resets a button's own font.
+function ContractVatSwitch({ value, onChange }: { value: VatMode; onChange: (mode: VatMode) => void }) {
+  const options: Array<[VatMode, string]> = [
+    ['excluded', '부가세 별도'],
+    ['included', '부가세 포함'],
+  ];
+  return (
+    <div role="group" aria-label="계약서 부가세" className="grid grid-cols-2 gap-1 rounded-full border border-[#d5dde2] bg-white p-1 text-sm font-semibold">
+      {options.map(([mode, label]) => (
+        <button
+          key={mode}
+          type="button"
+          aria-pressed={value === mode}
+          onClick={() => onChange(mode)}
+          className={`rounded-full px-3 py-1.5 text-center ${value === mode ? 'bg-[#171512] text-white' : 'text-[#4d5d66] hover:bg-[#eef3f5]'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // The 계약 조건 the contract is filled with, on the 서류 출력 tab beside the preview: what will be printed, and the
 // [계약 조건 설정] popup that changes it. Saved with the estimate version.
 export function ContractTermsPanel({
@@ -353,7 +382,17 @@ export function ContractTermsPanel({
   today: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  // Shown after switching 별도 ↔ 포함 cleared amounts typed by hand.
+  const [vatCleared, setVatCleared] = useState(false);
   const contractTotal = contractTotalOf(total, terms);
+  // The 총 공사금액 when none is typed: the estimate amount, plus its 세액 when 부가세 포함.
+  const estimateWon = Math.max(0, Math.round(total || 0));
+  const autoTotal = contractTotalOf(total, { ...terms, total: null });
+  const switchVat = (vat: VatMode) => {
+    if (vat === terms.vat) return;
+    setVatCleared(contractHasTypedAmounts(terms));
+    onChange(withContractVat(terms, vat));
+  };
   const amounts = contractPaymentAmounts(contractTotal, terms);
   const gap = contractPaymentGap(contractTotal, terms);
   const period = contractPeriod(terms, scheduleStart, scheduleEnd);
@@ -362,11 +401,17 @@ export function ContractTermsPanel({
   return (
     <div className="mt-5 grid gap-2 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
       <p className="font-bold text-[#171512]">계약 조건</p>
+      <ContractVatSwitch value={terms.vat} onChange={switchVat} />
+      {vatCleared && <p className="text-xs font-semibold text-[#b9741c]">직접 넣은 금액은 자동 계산으로 돌아갔어요.</p>}
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-semibold text-[#60717d]">총 공사금액</span>
         <span className="font-bold">{won(contractTotal)}</span>
       </div>
-      {terms.total !== null && terms.total !== Math.round(total) && <p className="-mt-1 text-right text-xs text-[#b9741c]">계약서만 · 견적 금액 {won(Math.round(total))}</p>}
+      {terms.total !== null && terms.total !== autoTotal ? (
+        <p className="-mt-1 text-right text-xs text-[#b9741c]">계약서만 · {terms.vat === 'included' ? `견적 금액 + 부가세 ${won(autoTotal)}` : `견적 금액 ${won(estimateWon)}`}</p>
+      ) : (
+        terms.vat === 'included' && <p className="-mt-1 text-right text-xs text-[#60717d]">견적 {won(estimateWon)} + 부가세 {won(autoTotal - estimateWon)}</p>
+      )}
       <div className="grid gap-1 border-t border-[#e3e9ec] pt-2">
         {CONTRACT_PAYMENTS.map(({ key, label }) => (
           <div key={key} className="grid grid-cols-[3rem_1fr_auto] items-baseline gap-1 text-xs">
@@ -392,6 +437,7 @@ export function ContractTermsPanel({
           scheduleEnd={scheduleEnd}
           today={today}
           onApply={(next) => {
+            setVatCleared(false);
             onChange(next);
             setIsOpen(false);
           }}
@@ -424,6 +470,9 @@ function ContractTermsDialog({
 }) {
   const [draft, setDraft] = useState<ContractTerms>(() => normalizeContractTerms(terms));
   const estimate = Math.max(0, Math.round(estimateTotal || 0));
+  // The 총 공사금액 when none is typed: the estimate amount, plus its 세액 when 부가세 포함.
+  const autoTotal = contractTotalOf(estimate, { ...draft, total: null });
+  const vatIncluded = draft.vat === 'included';
   const contractTotal = contractTotalOf(estimate, draft);
   const amounts = contractPaymentAmounts(contractTotal, draft);
   const gap = contractPaymentGap(contractTotal, draft);
@@ -476,23 +525,27 @@ function ContractTermsDialog({
 
         <div className="mt-5 grid gap-2">
           <label className="text-sm font-semibold" htmlFor="contract-total">
-            총 공사금액 <span className="font-normal text-[#60717d]">(부가세 별도)</span>
+            총 공사금액 <span className="font-normal text-[#60717d]">{vatModeLabel(draft.vat)}</span>
           </label>
           <div className="flex items-center gap-2">
             <NumberTextInput
               value={contractTotal}
               ariaLabel="계약서 총 공사금액"
-              onChange={(value) => setDraft((current) => ({ ...current, total: Math.round(value) === estimate ? null : Math.max(0, Math.round(value)) }))}
+              onChange={(value) => setDraft((current) => ({ ...current, total: Math.round(value) === autoTotal ? null : Math.max(0, Math.round(value)) }))}
               className="w-48 text-base font-bold"
             />
             <span className="text-sm">원</span>
             {draft.total !== null && (
               <button type="button" onClick={() => setDraft((current) => ({ ...current, total: null }))} className="text-xs font-semibold text-[#1d6d7b] underline underline-offset-2 hover:text-[#38a9bd]">
-                견적 금액으로 되돌리기
+                {vatIncluded ? '견적 금액 + 부가세로 되돌리기' : '견적 금액으로 되돌리기'}
               </button>
             )}
           </div>
-          <p className="text-xs text-[#8a979f]">견적 금액 {won(estimate)}{draft.total !== null ? ' · 계약서에는 위 금액이 들어갑니다' : ''}</p>
+          <p className="text-xs text-[#8a979f]">
+            견적 금액 {won(estimate)}
+            {vatIncluded ? ` + 부가세 ${won(autoTotal - estimate)}` : ''}
+            {draft.total !== null ? ' · 계약서에는 위 금액이 들어갑니다' : ''}
+          </p>
         </div>
 
         <div className="mt-5 flex items-center justify-between gap-2">

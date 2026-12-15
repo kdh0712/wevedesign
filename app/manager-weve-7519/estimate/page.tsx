@@ -4863,7 +4863,7 @@ export default function EstimateWorkspacePage() {
                   const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서', notice: '공사안내문' };
                   const documentName = documentPurchaseOrder
                     ? `발주서 - ${purchaseDocumentTitle(documentPurchaseOrder)}`
-                    : `${names[documentView] || '서류'}${isEstimateDocumentView && vatMode === 'included' ? ` ${vatModeLabel(vatMode)}` : ''}`;
+                    : `${names[documentView] || '서류'}${(isEstimateDocumentView && vatMode === 'included') || (documentView === 'contract' && contractTerms.vat === 'included') ? ' (부가세 포함)' : ''}`;
                   printWithFileName(printFileTitle(printSiteName(selectedSite), documentName));
                 }}
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white"
@@ -5914,9 +5914,13 @@ function DocumentBatchPrintModal({
   const firstOrientation = selectedKeys.length > 0 ? orientationOfKey(selectedKeys[0]) : 'landscape';
   // Saved as a PDF, the file is named 현장이름_서류명: the 공정표, or the documents chosen (app/lib/print-file-name.ts).
   const hasEstimateDocument = selectedKeys.some((key) => key === 'cover' || key === 'summary' || key === 'detail');
+  // (부가세 포함) when every chosen document that has a 부가세 setting (표지·갑지·세부내역서 and 계약서, each its own) is 포함.
+  const vatIncludedOfKey = (key: string): boolean | null =>
+    key === 'cover' || key === 'summary' || key === 'detail' ? vatMode === 'included' : key === 'contract' && contract ? contract.fields.vatIncluded : null;
   const printSelected = () => {
     const labels = selectedKeys.map((key) => documentOptions.find((option) => option.key === key)?.label || '').filter(Boolean);
-    const vatSuffix = hasEstimateDocument && vatMode === 'included' ? ` ${vatModeLabel(vatMode)}` : '';
+    const vatSettings = selectedKeys.map(vatIncludedOfKey).filter((setting): setting is boolean => setting !== null);
+    const vatSuffix = vatSettings.length > 0 && vatSettings.every(Boolean) ? ' (부가세 포함)' : '';
     printWithFileName(printFileTitle(printSiteName(site), scheduleOnly ? '공정표' : `${batchDocumentName(labels)}${vatSuffix}`));
   };
 
