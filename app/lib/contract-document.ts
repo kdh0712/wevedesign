@@ -1,6 +1,9 @@
 // 계약서 (서류 출력 → 계약서): the values that fill the yellow blanks of the company's contract form, worked out from the
 // site, the estimate total and the contract terms typed on the 서류 출력 tab (saved on the estimate version as
-// contractJson). Pure, with no imports, so the PC editor, the estimate API and the tests share one rule.
+// contractJson). Pure (its one import is the shared 세액 rule), so the PC editor, the estimate API and the tests share one
+// rule.
+
+import { vatAmount, type VatMode } from './estimate-vat.ts';
 
 export type ContractPaymentKey = 'deposit' | 'start' | 'middle' | 'balance';
 
@@ -19,6 +22,10 @@ export type ContractTerms = {
   // The 총 공사금액 printed on the contract when it differs from the estimate (a rounded-off figure agreed with the
   // customer); null prints the estimate amount. The estimate and its other documents keep their own amount.
   total: number | null;
+  // 부가세 별도 (as the form always said) or 포함: then the 총 공사금액 is the 견적 금액 plus its 세액 unless one is typed, and a
+  // typed one is the 부가세-included figure itself. The contract's own setting, saved with these terms; one saved before
+  // reads as 별도 (spec docs/superpowers/specs/2026-12-15-contract-vat-design.md).
+  vat: VatMode;
   contractDate: string;
   // '' follows the 공정 schedule (공사 시작일 ~ the last task's end).
   startDate: string;
@@ -29,6 +36,7 @@ export type ContractTerms = {
 export function emptyContractTerms(): ContractTerms {
   return {
     total: null,
+    vat: 'excluded',
     contractDate: '',
     startDate: '',
     endDate: '',
@@ -70,6 +78,7 @@ export function normalizeContractTerms(value: unknown): ContractTerms {
   const payments = record(source.payments);
   const terms = emptyContractTerms();
   terms.total = amountOrNull(source.total);
+  terms.vat = source.vat === 'included' ? 'included' : 'excluded';
   terms.contractDate = dateOrBlank(source.contractDate);
   terms.startDate = dateOrBlank(source.startDate);
   terms.endDate = dateOrBlank(source.endDate);
@@ -82,9 +91,25 @@ export function normalizeContractTerms(value: unknown): ContractTerms {
 
 const wholeWon = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
 
-// The 총 공사금액 on the contract: the one typed for it, else the estimate amount.
+// The 총 공사금액 on the contract: the one typed for it, else the estimate amount (plus its 세액 when 부가세 포함).
 export function contractTotalOf(estimateTotal: number, terms: ContractTerms): number {
-  return terms.total ?? wholeWon(estimateTotal);
+  if (terms.total !== null) return terms.total;
+  const base = wholeWon(estimateTotal);
+  return terms.vat === 'included' ? base + vatAmount(base) : base;
+}
+
+// Whether the 총 공사금액 or any of 계약금~잔금 was typed by hand (not worked out from the total).
+export function contractHasTypedAmounts(terms: ContractTerms): boolean {
+  return terms.total !== null || CONTRACT_PAYMENTS.some(({ key }) => terms.payments[key].amount !== null);
+}
+
+// The terms switched to 부가세 별도 or 포함. Amounts typed by hand were set for the other basis, so they go back to
+// automatic; the dates stay. The same setting again returns the terms as they are.
+export function withContractVat(terms: ContractTerms, vat: VatMode): ContractTerms {
+  if (terms.vat === vat) return terms;
+  const payments = { ...terms.payments };
+  for (const { key } of CONTRACT_PAYMENTS) payments[key] = { ...payments[key], amount: null };
+  return { ...terms, vat, total: null, payments };
 }
 
 const ROUNDING_UNITS = [1_000_000, 500_000, 100_000, 10_000, 1_000];
@@ -238,6 +263,8 @@ export type ContractFields = {
   customerName: string;
   totalAmount: string;
   totalWords: string;
+  // 부가세 포함: the form says ※ 부가세 포함 and its 기타사항 line says the amounts include it.
+  vatIncluded: boolean;
   startDate: string;
   endDate: string;
   days: string;
@@ -255,7 +282,8 @@ export function contractFields({
   today,
 }: {
   site?: { title?: string; address?: string; customerName?: string };
-  // The 견적 금액 (공과잡비 included, 부가세 별도), as on the 갑지; a 총 공사금액 typed for the contract replaces it.
+  // The 견적 금액 (공과잡비 included, 부가세 별도), the 갑지 table's 합계; 부가세 포함 adds its 세액, and a 총 공사금액 typed
+  // for the contract replaces it (contractTotalOf).
   total: number;
   scheduleStart: string;
   scheduleEnd: string;
@@ -276,6 +304,7 @@ export function contractFields({
     customerName: (site?.customerName || '').trim(),
     totalAmount: money(base),
     totalWords: koreanAmount(base),
+    vatIncluded: terms.vat === 'included',
     startDate: formatContractDate(start),
     endDate: formatContractDate(end),
     days: days === null ? '' : String(days),
