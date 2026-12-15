@@ -785,6 +785,9 @@ export default function EstimateWorkspacePage() {
   const [isPurchaseDocsOpen, setIsPurchaseDocsOpen] = useState(false);
   const [documentDetailPageIndex, setDocumentDetailPageIndex] = useState(0);
   const [isDocumentBatchOpen, setIsDocumentBatchOpen] = useState(false);
+  // 서류 출력: the 표지, 갑지 and 세부내역서 print 부가세 별도 (as always) or 부가세 포함, one switch for all three (and for
+  // 여러 서류 선택 출력). Starts at 별도 each time; not saved.
+  const [vatMode, setVatMode] = useState<VatMode>('excluded');
   // 견적서 tab (spec 2026-10-23 §3): 공간 보기 filter, the two side panels, and a 'DB에 저장' request from a line menu.
   const [lineSpaceFilter, setLineSpaceFilter] = useState('');
   const [isDbPanelOpen, setIsDbPanelOpen] = useState(true);
@@ -873,6 +876,7 @@ export default function EstimateWorkspacePage() {
     documentView === 'cover' || documentView === 'summary' ? documentView : 'detail';
   const isContractView = documentView === 'contract';
   const isNoticeView = documentView === 'notice';
+  const isEstimateDocumentView = documentView === 'cover' || documentView === 'summary' || documentView === 'detail';
   const printPageOrientation: 'portrait' | 'landscape' = documentPurchaseOrder || isContractView || isNoticeView ? 'portrait' : 'landscape';
   // The company stamp for the 계약서, fetched with the session once a contract is shown (alone or in 여러 서류 출력).
   const contractStampUrl = useContractStamp(activeTab === 'documents' && (isContractView || isDocumentBatchOpen), () => managerFetch('/api/manager/contract-stamp'));
@@ -4833,6 +4837,7 @@ export default function EstimateWorkspacePage() {
                   </DocumentGroup>
                 )}
               </div>
+              {isEstimateDocumentView && <VatModeSwitch value={vatMode} onChange={setVatMode} className="mt-5" />}
               {isNoticeView && (
                 <SiteNoticePanel
                   terms={noticeTerms}
@@ -4858,7 +4863,7 @@ export default function EstimateWorkspacePage() {
                   const names: Record<string, string> = { cover: '견적 표지', summary: '견적 갑지', detail: '세부내역서', contract: '계약서', notice: '공사안내문' };
                   const documentName = documentPurchaseOrder
                     ? `발주서 - ${purchaseDocumentTitle(documentPurchaseOrder)}`
-                    : names[documentView] || '서류';
+                    : `${names[documentView] || '서류'}${isEstimateDocumentView && vatMode === 'included' ? ` ${vatModeLabel(vatMode)}` : ''}`;
                   printWithFileName(printFileTitle(printSiteName(selectedSite), documentName));
                 }}
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-5 py-3 font-semibold text-white"
@@ -4905,6 +4910,7 @@ export default function EstimateWorkspacePage() {
                       view={estimateDocumentView}
                       detailPreviewPageIndex={documentDetailPageIndex}
                       onDetailPageCount={setDetailPageCount}
+                      vatMode={vatMode}
                     />
                   )}
                   {documentView === 'detail' && detailPageCount > 1 && (
@@ -5627,6 +5633,8 @@ export default function EstimateWorkspacePage() {
           extraItems={extraItems}
           contract={{ fields: contractDocumentFields, stampUrl: contractStampUrl }}
           notice={noticeDocumentFields}
+          vatMode={vatMode}
+          onVatModeChange={setVatMode}
           onClose={() => setIsDocumentBatchOpen(false)}
         />
       )}
@@ -5833,6 +5841,8 @@ function DocumentBatchPrintModal({
   extraItems,
   contract,
   notice,
+  vatMode = 'excluded',
+  onVatModeChange,
   onClose,
 }: {
   // scheduleOnly: the 공정 달력 tab's '달력 출력' window (only the 공정표 and its options).
@@ -5853,6 +5863,9 @@ function DocumentBatchPrintModal({
   contract?: { fields: ContractFields; stampUrl: string };
   // The filled 공사안내문 (서류 출력 → 공사안내문); the 공정 달력 print leaves it out.
   notice?: NoticeFields;
+  // 서류 출력's 부가세 switch, shared: the window shows it too while a 표지, 갑지 or 세부내역서 is picked.
+  vatMode?: VatMode;
+  onVatModeChange?: (mode: VatMode) => void;
   onClose: () => void;
 }) {
   const [selectedKeys, setSelectedKeys] = useState<string[]>(scheduleOnly ? ['schedule'] : ['cover', 'summary', 'detail']);
@@ -5900,9 +5913,11 @@ function DocumentBatchPrintModal({
     key === 'extras' || key === 'contract' || key === 'notice' || key.startsWith('purchase:') ? 'portrait' : 'landscape';
   const firstOrientation = selectedKeys.length > 0 ? orientationOfKey(selectedKeys[0]) : 'landscape';
   // Saved as a PDF, the file is named 현장이름_서류명: the 공정표, or the documents chosen (app/lib/print-file-name.ts).
+  const hasEstimateDocument = selectedKeys.some((key) => key === 'cover' || key === 'summary' || key === 'detail');
   const printSelected = () => {
     const labels = selectedKeys.map((key) => documentOptions.find((option) => option.key === key)?.label || '').filter(Boolean);
-    printWithFileName(printFileTitle(printSiteName(site), scheduleOnly ? '공정표' : batchDocumentName(labels)));
+    const vatSuffix = hasEstimateDocument && vatMode === 'included' ? ` ${vatModeLabel(vatMode)}` : '';
+    printWithFileName(printFileTitle(printSiteName(site), scheduleOnly ? '공정표' : `${batchDocumentName(labels)}${vatSuffix}`));
   };
 
   return (
@@ -5994,7 +6009,8 @@ function DocumentBatchPrintModal({
             )}
           </div>
         )}
-        <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
+        {!scheduleOnly && hasEstimateDocument && onVatModeChange && <VatModeSwitch value={vatMode} onChange={onVatModeChange} className="mt-5" />}
+        <button type="button" onClick={printSelected} disabled={selectedKeys.length === 0} className="mt-5inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#171512] px-4 py-3 font-semibold text-white disabled:opacity-50">
           <Printer size={17} />
           {scheduleOnly ? `인쇄 (${scheduleSheets.length}장)` : '선택 서류 한 번에 출력'}
         </button>
@@ -6011,9 +6027,9 @@ function DocumentBatchPrintModal({
             <section className="print-portrait rounded-lg bg-white p-10 text-center text-sm text-[#60717d]">왼쪽에서 출력할 서류를 선택해주세요.</section>
           )}
           {selectedKeys.map((key) => {
-            if (key === 'cover') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="cover" unwrap />;
-            if (key === 'summary') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="summary" unwrap />;
-            if (key === 'detail') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="detail" unwrap />;
+            if (key === 'cover') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="cover" unwrap vatMode={vatMode} />;
+            if (key === 'summary') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="summary" unwrap vatMode={vatMode} />;
+            if (key === 'detail') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="detail" unwrap vatMode={vatMode} />;
             if (key === 'schedule') return <SchedulePrintPages key={key} sheets={scheduleSheets} tasks={scheduleTasks} holidays={holidaySet} startDate={startDate} site={site} />;
             if (key === 'extras') return <ExtraItemsPrintPage key={key} items={extraItems} site={site} />;
             if (key === 'contract') return contract ? <ContractPrintPages key={key} fields={contract.fields} stampUrl={contract.stampUrl} /> : null;
@@ -7481,8 +7497,9 @@ function LandscapeEstimateDocumentPreview({
                 <td className="border border-[#111] px-3 py-1.5 text-right">{formatPlainNumber(totals.customerEstimateTotal)}</td>
                 <td className="border border-[#111] px-3 py-1.5 text-right">{withVat ? formatPlainNumber(vatAmount(totals.customerEstimateTotal)) : ''}</td>
               </tr>
+              {/* Drawn with the sheet's own cell (row height and, when tightest, its smaller text), so it takes one row's place. */}
               {withVat && (
-                <tr className="bg-[#f8e8da] font-semibold">
+                <tr className="bg-[#f8e8da] text-base font-semibold">
                   <td className={`${summaryCell} text-center`} colSpan={4}>합계 {vatModeLabel(vatMode)}</td>
                   <td className={`${summaryCell} text-right`} colSpan={2}>{formatPlainNumber(documentTotal)}</td>
                 </tr>
@@ -8027,6 +8044,34 @@ function EstimateDocumentPreview({
         </section>
       )}
     </article>
+  );
+}
+
+// 서류 출력's 부가세 switch for the 표지, 갑지 and 세부내역서 (spec docs/superpowers/specs/2026-12-15-estimate-vat-print-design.md).
+// The text size sits on the group: the global button rule resets a button's own font.
+function VatModeSwitch({ value, onChange, className = '' }: { value: VatMode; onChange: (mode: VatMode) => void; className?: string }) {
+  const options: Array<[VatMode, string]> = [
+    ['excluded', '부가세 별도'],
+    ['included', '부가세 포함'],
+  ];
+  return (
+    <div className={`no-print rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 ${className}`}>
+      <p className="text-xs font-bold text-[#60717d]">부가세 (표지·갑지·세부내역서)</p>
+      <div role="group" aria-label="부가세" className="mt-2 grid grid-cols-2 gap-1 rounded-full border border-[#d5dde2] bg-white p-1 text-sm font-semibold">
+        {options.map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={value === mode}
+            onClick={() => onChange(mode)}
+            className={`rounded-full px-3 py-1.5 text-center ${value === mode ? 'bg-[#171512] text-white' : 'text-[#4d5d66] hover:bg-[#eef3f5]'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs leading-5 text-[#8a979f]">포함을 고르면 세액 칸에 10%가 채워지고, 합계가 부가세 포함 금액이 돼요.</p>
+    </div>
   );
 }
 
