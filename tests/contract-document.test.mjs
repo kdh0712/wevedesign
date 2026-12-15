@@ -10,9 +10,12 @@ import {
   contractPaymentDates,
   contractPaymentGap,
   contractRoundingUnit,
+  contractHasTypedAmounts,
   contractTotalOf,
   customerAddressLine,
   emptyContractTerms,
+  switchContractVat,
+  withContractVat,
   formatContractDate,
   koreanAmount,
   normalizeContractTerms,
@@ -83,6 +86,7 @@ test('normalizeContractTerms keeps valid dates and amounts, drops the rest', () 
   });
   assert.deepEqual(terms, {
     total: 45_000_000,
+    vat: 'excluded',
     contractDate: '2026-10-30',
     startDate: '',
     endDate: '2026-11-19',
@@ -175,6 +179,7 @@ test('contractFields fills the contract from the site, the estimate total and th
     customerName: '홍길동',
     totalAmount: '22,500,000',
     totalWords: '이천이백오십만',
+    vatIncluded: false,
     startDate: '2026년 11월 2일',
     endDate: '2026년 11월 19일',
     days: '18',
@@ -340,4 +345,78 @@ test('contractFields prints the 총 공사금액 typed for the contract and spli
     fields.payments.map((payment) => payment.amount),
     ['3,000,000', '9,000,000', '9,000,000', '8,000,000'],
   );
+});
+
+// 부가세 (spec docs/superpowers/specs/2026-12-15-contract-vat-design.md): the contract's own saved setting.
+test('normalizeContractTerms keeps 부가세 포함, and reads anything else (a contract saved before) as 별도', () => {
+  assert.equal(emptyContractTerms().vat, 'excluded');
+  assert.equal(normalizeContractTerms({ vat: 'included' }).vat, 'included');
+  assert.equal(normalizeContractTerms({ vat: 'yes' }).vat, 'excluded');
+  assert.equal(normalizeContractTerms({}).vat, 'excluded');
+});
+
+test('contractTotalOf with 부가세 포함: the estimate amount plus its 10%, unless a total is typed', () => {
+  const included = normalizeContractTerms({ vat: 'included' });
+  assert.equal(contractTotalOf(21_040_536, included), 23_144_589);
+  assert.equal(contractTotalOf(21_040_536, { ...included, total: 23_000_000 }), 23_000_000);
+});
+
+test('contractFields with 부가세 포함 prints the total with 부가세 and splits it', () => {
+  const fields = contractFields({
+    site: { title: '현장', address: '의왕시 청계동', customerName: '고객' },
+    total: 21_040_536,
+    scheduleStart: '',
+    scheduleEnd: '',
+    terms: normalizeContractTerms({ vat: 'included' }),
+    today: '2026-12-01',
+  });
+  assert.equal(fields.vatIncluded, true);
+  assert.equal(fields.totalAmount, '23,144,589');
+  assert.deepEqual(
+    fields.payments.map((payment) => payment.amount),
+    ['2,000,000', '7,000,000', '7,000,000', '7,144,589'],
+  );
+});
+
+test('withContractVat: switching clears typed amounts back to automatic and keeps the dates', () => {
+  const typed = normalizeContractTerms({
+    total: 21_000_000,
+    contractDate: '2026-12-01',
+    payments: { deposit: { amount: 2_000_000, date: '2026-12-01' }, balance: { amount: 19_000_000 } },
+  });
+  assert.equal(contractHasTypedAmounts(typed), true);
+  const switched = withContractVat(typed, 'included');
+  assert.equal(switched.vat, 'included');
+  assert.equal(switched.total, null);
+  assert.deepEqual(
+    Object.values(switched.payments).map((payment) => payment.amount),
+    [null, null, null, null],
+  );
+  assert.equal(switched.contractDate, '2026-12-01');
+  assert.equal(switched.payments.deposit.date, '2026-12-01');
+  assert.equal(contractHasTypedAmounts(switched), false);
+  // The same setting again changes nothing.
+  assert.equal(withContractVat(typed, 'excluded'), typed);
+});
+
+test('switchContractVat: pressing back right away brings typed amounts back; anything else in between keeps them cleared', () => {
+  const typed = normalizeContractTerms({ total: 21_000_000, payments: { deposit: { amount: 2_000_000 }, balance: { amount: 19_000_000 } } });
+  const first = switchContractVat(typed, 'included', null);
+  assert.equal(first.terms.vat, 'included');
+  assert.equal(first.terms.total, null);
+  assert.deepEqual(first.undo, { from: typed, to: first.terms });
+  // Back to 별도 at once: the typed terms return as they were.
+  const back = switchContractVat(first.terms, 'excluded', first.undo);
+  assert.equal(back.terms, typed);
+  assert.equal(back.undo, null);
+  // Once the terms changed (another version loaded, a date set), the old ones do not come back.
+  const changed = { ...first.terms, contractDate: '2026-12-20' };
+  const later = switchContractVat(changed, 'excluded', first.undo);
+  assert.equal(later.terms.vat, 'excluded');
+  assert.equal(later.terms.total, null);
+  assert.equal(later.terms.contractDate, '2026-12-20');
+  // Nothing typed: nothing to bring back.
+  assert.equal(switchContractVat(emptyContractTerms(), 'included', null).undo, null);
+  // The same setting: unchanged.
+  assert.deepEqual(switchContractVat(typed, 'excluded', null), { terms: typed, undo: null });
 });
