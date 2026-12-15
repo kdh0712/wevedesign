@@ -25,7 +25,7 @@ makes the customer bear the tax costs because the contract is 부가세 별도.
   - The PDF name ends in "(부가세 포함)"; 여러 서류 선택 출력 adds it only when every selected document with 부가세 is 포함.
 - Switching 별도 ↔ 포함 clears a typed 총 공사금액 and typed 계약금~잔금 back to automatic (they were for the other basis);
   dates stay. The panel says so in one line when something was cleared.
-- No 천원 미만 절사 on the 계약서 (that is only the 표지·갑지 headline).
+- No 만원 미만 절사 on the 계약서 (that is only the 표지·갑지 headline).
 
 ## Approaches considered
 

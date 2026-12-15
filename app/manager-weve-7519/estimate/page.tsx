@@ -7354,7 +7354,7 @@ function LandscapeEstimateDocumentPreview({
   const { pages: detailPages, measurer: detailMeasurer } = useDetailPrintPages(lines, totals, view === 'detail', vatMode);
   const withVat = vatMode === 'included';
   const documentTotal = vatTotal(totals.customerEstimateTotal, vatMode);
-  // The 견적 금액 at the head of the 표지 and the 갑지 drops everything below 1,000원; the 갑지 table keeps the exact won.
+  // The 견적 금액 at the head of the 표지 and the 갑지 drops everything below 10,000원; the 갑지 table keeps the exact won.
   const headlineTotal = headlineAmount(documentTotal);
   useEffect(() => {
     if (view === 'detail') onDetailPageCount?.(detailPages.length);
