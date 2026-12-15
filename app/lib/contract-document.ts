@@ -112,6 +112,16 @@ export function withContractVat(terms: ContractTerms, vat: VatMode): ContractTer
   return { ...terms, vat, total: null, payments };
 }
 
+// The terms with a 총 공사금액 typed straight into the 계약 조건 panel (the 부가세-included figure when 포함): typing the
+// automatic amount means none is typed, and 계약금~잔금 are split from the new total again, so the contract always adds
+// up; the dates stay.
+export function withContractTotal(terms: ContractTerms, estimateTotal: number, typed: number): ContractTerms {
+  const value = Math.max(0, Math.round(Number(typed) || 0));
+  const payments = { ...terms.payments };
+  for (const { key } of CONTRACT_PAYMENTS) payments[key] = { ...payments[key], amount: null };
+  return { ...terms, total: value === contractTotalOf(estimateTotal, { ...terms, total: null }) ? null : value, payments };
+}
+
 // The terms from before a 부가세 switch that cleared typed amounts, and the terms it made: pressing back while the terms are
 // still those (the same object) returns the typed ones, so a mis-click costs nothing.
 export type ContractVatUndo = { from: ContractTerms; to: ContractTerms } | null;

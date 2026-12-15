@@ -15,6 +15,7 @@ import {
   customerAddressLine,
   emptyContractTerms,
   switchContractVat,
+  withContractTotal,
   withContractVat,
   formatContractDate,
   koreanAmount,
@@ -419,4 +420,28 @@ test('switchContractVat: pressing back right away brings typed amounts back; any
   assert.equal(switchContractVat(emptyContractTerms(), 'included', null).undo, null);
   // The same setting: unchanged.
   assert.deepEqual(switchContractVat(typed, 'excluded', null), { terms: typed, undo: null });
+});
+
+test('withContractTotal: a 총 공사금액 typed in the panel, 계약금~잔금 split from it again', () => {
+  const included = normalizeContractTerms({
+    vat: 'included',
+    contractDate: '2026-12-01',
+    payments: { deposit: { amount: 2_000_000, date: '2026-12-01' }, balance: { amount: 21_144_589 } },
+  });
+  // The 부가세-included figure, typed as it is.
+  const typed = withContractTotal(included, 21_040_536, 23_000_000);
+  assert.equal(typed.total, 23_000_000);
+  assert.equal(contractTotalOf(21_040_536, typed), 23_000_000);
+  assert.deepEqual(
+    Object.values(typed.payments).map((payment) => payment.amount),
+    [null, null, null, null],
+  );
+  assert.equal(typed.payments.deposit.date, '2026-12-01');
+  assert.equal(typed.contractDate, '2026-12-01');
+  assert.equal(contractPaymentGap(23_000_000, typed), 0);
+  // Typing the automatic amount (견적 + 부가세) back means not typed.
+  assert.equal(withContractTotal(typed, 21_040_536, 23_144_589).total, null);
+  // 별도: the estimate amount is the automatic one.
+  assert.equal(withContractTotal(emptyContractTerms(), 21_040_536, 21_040_536).total, null);
+  assert.equal(withContractTotal(emptyContractTerms(), 21_040_536, -5).total, 0);
 });
