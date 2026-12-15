@@ -113,6 +113,7 @@ input.bad{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
 .ctl button.sq{width:40px;padding:0;justify-content:center}
 .actbar{display:grid;gap:8px;background:var(--panel);border:1px solid var(--acc);border-radius:14px;padding:10px 10px 10px 14px;box-shadow:0 4px 16px rgba(20,18,15,.10)}
 .acthead{display:flex;align-items:center;gap:8px}.acthead>div{flex:1;display:grid}.acthead b{font-size:17px}.acthead span{font-size:14px;color:var(--mut)}
+.rotrow{align-items:center;gap:10px}.rotrow button{display:inline-flex;align-items:center;gap:6px;flex:none}.rotrow .hint{margin:0;flex:1}
 .acts{display:grid;gap:6px}.acts.attach{grid-template-columns:repeat(4,minmax(0,1fr))}.acts.attach select{grid-column:1/4;min-height:44px}.acts button{padding:0 6px;font-weight:600;font-size:15px}
 button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
 .sumline{margin:0;font-size:15px;color:var(--mut)}.sumline b{color:var(--ink);font-size:17px}
@@ -552,6 +553,7 @@ function renderModal(){
     <p class="hint">${r.sep?'변이나 숫자를 누르고 길이를 넣으세요. 확인(엔터)을 누르면 다음 변, 마지막엔 천장고로 넘어가요.':'가로·세로만 넣으면 마주 보는 변도 같은 길이가 돼요. 확인(엔터)을 누르면 세로, 천장고 순서로 넘어가요.'}</p>
     <div class="two">${(r.sep?SIDES:['top','right']).map(sd=>`<label>${r.sep?SK[sd]+' 변':sd==='top'?'가로 (위·아래)':'세로 (왼쪽·오른쪽)'}<input id="m-${sd}" data-mside="${sd}" inputmode="numeric" enterkeyhint="next" value="${r[sd]}" class="${sd===M.side?'on':''}" autocomplete="off"></label>`).join('')}</div>
     <div class="two"><label>천장고<input id="m-ceil" inputmode="numeric" enterkeyhint="done" value="${r.ceil}" autocomplete="off"></label><label>공간 이름<input id="m-name" value="${esc(r.name)}" autocomplete="off"></label></div>
+    <div class="row rotrow"><button data-mrot="1"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>90° 돌리기</button><span class="hint">가로·세로가 바뀌고 문·창도 함께 돌아가요</span></div>
     <label class="check"><input type="checkbox" id="m-sep" ${r.sep?'checked':''}> 네 변 길이가 달라요 (마주 보는 변 따로 입력)</label>
     <p class="warn" id="m-bad" aria-live="polite"></p>
     <p class="warn" id="m-diff"></p>`;
@@ -762,13 +764,14 @@ const mup=e=>{
 $('modal').addEventListener('pointerup',mup);$('modal').addEventListener('pointercancel',mup);
 $('modal').addEventListener('click',e=>{
   e.stopPropagation();// the pop-up re-draws itself, so the page's own click handler must not see this click
-  const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
+  const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-mrot],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
   if(d.coach){closeModal(false);view='plan';renderAll();showCoach(true);return}
   if(d.pre){const [pw,ph]=d.pre.split(',').map(Number),v=elevVals();if(!v)return;
     if(pw>v.L){$('ef-warn').textContent=`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
     msnap();if(v.left+pw>v.L)setElev('left',v.L-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
   if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
   if(d.wdraw){M.draw=!M.draw;M.wsel=null;renderModal();return}
+  if(d.mrot){const r=room(M.id);if(r){msnap();rotateRoom(r);M.draw=false;M.wsel=null;M.side=actSide(r,'top');renderModal();renderLight();const f=$('m-top');if(f){f.focus();f.select()}}return}
   if(d.wdel){const r=room(M.id);if(r&&r.walls[M.wsel]){msnap();r.walls.splice(M.wsel,1);M.wsel=null;renderModal();renderLight()}return}
   if(d.wi!==undefined){if(Date.now()-MVjust<350)return;M.wsel=+d.wi;renderModal();return}
   if(d.chip){$('newname').value=d.chip;$('newname').focus();return}
