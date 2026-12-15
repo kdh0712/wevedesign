@@ -378,6 +378,16 @@ function doorCtl(o){
   const hg=isH(o.side)?(o.hinge==='b'?'오른쪽':'왼쪽'):(o.hinge==='b'?'아래쪽':'위쪽');
   return `<div class="swing"><p class="hint"><b>${into}</b>으로 열리고, 경첩은 평면에서 <b>${hg}</b>에 있어요.</p><div class="two"><button data-swing="out">열리는 쪽 바꾸기</button><button data-swing="hinge">경첩 쪽 바꾸기</button></div></div>`;
 }
+// Turn a space a quarter turn clockwise, keeping its top-left corner: top→right, right→bottom, bottom→left, left→top.
+// Its own doors, windows and drawn walls turn with it; where the measuring direction reverses, the offset and hinge flip.
+function rotateRoom(r){
+  const h=H(r),NEXT={top:'right',right:'bottom',bottom:'left',left:'top'};
+  for(const o of S.ops)if(o.room===r.id){const L=sideLen(r,o.side),rev=o.side==='right'||o.side==='left';
+    if(rev){o.off=Math.max(0,L-o.off-o.w);if(o.t==='door')o.hinge=o.hinge==='b'?'a':'b'}o.side=NEXT[o.side]}
+  for(const l of r.walls){const x1=l.x1,y1=l.y1,x2=l.x2,y2=l.y2;l.x1=h-y1;l.y1=x1;l.x2=h-y2;l.y2=x2}
+  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;
+  delete r.growL;delete r.growT;
+}
 const flipSwing=(o,k)=>{if(k==='out')o.out=!o.out;else o.hinge=o.hinge==='b'?'a':'b'};
 function renderPanel(){$('panel').innerHTML=''}
 function wallName(r,sd){const ns=neighbours(r,sd);if(ns.length)return `${esc(ns[0].b.name)} 쪽 벽`;return sideOps(r,sd).some(x=>x.o.t==='win')?'바깥 벽 (창)':'바깥 벽'}
@@ -406,7 +416,7 @@ function renderTools(){
     else if(attachUI){const others=S.rooms.filter(q=>q!==r);head=`${esc(r.name)} 붙이기`;sub=S.lock?'위치 고정 중이라 붙일 수 없어요':'기준 공간을 고르고 붙일 쪽을 누르세요';
       acts=`<select id="p-ref" aria-label="기준 공간">${others.map(q=>`<option value="${q.id}">${esc(q.name||'이름 없는 방')}</option>`).join('')}</select><button data-attachback="1">뒤로</button>`+[['left','왼쪽에'],['top','위에'],['bottom','아래에'],['right','오른쪽에']].map(([k,l])=>`<button data-attach="${k}"${S.lock||!others.length?' disabled':''}>${l}</button>`).join('')}
     else{head=esc(r.name);sub=`${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
-      acts=`<button class="main" data-edit-room="${r.id}">크기 입력</button><button data-attachopen="1">붙이기</button><button data-roomdup="1">복제</button>`;del='id="p-del"'}
+      acts=`<button class="main" data-edit-room="${r.id}">크기 입력</button><button data-attachopen="1">붙이기</button><button data-roomrot="1">돌리기</button><button data-roomdup="1">복제</button>`;del='id="p-del"'}
     const n=(acts.match(/<button|<select/g)||[]).length;
     el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${head}</b><span>${sub}</span></div>${del?`<button class="icon danger" ${del} aria-label="지우기" title="지우기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`:''}<button class="icon" id="p-close" aria-label="선택 풀기" title="선택 풀기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="acts${attachUI&&!o&&!selS?' attach':''}" style="grid-template-columns:${attachUI&&!o&&!selS?'':`1.25fr repeat(${n-1},1fr)`}">${acts}</div>`;return}
   attachUI=false;el.className='tools';if(!el.querySelector('#addspace'))el.innerHTML=ADDROW;
@@ -848,6 +858,7 @@ document.addEventListener('click',e=>{
   if(d.od){const o=opById(d.od);if(!o)return;const nm=numbers().get(o);snap();S.ops=S.ops.filter(x=>x!==o);selO=null;renderAll();toast(`${nm} ${TYPE[o.t]} 지움`);return}
   if(d.opsize){const o=opById(d.opsize);if(o){openElev(o.room,o.side,o.id);M.size=true;renderModal();const i=$('sz-w');if(i){i.focus();i.select()}}return}
   if(d.opdup){const o=opById(d.opdup);if(!o)return;const rr=room(o.room),L=sideLen(rr,o.side);snap();const c={...o,id:uid('o')};c.off=clamp(r10(freeSpot(rr,o.side,c.w/2)-c.w/2),0,Math.max(0,L-c.w));S.ops.push(c);selO=c.id;renderAll();toast(`${numbers().get(c)} ${TYPE[c.t]} 복제함`);return}
+  if(d.roomrot&&r){snap();rotateRoom(r);renderAll();toast(`${esc(r.name)} 90° 돌림`);return}
   if(d.roomdup&&r){snap();let x=0;for(const q of S.rooms)x=Math.max(x,q.x+W(q)+T+1200);const c=JSON.parse(JSON.stringify(r));c.id=uid('r');c.name=r.name+' 2';c.x=x;c.y=r.y;delete c.growL;delete c.growT;S.rooms.push(c);selR=c.id;selS=null;fit();renderAll();toast(`${esc(c.name)} 만듦`);return}
   if(d.beyond){const o=d.beyond==='op'&&opById(selO);if(o)return openAdd({room:o.room,side:o.side,op:o.id});if(r&&selS)return openAdd({room:r.id,side:selS,op:null});return}
   switch(t.id){
