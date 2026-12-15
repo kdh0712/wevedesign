@@ -64,6 +64,7 @@ import { estimateWorkbook } from '../../lib/estimate-workbook';
 import { COLLAPSED_CATEGORY_CHIPS, visibleCategoryChips } from '../../lib/category-chips';
 import { DEFAULT_OVERHEAD_RATE, initialOverheadRate, normalizeOverheadRate, overheadAmount, overheadLabel } from '../../lib/estimate-overhead';
 import { vatAmount, vatModeLabel, vatTotal, type VatMode } from '../../lib/estimate-vat';
+import { headlineAmount } from '../../lib/estimate-headline-amount';
 import { EstimateSitePicker } from './site-picker';
 import { ToolbarMenu } from './toolbar-menu';
 import { normalizeReceiptId } from '../../lib/site-receipts';
@@ -7349,6 +7350,8 @@ function LandscapeEstimateDocumentPreview({
   const { pages: detailPages, measurer: detailMeasurer } = useDetailPrintPages(lines, totals, view === 'detail', vatMode);
   const withVat = vatMode === 'included';
   const documentTotal = vatTotal(totals.customerEstimateTotal, vatMode);
+  // The 견적 금액 at the head of the 표지 and the 갑지 drops everything below 1,000원; the 갑지 table keeps the exact won.
+  const headlineTotal = headlineAmount(documentTotal);
   useEffect(() => {
     if (view === 'detail') onDetailPageCount?.(detailPages.length);
   }, [detailPages.length, onDetailPageCount, view]);
@@ -7364,7 +7367,7 @@ function LandscapeEstimateDocumentPreview({
   const customerName = site?.customerName || '고객';
   const customerPhone = site?.customerPhone || '';
   const constructionTitle = site?.title || `${site?.siteType || '인테리어'} 공사`;
-  const estimateAmountText = toKoreanEstimateAmount(documentTotal);
+  const estimateAmountText = toKoreanEstimateAmount(headlineTotal);
   const documentTitle = versionLabel ? `견적서 · ${versionLabel}` : '견적서';
   const company = {
     name: '위브디자인',
@@ -7393,7 +7396,7 @@ function LandscapeEstimateDocumentPreview({
               <tbody>
                 <DocumentCoverLine label="고객명" value={`${customerAddress} · ${customerName} 귀하`} side={customerPhone ? `(연락처: ${customerPhone})` : ''} />
                 <DocumentCoverLine label="공사명" value={constructionTitle} side={`발행일 : ${today}`} />
-                <DocumentCoverLine label="견적금액" value={`일금 ${estimateAmountText} 원정`} side={`${formatWonAmount(documentTotal)} ${vatModeLabel(vatMode)}`} strong />
+                <DocumentCoverLine label="견적금액" value={`일금 ${estimateAmountText} 원정`} side={`${formatWonAmount(headlineTotal)} ${vatModeLabel(vatMode)}`} strong />
               </tbody>
             </table>
             <p className="border-b-[6px] border-[#bfbfbf] px-8 py-5 text-lg font-semibold">상기와 같이 견적을 제출합니다.</p>
@@ -7433,7 +7436,7 @@ function LandscapeEstimateDocumentPreview({
                 </div>
                 <div className="flex items-end justify-between gap-4 font-semibold">
                   <span>일금&nbsp;&nbsp; {estimateAmountText} 원정</span>
-                  <span>({formatWonAmount(documentTotal)})</span>
+                  <span>({formatWonAmount(headlineTotal)})</span>
                 </div>
               </div>
             </div>
