@@ -15,6 +15,7 @@ import { CustomerPicker, unconfirmedSamePhone, type PickedCustomer } from './cus
 import { FieldError, focusField, invalidFieldClass } from './field-error';
 import type { Customer, Site } from './office-types';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
+import { statusToSave } from '../lib/site-form-status';
 
 export type SaveOfficeRecord = (type: 'customer' | 'site', data: Record<string, unknown>, id?: string) => Promise<{ _id?: string } | null>;
 
@@ -185,9 +186,11 @@ export function CustomerSiteForm({
         title: fields.title.trim(),
         siteType: fields.siteType,
         address: fields.address.trim(),
-        status: fields.status,
         memo: fields.memo.trim(),
       };
+      // An edit sends the status only when it was changed here: the 10-minute check may have moved the site meanwhile.
+      const status = statusToSave(mode, baseline.status, fields.status);
+      if (status !== undefined) data.status = status;
       if (linked) {
         data.customerId = linked._id;
         data.customerName = linked.name || '';
