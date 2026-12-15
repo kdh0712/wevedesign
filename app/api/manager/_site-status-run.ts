@@ -6,6 +6,7 @@
 import { listFirestoreCollection, officeFirestoreCollections, patchFirestoreFields } from './firestore';
 import { createSiteNotification, deleteSiteNotification, listSiteNotifications, updateSiteNotification } from './_notifications-store';
 import { planSiteStatusAlerts, statusSitesFrom } from '../../lib/site-status-alerts';
+import { isActiveEstimate } from '../../lib/site-estimate-trash';
 import { todayInSeoul } from '../../lib/site-progress';
 
 const SITE_FIELDS = ['title', 'status', 'deletedAt', 'autoStartedFor'];
@@ -34,7 +35,8 @@ export async function runSiteStatusCheck(nowMs: number = Date.now()): Promise<Si
     listFirestoreCollection<Record<string, unknown>>('siteEstimates', undefined, 1000, ESTIMATE_FIELDS),
     listSiteNotifications(),
   ]);
-  const plan = planSiteStatusAlerts({ sites: statusSitesFrom(sites, estimates, today), notifications, today, nowIso });
+  // Versions in the 휴지통 never set a 공정표 (buildMobileSites skips them too).
+  const plan = planSiteStatusAlerts({ sites: statusSitesFrom(sites, estimates.filter(isActiveEstimate), today), notifications, today, nowIso });
 
   // The status write stamps updatedAt like an office save, and bumps the office change marker, so open consoles refresh.
   const started = await each(plan.startSites, 'start', ({ siteId, startDate }) =>
