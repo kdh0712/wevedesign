@@ -112,6 +112,18 @@ export function withContractVat(terms: ContractTerms, vat: VatMode): ContractTer
   return { ...terms, vat, total: null, payments };
 }
 
+// The terms from before a 부가세 switch that cleared typed amounts, and the terms it made: pressing back while the terms are
+// still those (the same object) returns the typed ones, so a mis-click costs nothing.
+export type ContractVatUndo = { from: ContractTerms; to: ContractTerms } | null;
+
+// The 계약 조건 panel's 부가세 switch: withContractVat, plus the undo above.
+export function switchContractVat(terms: ContractTerms, vat: VatMode, undo: ContractVatUndo): { terms: ContractTerms; undo: ContractVatUndo } {
+  if (terms.vat === vat) return { terms, undo };
+  if (undo && undo.to === terms && undo.from.vat === vat) return { terms: undo.from, undo: null };
+  const next = withContractVat(terms, vat);
+  return { terms: next, undo: contractHasTypedAmounts(terms) ? { from: terms, to: next } : null };
+}
+
 const ROUNDING_UNITS = [1_000_000, 500_000, 100_000, 10_000, 1_000];
 
 // The unit the automatic split rounds to: the largest of 100만·50만·10만·1만·1천원 that the 계약금 (10% of the total)

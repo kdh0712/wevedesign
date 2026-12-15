@@ -14,6 +14,7 @@ import {
   contractTotalOf,
   customerAddressLine,
   emptyContractTerms,
+  switchContractVat,
   withContractVat,
   formatContractDate,
   koreanAmount,
@@ -396,4 +397,26 @@ test('withContractVat: switching clears typed amounts back to automatic and keep
   assert.equal(contractHasTypedAmounts(switched), false);
   // The same setting again changes nothing.
   assert.equal(withContractVat(typed, 'excluded'), typed);
+});
+
+test('switchContractVat: pressing back right away brings typed amounts back; anything else in between keeps them cleared', () => {
+  const typed = normalizeContractTerms({ total: 21_000_000, payments: { deposit: { amount: 2_000_000 }, balance: { amount: 19_000_000 } } });
+  const first = switchContractVat(typed, 'included', null);
+  assert.equal(first.terms.vat, 'included');
+  assert.equal(first.terms.total, null);
+  assert.deepEqual(first.undo, { from: typed, to: first.terms });
+  // Back to 별도 at once: the typed terms return as they were.
+  const back = switchContractVat(first.terms, 'excluded', first.undo);
+  assert.equal(back.terms, typed);
+  assert.equal(back.undo, null);
+  // Once the terms changed (another version loaded, a date set), the old ones do not come back.
+  const changed = { ...first.terms, contractDate: '2026-12-20' };
+  const later = switchContractVat(changed, 'excluded', first.undo);
+  assert.equal(later.terms.vat, 'excluded');
+  assert.equal(later.terms.total, null);
+  assert.equal(later.terms.contractDate, '2026-12-20');
+  // Nothing typed: nothing to bring back.
+  assert.equal(switchContractVat(emptyContractTerms(), 'included', null).undo, null);
+  // The same setting: unchanged.
+  assert.deepEqual(switchContractVat(typed, 'excluded', null), { terms: typed, undo: null });
 });

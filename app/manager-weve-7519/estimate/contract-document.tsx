@@ -5,7 +5,6 @@ import {
   CONTRACT_PAYMENTS,
   autospaceParts,
   contractDateOf,
-  contractHasTypedAmounts,
   contractPaymentAmounts,
   contractPaymentDates,
   contractPaymentGap,
@@ -13,10 +12,11 @@ import {
   contractRoundingUnit,
   contractTotalOf,
   normalizeContractTerms,
-  withContractVat,
+  switchContractVat,
   type ContractFields,
   type ContractPaymentKey,
   type ContractTerms,
+  type ContractVatUndo,
 } from '../../lib/contract-document';
 import { vatModeLabel, type VatMode } from '../../lib/estimate-vat';
 import { NumberTextInput } from './number-text-input';
@@ -382,16 +382,19 @@ export function ContractTermsPanel({
   today: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  // Shown after switching 별도 ↔ 포함 cleared amounts typed by hand.
-  const [vatCleared, setVatCleared] = useState(false);
+  // Set when switching 별도 ↔ 포함 cleared amounts typed by hand: the notice shows, and pressing back brings them back,
+  // only while the terms are still the ones that switch made (switchContractVat).
+  const [vatUndo, setVatUndo] = useState<ContractVatUndo>(null);
+  const vatCleared = vatUndo !== null && vatUndo.to === terms;
   const contractTotal = contractTotalOf(total, terms);
   // The 총 공사금액 when none is typed: the estimate amount, plus its 세액 when 부가세 포함.
   const estimateWon = Math.max(0, Math.round(total || 0));
   const autoTotal = contractTotalOf(total, { ...terms, total: null });
   const switchVat = (vat: VatMode) => {
     if (vat === terms.vat) return;
-    setVatCleared(contractHasTypedAmounts(terms));
-    onChange(withContractVat(terms, vat));
+    const result = switchContractVat(terms, vat, vatUndo);
+    setVatUndo(result.undo);
+    onChange(result.terms);
   };
   const amounts = contractPaymentAmounts(contractTotal, terms);
   const gap = contractPaymentGap(contractTotal, terms);
@@ -402,7 +405,9 @@ export function ContractTermsPanel({
     <div className="mt-5 grid gap-2 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
       <p className="font-bold text-[#171512]">계약 조건</p>
       <ContractVatSwitch value={terms.vat} onChange={switchVat} />
-      {vatCleared && <p className="text-xs font-semibold text-[#b9741c]">직접 넣은 금액은 자동 계산으로 돌아갔어요.</p>}
+      {vatCleared && vatUndo && (
+        <p className="text-xs font-semibold text-[#b9741c]">직접 넣은 금액은 자동 계산으로 돌아갔어요. {vatModeLabel(vatUndo.from.vat).slice(1, -1)}를 다시 누르면 되돌아가요.</p>
+      )}
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-semibold text-[#60717d]">총 공사금액</span>
         <span className="font-bold">{won(contractTotal)}</span>
@@ -437,7 +442,6 @@ export function ContractTermsPanel({
           scheduleEnd={scheduleEnd}
           today={today}
           onApply={(next) => {
-            setVatCleared(false);
             onChange(next);
             setIsOpen(false);
           }}
