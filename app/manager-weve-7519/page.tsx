@@ -54,6 +54,7 @@ import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
 import { DailyReportProgress } from './daily-report-progress';
 import { ManualDownloadButton } from './manual-download-button';
+import { NotificationBell } from './notification-bell';
 import { ProgressLinkPanel } from './progress-link-panel';
 import { AcquisitionPanel } from './acquisition-panel';
 import { AcquisitionTab } from './acquisition-tab';
@@ -740,6 +741,17 @@ export default function ManagerPage() {
     const granted: string[] = effectivePermissions('staff', currentUser.permissions);
     return tabs.filter((tab) => (TAB_PERMISSION[tab.key] ?? [tab.key]).some((permission) => granted.includes(permission)));
   }, [currentUser]);
+
+  // 알림's 현장 보기: the site in 업무 현황's 현장별 바로 보기, or the 고객·현장 tab when 업무 현황 is not shown to this account.
+  const openSiteFromNotification = (siteId: string) => {
+    if (!visibleTabs.some((tab) => tab.key === 'dashboard')) {
+      switchTab('sites');
+      return;
+    }
+    if (!switchTab('dashboard')) return;
+    setSelectedDashboardSiteId(siteId);
+    window.setTimeout(() => document.getElementById(DASHBOARD_SITE_PANEL_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
 
   const dashboardAccess = useMemo(
     () => ({
@@ -2244,7 +2256,10 @@ export default function ManagerPage() {
             <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd]">WEVE MANAGER</p>
-                <h1 className="mt-1 text-2xl font-semibold tracking-normal md:text-3xl">사무업무 통합 콘솔</h1>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <h1 className="text-2xl font-semibold tracking-normal md:text-3xl">사무업무 통합 콘솔</h1>
+                  <ManualDownloadButton book="office" authHeaders={() => authHeaders()} />
+                </div>
                 <p className="mt-1 text-sm text-[#60717d]">상담, 고객, 현장, 매출, 홈페이지 관리를 한 곳에서 처리합니다.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 xl:justify-end">
@@ -2253,7 +2268,16 @@ export default function ManagerPage() {
                 </span>
                 <span className="rounded-full bg-[#edf8fb] px-3 py-1 text-xs font-semibold text-[#267d8c]">자동 갱신 {OFFICE_REFRESH_SECONDS}초</span>
                 {lastRefreshedAt && <span className="rounded-full bg-[#f7fafb] px-3 py-1 text-xs font-semibold text-[#60717d]">갱신 {lastRefreshedAt}</span>}
-                <ManualDownloadButton book="office" authHeaders={() => authHeaders()} />
+                {hasAnyPermission(currentUser, ['sites']) && (
+                  <NotificationBell
+                    authHeaders={() => authHeaders()}
+                    refreshSeconds={OFFICE_REFRESH_SECONDS}
+                    siteTitle={(siteId) => officeData.sites.find((site) => site._id === siteId)?.title}
+                    onOpenSite={openSiteFromNotification}
+                    onSiteChanged={() => void refreshOfficeData()}
+                    onError={setError}
+                  />
+                )}
                 <button type="button" onClick={handleLogout} className="inline-flex items-center gap-2 text-sm font-semibold text-[#60717d] hover:text-[#171512]">
                   <LogOut size={15} />
                   로그아웃
