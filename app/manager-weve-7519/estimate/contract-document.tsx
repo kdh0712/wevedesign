@@ -86,8 +86,15 @@ const pageStyle = `
   .contract-page .contract-gap { display: inline-block; width: 0.25em; }
   .contract-gulim { font-family: ${GULIM}; line-height: 1.3; }
   /* Word thickens these fonts for bold (they have no bold face) without widening them; Chrome's bold would add a pixel
-     to every letter and is lost when printing, so a thin outline does it, the same on screen and on paper. */
+     to every letter and is lost when printing, so a thin outline does it on paper. On a screen of ordinary resolution
+     Chrome draws small 새굴림 and 바탕 letters from the fonts' own pixel pictures, which that outline does not line up with
+     (the letters showed double), so there the browser's bold is used, its letters pulled back by the pixel it adds
+     (--contract-bold-spacing, boldMetrics) so the lines keep their printed width. Sharper screens draw the outline cleanly
+     and keep it. */
   .contract-page .contract-bold { font-weight: 400; -webkit-text-stroke: 0.035em currentColor; }
+  @media screen and (max-resolution: 1.2dppx) {
+    .contract-page .contract-bold { font-weight: 700; -webkit-text-stroke: 0; letter-spacing: var(--contract-bold-spacing) !important; }
+  }
   .contract-batang { font-family: ${BATANG}; line-height: 18pt; }
   @media print {
     /* The @page margins (10mm 12mm) already hold the page in, so the box is the printable area less a little slack
@@ -127,8 +134,16 @@ function wordMetrics(pt: number): CSSProperties {
   return { fontSize: `${pt}pt`, letterSpacing: `${letter.toFixed(3)}px`, wordSpacing: `${space.toFixed(3)}px` };
 }
 
+// wordMetrics for a bold line, with the letter spacing it takes on an ordinary screen, where the browser's bold sets
+// every letter `widening` px wider: 1px up to 15.5pt, where these fonts are drawn from their pixel pictures; the 21pt
+// title, drawn from outlines, widens by about half a pixel a letter and is centred, so nothing is taken back there.
+function boldMetrics(pt: number, widening = 1): CSSProperties {
+  const metrics = wordMetrics(pt);
+  return { ...metrics, '--contract-bold-spacing': `${(parseFloat(String(metrics.letterSpacing)) - widening).toFixed(3)}px` } as CSSProperties;
+}
+
 const text10 = wordMetrics(10);
-const bold11 = wordMetrics(11);
+const bold11 = boldMetrics(11);
 
 // Text of the contract page with Word's Asian/Latin spacing: a quarter-em gap where Hangul meets a digit or a Latin
 // letter (autospaceParts).
@@ -175,7 +190,7 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
   return (
     <section className="contract-page contract-gulim" style={text10}>
       {/* Word draws this line taller than the font asks for. */}
-      <p className="contract-bold" style={{ ...wordMetrics(21), fontFamily: BATANG, textAlign: 'center', textDecoration: 'underline', padding: '1.7mm 0 1.2mm' }}>
+      <p className="contract-bold" style={{ ...boldMetrics(21, 0), fontFamily: BATANG, textAlign: 'center', textDecoration: 'underline', padding: '1.7mm 0 1.2mm' }}>
         {'계     약     서'}
       </p>
       <p className="contract-bold" style={bold11}>{sp('공    사    명 : 내부 인테리어공사')}</p>
@@ -183,7 +198,7 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
       <p className="contract-bold" style={bold11}>
         {/* The figure first, the Korean numerals after it in brackets. */}
         {sp(`총 공 사 금 액 : ₩ ${fields.totalAmount || BLANK_AMOUNT} (일금 ${fields.totalWords}원정) `)}
-        <span style={{ ...text10, WebkitTextStroke: 0 }}>{fields.vatIncluded ? '※ 부가세 포함' : '※ 부가세 별도'}</span>
+        <span style={{ ...text10, WebkitTextStroke: 0, fontWeight: 400 }}>{fields.vatIncluded ? '※ 부가세 포함' : '※ 부가세 별도'}</span>
       </p>
       <Gap />
       <p style={{ textIndent: '3.5mm' }}>
@@ -226,7 +241,7 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
       <Gap />
       {/* One line, as on the form: with a name of three letters it runs a few millimetres long, so its letters sit a
           hair closer (13.2px instead of 13.3px apart). */}
-      <p className="contract-bold" style={{ fontFamily: BATANG, textAlign: 'left', letterSpacing: '-0.1px' }}>
+      <p className="contract-bold" style={{ fontFamily: BATANG, textAlign: 'left', letterSpacing: '-0.1px', '--contract-bold-spacing': '-1.1px' } as CSSProperties}>
         {fields.vatIncluded
           ? '*기타사항* 위 총 공사금액과 계약금~잔금은 부가세를 포함한 금액입니다.'
           : `*기타사항* 부가세 별도로 계약하므로 세금 신고 시 모든 발생 비용을 갑(${fields.customerName || '      '})이 부담할 것을 협의합니다.`}
@@ -267,7 +282,7 @@ function ContractConditionsPage() {
   return (
     <section className="contract-page contract-batang" style={wordMetrics(10.5)}>
       <p>{' '}</p>
-      <p className="contract-bold" style={{ ...wordMetrics(15.5), textAlign: 'center', lineHeight: '36pt' }}>공사 계약 일반 조건</p>
+      <p className="contract-bold" style={{ ...boldMetrics(15.5), textAlign: 'center', lineHeight: '36pt' }}>공사 계약 일반 조건</p>
       <p style={{ lineHeight: '36pt' }}>{' '}</p>
       <p>{'고객(이하 “갑”이라 한다.)과 위브 디자인(이하 “을”이라 한다.)은 대등한 입장에서 서로 협력하여 신의에 따라 아래와 같이 성실히 계약을 이행한다.'}</p>
       <p>{' '}</p>
