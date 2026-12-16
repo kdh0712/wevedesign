@@ -114,6 +114,21 @@ export function noticeScopeText(works: string): string {
   return /등$/.test(value) ? value : `${value} 등`;
 }
 
+// Word's 자동 간격 on the form: a quarter of a letter between Korean and a number or a Latin letter written against it
+// (306동 prints as 306 동). The text in pieces, the gap going between each piece and the next.
+const HANGUL = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
+const LATIN_OR_DIGIT = /[0-9A-Za-z]/;
+export function noticeGapPieces(text: string): string[] {
+  const chars = [...text];
+  const pieces = [''];
+  chars.forEach((char, index) => {
+    pieces[pieces.length - 1] += char;
+    const next = chars[index + 1];
+    if (next && ((HANGUL.test(char) && LATIN_OR_DIGIT.test(next)) || (LATIN_OR_DIGIT.test(char) && HANGUL.test(next)))) pieces.push('');
+  });
+  return pieces;
+}
+
 // Set on the 서류 출력 tab: the 공사 picked for 공사 범위 (in the order picked) and what was typed after them, and the
 // 소음 예상일 typed over the 공정표 (null follows the 공정표).
 export type NoticeTerms = { workPicks: string[]; workExtra: string; noisyDays: string | null };

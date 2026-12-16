@@ -6,6 +6,7 @@ import {
   estimateWorkNames,
   normalizeNoticeTerms,
   noticeFields,
+  noticeGapPieces,
   noticeNoiseText,
   noticePeriodText,
   noticeScopeText,
@@ -15,6 +16,14 @@ import {
 } from '../app/lib/site-notice.ts';
 
 // 공사안내문 (서류 출력 → 공사안내문): the notice for the neighbours, its yellow blanks filled from the site and its 공정표.
+
+test('noticeGapPieces: Word puts a quarter-letter gap between Korean and a number or a Latin letter written against it', () => {
+  assert.deepEqual(noticeGapPieces('공사 주소 – 래미안슈르 306동 505호'), ['공사 주소 – 래미안슈르 306', '동 505', '호']);
+  assert.deepEqual(noticeGapPieces('(실공사일 총 33일간)'), ['(실공사일 총 33', '일간)']);
+  assert.deepEqual(noticeGapPieces('e편한세상 2층'), ['e', '편한세상 2', '층']);
+  assert.deepEqual(noticeGapPieces('12/22 ~12/24 철거 (강소음)'), ['12/22 ~12/24 철거 (강소음)']);
+  assert.deepEqual(noticeGapPieces(''), ['']);
+});
 
 test('noticePeriodText: 2026/12/22 – 2027/01/23 and the days from the first to the last, both counted, as on the form', () => {
   assert.equal(noticePeriodText('2026-12-22', '2027-01-23'), '2026/12/22 – 2027/01/23 (실공사일 총 33일간)');

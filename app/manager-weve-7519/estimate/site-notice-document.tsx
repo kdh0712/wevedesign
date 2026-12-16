@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { noticeScopeText, noticeWorksText, toggleWorkPick, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
+import { noticeGapPieces, noticeScopeText, noticeWorksText, toggleWorkPick, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 
 // 서류 출력 → 공사안내문: the company's notice for the neighbours (공사 안내문.docx, 2026-12-16) as one A4 portrait page.
 // Every line sits where the Word file puts it (positions in mm from the page's top-left, read from the file): the orange
@@ -15,6 +15,15 @@ const BODY_FONT = "'BatangChe', '바탕체', 'Batang', '바탕', serif";
 const FRAME = '#E97132';
 const NAVY = '#153D63';
 const RED = '#EE0000';
+
+// Chrome rounds each 바탕체 and 굴림체 letter up to a whole number of screen pixels below 26px, so 13, 14, 16 and 17pt
+// would print 3-7% wider than in Word. The text is laid out four times larger, where the widths come out exact, and
+// drawn back down to its size.
+const GLYPH_SCALE = 4;
+const scaledMm = (mm: number) => `${mm * GLYPH_SCALE}mm`;
+
+// The form's underlines: 0.13 of the letter size below the baseline, 0.05 of it thick.
+const UNDERLINE: CSSProperties = { textDecoration: 'underline', textUnderlineOffset: '0.13em', textDecorationThickness: '0.05em' };
 
 const pageStyle = `
   .notice-page {
@@ -31,7 +40,14 @@ const pageStyle = `
   .notice-page .notice-sheet { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
   /* Centred on the page (105mm): 12mm to 198mm, the printable width, so nothing spills past the page margins. A line
      that is still too long spills out on both sides alike rather than off to the right. */
-  .notice-page .notice-line { position: absolute; left: 12mm; width: 186mm; display: flex; justify-content: center; white-space: nowrap; }
+  .notice-page .notice-line { position: absolute; left: 12mm; width: 186mm; display: flex; justify-content: center; align-items: flex-end; white-space: nowrap; }
+  /* Its text, laid out GLYPH_SCALE times larger and drawn back down onto the line's foot: the larger layout reaches up
+     (off the top of the page at worst, which prints nothing), never down past the page's foot, which would print a
+     second page. */
+  .notice-page .notice-text { flex: none; transform: scale(${1 / GLYPH_SCALE}); transform-origin: 50% 100%; }
+  /* Every line of the form is bold. 바탕체 and 굴림체 have no bold of their own, so Word draws each letter with an outline
+     1/35 of its size round it; so does the page. (font-weight: bold would set the letters wider than Word does.) */
+  .notice-page .notice-text { -webkit-text-stroke-width: calc(1em / 35); }
   /* The photo's soft edges (Word's 부드러운 가장자리). */
   .notice-page .notice-photo {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 6mm, #000 calc(100% - 6mm), transparent), linear-gradient(to bottom, transparent, #000 6mm, #000 calc(100% - 6mm), transparent);
@@ -62,33 +78,59 @@ const pageStyle = `
   }
 `;
 
-// A line of text centred across the page: top and height of its line box in mm, size in pt.
+// A line of text centred across the page: top and height of its line box in mm, size in pt. Spaces the form has at the
+// start or end of a line are kept (white-space: pre): they move it a little off the centre, as on the form.
 function Line({ top, height, size, children, style }: { top: number; height: number; size: number; children: ReactNode; style?: CSSProperties }) {
   return (
-    <div className="notice-line" style={{ top: `${top}mm`, height: `${height}mm`, lineHeight: `${height}mm`, fontSize: `${size}pt`, ...style }}>
-      <span>{children}</span>
+    <div className="notice-line" style={{ top: `${top}mm`, height: `${height}mm` }}>
+      <span className="notice-text" style={{ fontSize: `${size * GLYPH_SCALE}pt`, lineHeight: scaledMm(height), ...style }}>
+        {children}
+      </span>
     </div>
   );
 }
 
-// 바탕체 and 굴림체 are fixed-width: a Korean letter is 1em, anything else half. A line longer than the room is set smaller
-// so it stays inside the frame, down to 9pt (the room is kept short of the frame: browsers set the text up to 6% wider).
+// Text with the form's gap between Korean and a number written against it (306 동): the last letter before each gap is
+// set a quarter of a letter wider, so an underline runs on through it.
+function Gapped({ text }: { text: string }) {
+  const pieces = noticeGapPieces(text);
+  return (
+    <>
+      {pieces.map((piece, index) => {
+        if (index === pieces.length - 1) return <span key={index}>{piece}</span>;
+        const chars = [...piece];
+        return (
+          <span key={index}>
+            {chars.slice(0, -1).join('')}
+            <span style={{ letterSpacing: '0.25em' }}>{chars[chars.length - 1]}</span>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+// 바탕체 and 굴림체 are fixed-width: a Korean letter is 1em, anything else half, the form's gap a quarter. A line longer
+// than the room is set smaller so it stays inside the frame, down to 9pt.
 const PT_MM = 25.4 / 72;
-const emsOf = (value: string) => [...value].reduce((sum, char) => sum + (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(char) ? 1 : 0.5), 0);
+const emsOf = (value: string) =>
+  [...value].reduce((sum, char) => sum + (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(char) ? 1 : 0.5), 0) + (noticeGapPieces(value).length - 1) * 0.25;
 const fitSize = (value: string, size: number, roomMm: number) => Math.max(9, Math.min(size, roomMm / (Math.max(1, emsOf(value)) * PT_MM)));
 
 // Left for writing in by hand when the 공정표 has no dates or no 철거.
 const BLANK_PERIOD = '      /     /      –      /     /     ';
 const BLANK_NOISE = '     /     ~     /     ';
 
-// 공사 범위 wraps onto as many as three lines centred in 172mm (between the words), set smaller past that.
+// 공사 범위 wraps onto as many as three lines centred in 172mm (between the words), 6.5mm apart, set smaller past that.
 const SCOPE_ROOM_MM = 172;
+const SCOPE_LINE_MM = 6.5;
 const scopeSize = (value: string) => Math.max(9, Math.min(14, (SCOPE_ROOM_MM * 3 * 0.92) / (Math.max(1, emsOf(value)) * PT_MM)));
 
 export function SiteNoticePrintPage({ fields }: { fields: NoticeFields }) {
   const address = `공사 주소 – ${fields.address}`;
   const period = `공사 기간 – ${fields.period || BLANK_PERIOD}`;
-  const noise = `소음 예상일 - ${fields.noisyDays || BLANK_NOISE}`;
+  // The form starts this line with three spaces.
+  const noise = `   소음 예상일 - ${fields.noisyDays || BLANK_NOISE}`;
   const scope = `공사 범위 - ${fields.works}`;
   const scopePt = scopeSize(scope);
   return (
@@ -101,42 +143,47 @@ export function SiteNoticePrintPage({ fields }: { fields: NoticeFields }) {
           공사 안내문
         </Line>
         {/* The greeting, broken where the form breaks it. */}
-        <Line top={46} height={4.6} size={13}>
-          공사 기간 동안 이웃분들에게
+        <Line top={46} height={4.6} size={13} style={{ whiteSpace: 'pre' }}>
+          {'공사 기간 동안 이웃분들에게 '}
         </Line>
-        <Line top={52} height={4.6} size={13}>
-          최대한 불편함이 없도록 소음, 분진 등에 관하여
+        <Line top={52} height={4.6} size={13} style={{ whiteSpace: 'pre' }}>
+          {'최대한 불편함이 없도록 소음, 분진 등에 관하여 '}
         </Line>
         <Line top={58.1} height={5.3} size={15} style={{ color: NAVY }}>
-          <span style={{ textDecoration: 'underline', textUnderlineOffset: '0.8mm', textDecorationThickness: '0.3mm' }}>철저히 관리하며 안전하고 신속하게 진행하도록 하겠습니다.</span>
+          <span style={UNDERLINE}>철저히 관리하며 안전하고 신속하게 진행하도록 하겠습니다.</span>
         </Line>
-        <Line top={64.8} height={4.6} size={13}>
-          양해 부탁드리며 댁내에 항상 행복함이 있기를 기원합니다. 감사합니다.
+        <Line top={64.8} height={4.6} size={13} style={{ whiteSpace: 'pre' }}>
+          {' 양해 부탁드리며 댁내에 항상 행복함이 있기를 기원합니다. 감사합니다.'}
         </Line>
         {/* The site, the 공정표 period and the 철거 days. */}
-        <Line top={78.9} height={6.4} size={fitSize(address, 18, 170)}>
+        <Line top={78.9} height={6.4} size={fitSize(address, 18, 180)}>
           공사 주소 –{' '}
-          <span style={{ textDecoration: 'underline', textUnderlineOffset: '0.8mm' }}>{fields.address}</span>
+          <span style={UNDERLINE}>
+            <Gapped text={fields.address} />
+          </span>
         </Line>
         <Line top={90.5} height={6.3} size={fitSize(period, 18, 180)} style={{ color: NAVY, whiteSpace: 'pre' }}>
-          {period}
+          <Gapped text={period} />
         </Line>
-        <Line top={103.8} height={6.3} size={fitSize(noise, 18, 170)} style={{ color: RED, whiteSpace: 'pre' }}>
-          {noise}
+        <Line top={103.8} height={6.3} size={fitSize(noise, 18, 180)} style={{ color: RED, whiteSpace: 'pre' }}>
+          <Gapped text={noise} />
         </Line>
-        <div
-          style={{
-            position: 'absolute',
-            left: `${105 - SCOPE_ROOM_MM / 2}mm`,
-            top: '119.7mm',
-            width: `${SCOPE_ROOM_MM}mm`,
-            fontSize: `${scopePt}pt`,
-            lineHeight: '6.5mm',
-            textAlign: 'center',
-            wordBreak: 'keep-all',
-          }}
-        >
-          {scope}
+        {/* Its first line's letters top at 119.7mm, as on the form; hung from the top, its larger layout ends well up the page. */}
+        <div className="notice-line" style={{ top: `${119.7 - (SCOPE_LINE_MM - scopePt * PT_MM) / 2}mm`, alignItems: 'flex-start' }}>
+          <div
+            className="notice-text"
+            style={{
+              transformOrigin: '50% 0',
+              width: scaledMm(SCOPE_ROOM_MM),
+              fontSize: `${scopePt * GLYPH_SCALE}pt`,
+              lineHeight: scaledMm(SCOPE_LINE_MM),
+              textAlign: 'center',
+              whiteSpace: 'normal',
+              wordBreak: 'keep-all',
+            }}
+          >
+            <Gapped text={scope} />
+          </div>
         </div>
         <Line top={147.1} height={5.7} size={16}>
           담당자 - 대표 김현종 010 6346 3882
@@ -149,7 +196,7 @@ export function SiteNoticePrintPage({ fields }: { fields: NoticeFields }) {
         </Line>
         <Line top={264.5} height={6} size={17}>
           <span style={{ background: '#D3D3D3', whiteSpace: 'pre' }}>
-            인테리어 문의 <span style={{ textDecoration: 'underline' }}>031 381 0489</span> /실장 현정민 <span style={{ textDecoration: 'underline' }}>010 8346 3882</span>
+            인테리어 문의 <span style={UNDERLINE}>031 381 0489</span> /실장 현정민 <span style={UNDERLINE}>010 8346 3882</span>
           </span>
         </Line>
       </div>
