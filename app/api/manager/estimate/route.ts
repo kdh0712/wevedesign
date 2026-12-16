@@ -33,6 +33,7 @@ import { commonOptionsForSave, sanitizeCommonOptions } from '../../../lib/estima
 import { normalizeOverheadRate, overheadAmount } from '../../../lib/estimate-overhead';
 import { normalizeContractTerms } from '../../../lib/contract-document';
 import { normalizeNoticeTerms } from '../../../lib/site-notice';
+import { normalizeServiceItems } from '../../../lib/estimate-service-items';
 import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm } from '../../../lib/purchase-forms';
 import { estimateLineAmount } from '../../../lib/estimate-reference';
 import {
@@ -207,7 +208,7 @@ const sitesGroq = `*[_type == "officeSite" && !defined(deletedAt)] | order(creat
   }`;
 const estimateProjection = `{
     _id, siteId, siteTitle, customerName, versionType, versionLabel, linesJson, workLinesJson, scheduleJson, holidaysJson, constructionStartDate, overheadRate,
-    purchaseOrdersJson, purchaseOrderTemplatesJson, extraItemsJson, contractJson, noticeJson, legacyWorkbooksJson, legacyWorkbooksCompressedJson,
+    purchaseOrdersJson, purchaseOrderTemplatesJson, extraItemsJson, contractJson, noticeJson, serviceItemsJson, legacyWorkbooksJson, legacyWorkbooksCompressedJson,
     customerEstimateTotal, executionCostTotal, marginAmount, marginRate,
     estimateExecutionCostTotal, estimatedMarginAmount, estimatedMarginRate,
     actualExecutionCostTotal, actualMarginAmount, actualMarginRate, additionalCostTotal,
@@ -464,6 +465,8 @@ async function saveEstimate(body: Record<string, unknown>, request: Request) {
     contractJson: JSON.stringify(normalizeContractTerms(body.contractTerms)),
     // 서류 출력 → 공사안내문's typed 공사 내용 and 소음이 심한 날 (app/lib/site-notice.ts).
     noticeJson: JSON.stringify(normalizeNoticeTerms(body.noticeTerms)),
+    // 서류 출력 → 세부내역서's 서비스 항목, listed after its 총합계 without amounts (app/lib/estimate-service-items.ts).
+    serviceItemsJson: JSON.stringify(normalizeServiceItems(body.serviceItems)),
     ...legacyWorkbookFields,
     customerEstimateTotal: totals.customerEstimateTotal,
     executionCostTotal: totals.executionCostTotal,

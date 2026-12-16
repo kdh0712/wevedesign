@@ -78,6 +78,8 @@ import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
+import { ServiceItemsPanel } from './service-items-panel';
+import { normalizeServiceItems, type ServiceItem } from '../../lib/estimate-service-items';
 import { PurchaseFormEditor, PurchaseFormPrintPage, makePurchaseFormId } from './purchase-forms';
 import { DocumentGroup } from './document-group';
 import { ScheduleSmsDialog } from './schedule-sms-dialog';
@@ -301,6 +303,8 @@ type SiteEstimate = {
   contractJson?: string;
   // 서류 출력 → 공사안내문's typed 공사 내용 and 소음이 심한 날 (app/lib/site-notice.ts); missing on older versions.
   noticeJson?: string;
+  // 서류 출력 → 세부내역서's 서비스 항목 (app/lib/estimate-service-items.ts); missing on older versions.
+  serviceItemsJson?: string;
   legacyWorkbooksJson?: string;
   customerEstimateTotal?: number;
   executionCostTotal?: number;
@@ -385,7 +389,10 @@ type DetailPrintRow =
   | { type: 'overhead'; key: string; amount: number; rate: number }
   | { type: 'total'; key: string; amount: number }
   // The 부가세 포함 세부내역서 closes with 총합계 (부가세 포함): the 총합계 plus its 세액.
-  | { type: 'vatTotal'; key: string; amount: number };
+  | { type: 'vatTotal'; key: string; amount: number }
+  // 서비스 항목 after the totals, without amounts (app/lib/estimate-service-items.ts): the '서비스 항목' title, then one per item.
+  | { type: 'serviceHeader'; key: string }
+  | { type: 'service'; key: string; item: ServiceItem };
 
 const SESSION_EXPIRED_MESSAGE = '로그인이 만료되었습니다. 다시 로그인해 주세요.';
 const MATERIAL_SETTINGS_UNAVAILABLE_MESSAGE = '견적 DB 설정(견적 카테고리·자재 순서)을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.';
@@ -730,6 +737,8 @@ export default function EstimateWorkspacePage() {
   const [contractTerms, setContractTerms] = useState<ContractTerms>(emptyContractTerms);
   // 공사안내문's 공사 내용 and 소음이 심한 날 when typed over the 공정표 (서류 출력 → 공사안내문).
   const [noticeTerms, setNoticeTerms] = useState<NoticeTerms>(emptyNoticeTerms);
+  // 세부내역서's 서비스 항목 as typed (rows without a 품명 too); printed and saved through normalizeServiceItems.
+  const [serviceItems, setServiceItems] = useState<ServiceItem[]>([]);
   const [editingExtraItemId, setEditingExtraItemId] = useState('');
   const [legacyWorkSites, setLegacyWorkSites] = useState<LegacyWorkSite[]>([]);
   const [selectedLegacyWorkSiteId, setSelectedLegacyWorkSiteId] = useState('');
@@ -1045,8 +1054,8 @@ export default function EstimateWorkspacePage() {
   // Unsaved-change tracking: the load effects bump snapshotRequest after filling the editor from a saved version,
   // and the snapshot taken on that render becomes the "saved" state to compare against.
   const editorSnapshot = useMemo(
-    () => JSON.stringify({ versionType, versionLabel, memo, lines, workLines, schedule, purchaseOrders, purchaseOrderTemplatePresets, extraItems, contractTerms, noticeTerms, holidays, constructionStartDate, overheadRate }),
-    [constructionStartDate, contractTerms, noticeTerms, extraItems, holidays, lines, memo, overheadRate, purchaseOrderTemplatePresets, purchaseOrders, schedule, versionLabel, versionType, workLines],
+    () => JSON.stringify({ versionType, versionLabel, memo, lines, workLines, schedule, purchaseOrders, purchaseOrderTemplatePresets, extraItems, contractTerms, noticeTerms, serviceItems, holidays, constructionStartDate, overheadRate }),
+    [constructionStartDate, contractTerms, noticeTerms, serviceItems, extraItems, holidays, lines, memo, overheadRate, purchaseOrderTemplatePresets, purchaseOrders, schedule, versionLabel, versionType, workLines],
   );
   const legacySnapshot = useMemo(() => JSON.stringify(legacyWorkSites), [legacyWorkSites]);
   const hasUnsavedChanges = Boolean(savedSnapshot && (savedSnapshot.editor !== editorSnapshot || savedSnapshot.legacy !== legacySnapshot));
@@ -1245,6 +1254,7 @@ export default function EstimateWorkspacePage() {
     setExtraItems(hydrateExtraItems(parseJson<Partial<ExtraItem>[]>(estimate?.extraItemsJson, [])));
     setContractTerms(normalizeContractTerms(parseJson<unknown>(estimate?.contractJson, null)));
     setNoticeTerms(normalizeNoticeTerms(parseJson<unknown>(estimate?.noticeJson, null)));
+    setServiceItems(normalizeServiceItems(estimate?.serviceItemsJson));
     setPurchaseItemDraft(emptyPurchaseOrderItem());
     setEditingPurchaseItemId('');
     setExtraItemDraft(emptyExtraItem());
@@ -1607,6 +1617,7 @@ export default function EstimateWorkspacePage() {
           extraItems,
           contractTerms,
           noticeTerms,
+          serviceItems: normalizeServiceItems(serviceItems),
           legacyWorkSites,
           holidays,
           constructionStartDate,
@@ -2131,6 +2142,7 @@ export default function EstimateWorkspacePage() {
     setExtraItems(copyCurrent && extraItems.some((item) => item.name || item.spec || item.vendorName) ? cloneExtraItems(extraItems) : []);
     setContractTerms(copyCurrent ? normalizeContractTerms(contractTerms) : emptyContractTerms());
     setNoticeTerms(copyCurrent ? normalizeNoticeTerms(noticeTerms) : emptyNoticeTerms());
+    setServiceItems(copyCurrent ? normalizeServiceItems(serviceItems) : []);
     const nextLegacyWorkSites = copyCurrent ? cloneLegacyWorkSites(legacyWorkSites) : [];
     setLegacyWorkSites(nextLegacyWorkSites);
     setSelectedLegacyWorkSiteId(nextLegacyWorkSites[0]?.id || '');
@@ -2283,8 +2295,12 @@ export default function EstimateWorkspacePage() {
         customerName: selectedSite?.customerName || '',
         dateText: new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date()),
         versionLabel,
-        // The workbook stays 부가세 별도, so it never gets the 부가세 포함 closing row.
-        rows: [...detail.groups.flat(), ...detail.tail].filter((row): row is Exclude<DetailPrintRow, { type: 'vatTotal' }> => row.type !== 'vatTotal'),
+        // The workbook stays 부가세 별도, so it never gets the 부가세 포함 closing row; 서비스 항목 (detail.service) are
+        // left out of it for now.
+        rows: [...detail.groups.flat(), ...detail.tail].filter(
+          (row): row is Exclude<DetailPrintRow, { type: 'vatTotal' | 'serviceHeader' | 'service' }> =>
+            row.type !== 'vatTotal' && row.type !== 'serviceHeader' && row.type !== 'service',
+        ),
         unnamedAmount: lines.filter((line) => !line.name).reduce((sum, line) => sum + estimateLineAmount(line, line.customerUnitPrice), 0),
       });
       const book = XLSX.utils.book_new();
@@ -4839,6 +4855,7 @@ export default function EstimateWorkspacePage() {
                 )}
               </div>
               {isEstimateDocumentView && <VatModeSwitch value={vatMode} onChange={setVatMode} className="mt-5" />}
+              {documentView === 'detail' && <ServiceItemsPanel items={serviceItems} onChange={setServiceItems} />}
               {isNoticeView && (
                 <SiteNoticePanel
                   terms={noticeTerms}
@@ -4912,6 +4929,7 @@ export default function EstimateWorkspacePage() {
                       detailPreviewPageIndex={documentDetailPageIndex}
                       onDetailPageCount={setDetailPageCount}
                       vatMode={vatMode}
+                      serviceItems={serviceItems}
                     />
                   )}
                   {documentView === 'detail' && detailPageCount > 1 && (
@@ -5636,6 +5654,7 @@ export default function EstimateWorkspacePage() {
           notice={noticeDocumentFields}
           vatMode={vatMode}
           onVatModeChange={setVatMode}
+          serviceItems={serviceItems}
           onClose={() => setIsDocumentBatchOpen(false)}
         />
       )}
@@ -5844,6 +5863,7 @@ function DocumentBatchPrintModal({
   notice,
   vatMode = 'excluded',
   onVatModeChange,
+  serviceItems = [],
   onClose,
 }: {
   // scheduleOnly: the 공정 달력 tab's '달력 출력' window (only the 공정표 and its options).
@@ -5867,6 +5887,8 @@ function DocumentBatchPrintModal({
   // 서류 출력's 부가세 switch, shared: the window shows it too while a 표지, 갑지 or 세부내역서 is picked.
   vatMode?: VatMode;
   onVatModeChange?: (mode: VatMode) => void;
+  // The 세부내역서's 서비스 항목, listed after its 총합계.
+  serviceItems?: ServiceItem[];
   onClose: () => void;
 }) {
   const [selectedKeys, setSelectedKeys] = useState<string[]>(scheduleOnly ? ['schedule'] : ['cover', 'summary', 'detail']);
@@ -6034,7 +6056,7 @@ function DocumentBatchPrintModal({
           {selectedKeys.map((key) => {
             if (key === 'cover') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="cover" unwrap vatMode={vatMode} />;
             if (key === 'summary') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="summary" unwrap vatMode={vatMode} />;
-            if (key === 'detail') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="detail" unwrap vatMode={vatMode} />;
+            if (key === 'detail') return <LandscapeEstimateDocumentPreview key={key} site={site} lines={lines} totals={totals} versionLabel={versionLabel} view="detail" unwrap vatMode={vatMode} serviceItems={serviceItems} />;
             if (key === 'schedule') return <SchedulePrintPages key={key} sheets={scheduleSheets} tasks={scheduleTasks} holidays={holidaySet} startDate={startDate} site={site} />;
             if (key === 'extras') return <ExtraItemsPrintPage key={key} items={extraItems} site={site} />;
             if (key === 'contract') return contract ? <ContractPrintPages key={key} fields={contract.fields} stampUrl={contract.stampUrl} /> : null;
@@ -7339,6 +7361,7 @@ function LandscapeEstimateDocumentPreview({
   unwrap = false,
   onDetailPageCount,
   vatMode = 'excluded',
+  serviceItems = [],
 }: {
   site?: Site;
   lines: EstimateLine[];
@@ -7350,8 +7373,10 @@ function LandscapeEstimateDocumentPreview({
   onDetailPageCount?: (count: number) => void;
   // 부가세 포함: 세액 beside every amount and totals that include it (app/lib/estimate-vat.ts); 별도 prints as always.
   vatMode?: VatMode;
+  // 서비스 항목 (app/lib/estimate-service-items.ts): listed after the 세부내역서's 총합계 without amounts.
+  serviceItems?: ServiceItem[];
 }) {
-  const { pages: detailPages, measurer: detailMeasurer } = useDetailPrintPages(lines, totals, view === 'detail', vatMode);
+  const { pages: detailPages, measurer: detailMeasurer } = useDetailPrintPages(lines, totals, view === 'detail', vatMode, serviceItems);
   const withVat = vatMode === 'included';
   const documentTotal = vatTotal(totals.customerEstimateTotal, vatMode);
   // The 견적 금액 at the head of the 표지 and the 갑지 drops everything below 10,000원; the 갑지 table keeps the exact won.
@@ -7574,6 +7599,13 @@ const detailCellTextWidth = (column: number, paddingX = 24, withVat = false) =>
 // The printed height of a row: one text line, plus a line for each wrap of its longest 품명, 규격 or 공사 name.
 function detailRowHeight(row: DetailPrintRow, withVat = false): number {
   if (row.type === 'total' || row.type === 'vatTotal') return DETAIL_LAYOUT.total;
+  if (row.type === 'service') {
+    const lines = Math.max(
+      estimateTextLines(row.item.name, detailCellTextWidth(0, 24, withVat), 14),
+      estimateTextLines(row.item.spec, detailCellTextWidth(1, 24, withVat), 14),
+    );
+    return DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line;
+  }
   if (row.type === 'group') {
     const lines = estimateTextLines(`${row.groupIndex + 1}. ${row.category}`, detailCellTextWidth(0, 24, withVat), 14.5);
     return DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line;
@@ -7590,7 +7622,8 @@ function detailRowHeight(row: DetailPrintRow, withVat = false): number {
   return Math.max(DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line, noteHeight);
 }
 
-type DetailRows = { groups: DetailPrintRow[][]; tail: DetailPrintRow[] };
+// service: the 서비스 항목 rows after the tail (none when no item has a 품명); the Excel export leaves them out.
+type DetailRows = { groups: DetailPrintRow[][]; tail: DetailPrintRow[]; service: DetailPrintRow[] };
 
 // The 세부내역서 pages, split by each row's printed height: measured on an unseen copy of the rows laid out at print size
 // (DetailRowMeasurer, only while measure is on), estimated (detailRowHeight) for rows not measured yet. The estimate
@@ -7600,12 +7633,14 @@ function useDetailPrintPages(
   totals: Pick<ReturnType<typeof calculateTotals>, 'customerEstimateTotal' | 'overheadAmount' | 'overheadRate'>,
   measure: boolean,
   vatMode: VatMode = 'excluded',
+  serviceItems: ServiceItem[] = [],
 ) {
   const withVat = vatMode === 'included';
-  const detail = useMemo(() => buildEstimateDetailRows(lines, totals, vatMode), [lines, totals, vatMode]);
+  const detail = useMemo(() => buildEstimateDetailRows(lines, totals, vatMode, serviceItems), [lines, totals, vatMode, serviceItems]);
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
   const pages = useMemo(
-    () => paginateByHeight(detail.groups, detail.tail, measuredHeightOr(heights, (row: DetailPrintRow) => detailRowHeight(row, withVat)), DETAIL_PAGE_CAPACITY_PX),
+    () =>
+      paginateByHeight(detail.groups, detail.tail, measuredHeightOr(heights, (row: DetailPrintRow) => detailRowHeight(row, withVat)), DETAIL_PAGE_CAPACITY_PX, undefined, detail.service),
     [detail, heights, withVat],
   );
   return { pages, measurer: measure ? <DetailRowMeasurer rows={detail} withVat={withVat} onMeasure={setHeights} /> : null };
@@ -7629,7 +7664,7 @@ function DetailRowMeasurer({
 }) {
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const allRows = useMemo(() => [...rows.groups.flat(), ...rows.tail], [rows]);
+  const allRows = useMemo(() => [...rows.groups.flat(), ...rows.tail, ...rows.service], [rows]);
   useEffect(() => setHost(document.body), []);
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -7808,6 +7843,36 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1, withVat = fa
         <td className="border border-[#111] px-3 py-1"></td>
         <td className="border border-[#111] px-3 py-1"></td>
         {vatCell()}
+        <td className="border border-[#111] px-3 py-1"></td>
+      </tr>
+    );
+  }
+
+  if (row.type === 'serviceHeader') {
+    return (
+      <tr key={row.key} data-detail-row={row.key} className="font-semibold">
+        <td className="border border-[#111] px-3 py-1">서비스 항목</td>
+        <td className="border border-[#111] px-3 py-1"></td>
+        <td className="border border-[#111] px-3 py-1"></td>
+        <td className="border border-[#111] px-3 py-1"></td>
+        <td className="border border-[#111] px-3 py-1" colSpan={withVat ? 3 : 2}></td>
+        <td className="border border-[#111] px-3 py-1"></td>
+      </tr>
+    );
+  }
+
+  // A 서비스 항목: no 단가, 금액 or 세액, the merged cell says 서비스.
+  if (row.type === 'service') {
+    const { item } = row;
+    return (
+      <tr key={row.key} data-detail-row={row.key}>
+        <td className="border border-[#111] px-3 py-1">{item.name}</td>
+        <td className="border border-[#111] px-3 py-1 text-center">{item.spec}</td>
+        <td className="border border-[#111] px-3 py-1 text-center">{item.unit}</td>
+        <td className="border border-[#111] px-3 py-1 text-right">{item.quantity ? formatPlainNumber(item.quantity) : ''}</td>
+        <td className="border border-[#111] px-3 py-1 text-center font-semibold text-[#1d6d7b]" colSpan={withVat ? 3 : 2}>
+          서비스
+        </td>
         <td className="border border-[#111] px-3 py-1"></td>
       </tr>
     );
@@ -8928,6 +8993,7 @@ function buildEstimateDetailRows(
   lines: EstimateLine[],
   totals: Pick<ReturnType<typeof calculateTotals>, 'customerEstimateTotal' | 'overheadAmount' | 'overheadRate'>,
   vatMode: VatMode = 'excluded',
+  serviceItems: ServiceItem[] = [],
 ): DetailRows {
   // A 품명 set to 세부내역서에서 한 줄로 is one line here, and a line's 세부내역서 표시 its own 품명/규격/단위/수량
   // (detailDocumentLines); the amounts stay the same.
@@ -8967,7 +9033,12 @@ function buildEstimateDetailRows(
     { type: 'total', key: 'detail-total', amount: totals.customerEstimateTotal },
     ...(vatMode === 'included' ? [{ type: 'vatTotal' as const, key: 'detail-vat-total', amount: vatTotal(totals.customerEstimateTotal, vatMode) }] : []),
   ];
-  return { groups, tail };
+  // 서비스 항목 with a 품명, after the totals; none means no rows at all.
+  const services = normalizeServiceItems(serviceItems);
+  const service: DetailPrintRow[] = services.length
+    ? [{ type: 'serviceHeader', key: 'detail-service-header' }, ...services.map((item, index): DetailPrintRow => ({ type: 'service', key: `detail-service-${index}`, item }))]
+    : [];
+  return { groups, tail, service };
 }
 
 // Whether the DB panel's category buttons were left unfolded (remembered with the panels, ESTIMATE_PANELS_STORAGE_KEY).
