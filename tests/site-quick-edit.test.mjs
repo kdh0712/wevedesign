@@ -18,7 +18,7 @@ const customer = (extra = {}) => ({ _id: 'c1', name: '승이', phone: '010-8895-
 
 test('siteQuickEditFields starts from the site and its customer', () => {
   assert.deepEqual(siteQuickEditFields(site(), customer()), {
-    title: '당동 무지개마을 210동 1002호', siteType: '아파트', address: '', status: '견적', memo: '',
+    title: '당동 무지개마을 210동 1002호', siteType: '아파트', area: '', address: '', status: '견적', memo: '',
     customerName: '승이', customerPhone: '010-8895-1855', separatePhone: false, sitePhone: '010-8895-1855',
   });
 });
@@ -65,6 +65,16 @@ test('siteQuickEditPlan sends only the site fields that changed (review finding:
   assert.deepEqual(siteQuickEditPlan(site(), customer(), start(), fields, { syncOthers: true, otherCount: 1 }), {
     site: { id: 's1', data: { title: '당동 210동 1002호', address: '군포시 당동' } },
   });
+});
+
+test('siteQuickEditPlan saves the 평수 as a number, and only when it changed', () => {
+  const withArea = site({ area: '32' });
+  const areaStart = siteQuickEditFields(withArea, customer());
+  assert.equal(areaStart.area, '32');
+  assert.deepEqual(siteQuickEditPlan(withArea, customer(), areaStart, { ...areaStart, area: '32평' }, { syncOthers: true, otherCount: 0 }), { site: { id: 's1', data: {} } });
+  assert.deepEqual(siteQuickEditPlan(withArea, customer(), areaStart, { ...areaStart, area: ' 34.5평 ' }, { syncOthers: true, otherCount: 0 }), { site: { id: 's1', data: { area: '34.5' } } });
+  assert.deepEqual(siteQuickEditPlan(withArea, customer(), areaStart, { ...areaStart, area: '' }, { syncOthers: true, otherCount: 0 }), { site: { id: 's1', data: { area: '' } } });
+  assert.deepEqual(siteQuickEditPlan(withArea, customer(), areaStart, { ...areaStart, area: '30평대' }, { syncOthers: true, otherCount: 0 }), { error: '평수는 숫자로 넣어 주세요. 예: 32' });
 });
 
 test('siteQuickEditPlan with nothing changed has nothing to save', () => {

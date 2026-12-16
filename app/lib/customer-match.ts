@@ -196,6 +196,7 @@ export function customerDeleteBlockedMessage(total: number, trashed: number): st
 export type SiteFormValues = {
   title: string;
   siteType: string;
+  area: string;
   address: string;
   status: string;
   memo: string;

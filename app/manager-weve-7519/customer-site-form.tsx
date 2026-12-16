@@ -16,6 +16,7 @@ import { FieldError, focusField, invalidFieldClass } from './field-error';
 import type { Customer, Site } from './office-types';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
 import { followStoredStatus, statusToSave } from '../lib/site-form-status';
+import { normalizeSiteArea } from '../lib/site-area';
 
 export type SaveOfficeRecord = (type: 'customer' | 'site', data: Record<string, unknown>, id?: string) => Promise<{ _id?: string } | null>;
 
@@ -32,6 +33,7 @@ function initialFields(site: Site | undefined, linked: Customer | undefined): Si
   return {
     title: site?.title || '',
     siteType: site?.siteType || '아파트',
+    area: site?.area || '',
     address: site?.address || '',
     status: site?.status || '상담중',
     memo: site?.memo || '',
@@ -106,14 +108,15 @@ export function CustomerSiteForm({
   const separateAtOpen = useRef(Boolean(site && linkedAtOpen && isSeparatePhone(site.customerPhone, linkedAtOpen.phone)));
   const savingRef = useRef(false);
   // The field a save was refused for: marked under the field (the toast says it too) and focused.
-  const [problem, setProblem] = useState<{ field: 'title' | 'customer'; text: string } | null>(null);
+  const [problem, setProblem] = useState<{ field: 'title' | 'customer' | 'area'; text: string } | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const customerFieldRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
-  const refuse = (field: 'title' | 'customer', text: string) => {
+  const refuse = (field: 'title' | 'customer' | 'area', text: string) => {
     setError(text);
     setProblem({ field, text });
-    focusField((field === 'title' ? titleRef : customerFieldRef).current);
+    focusField((field === 'title' ? titleRef : field === 'area' ? areaRef : customerFieldRef).current);
   };
   // The customer before "다른 고객으로 바꾸기", restored by [취소].
   const beforeChoosing = useRef<PickedCustomer | null>(null);
@@ -143,6 +146,7 @@ export function CustomerSiteForm({
 
   const set = (patch: Partial<SiteFields>) => {
     if ('title' in patch && problem?.field === 'title') setProblem(null);
+    if ('area' in patch && problem?.field === 'area') setProblem(null);
     setFields((value) => ({ ...value, ...patch }));
   };
 
@@ -188,6 +192,11 @@ export function CustomerSiteForm({
       refuse('title', '현장명을 입력해 주세요.');
       return;
     }
+    const area = normalizeSiteArea(fields.area);
+    if ('error' in area) {
+      refuse('area', area.error);
+      return;
+    }
     setProblem(null);
 
     savingRef.current = true;
@@ -199,6 +208,7 @@ export function CustomerSiteForm({
       const data: Record<string, unknown> = {
         title: fields.title.trim(),
         siteType: fields.siteType,
+        area: area.value,
         address: fields.address.trim(),
         memo: fields.memo.trim(),
       };
@@ -352,16 +362,35 @@ export function CustomerSiteForm({
             </label>
             {problem?.field === 'title' && <FieldError id={errorId} text={problem.text} />}
           </div>
-          <label className={label}>
-            현장 종류
-            <select className={input} value={fields.siteType} onChange={(event) => set({ siteType: event.target.value })} disabled={busy}>
-              {(SITE_TYPES.includes(fields.siteType) ? SITE_TYPES : [...SITE_TYPES, fields.siteType]).map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </label>
+          {/* 평수 beside 현장 종류: the 갑지 prints it as '평형: 32평' (app/lib/site-area.ts). */}
+          <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-start gap-2">
+            <label className={label}>
+              현장 종류
+              <select className={input} value={fields.siteType} onChange={(event) => set({ siteType: event.target.value })} disabled={busy}>
+                {(SITE_TYPES.includes(fields.siteType) ? SITE_TYPES : [...SITE_TYPES, fields.siteType]).map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="grid content-start gap-1">
+              <label className={label}>
+                평수
+                <input
+                  ref={areaRef}
+                  className={problem?.field === 'area' ? `${input} ${invalidFieldClass}` : input}
+                  value={fields.area}
+                  onChange={(event) => set({ area: event.target.value })}
+                  placeholder="예: 32"
+                  disabled={busy}
+                  aria-invalid={problem?.field === 'area' || undefined}
+                  aria-describedby={problem?.field === 'area' ? errorId : undefined}
+                />
+              </label>
+              {problem?.field === 'area' && <FieldError id={errorId} text={problem.text} />}
+            </div>
+          </div>
         </div>
         <label className={label}>
           주소

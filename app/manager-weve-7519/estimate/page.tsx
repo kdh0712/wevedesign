@@ -65,6 +65,7 @@ import { COLLAPSED_CATEGORY_CHIPS, visibleCategoryChips } from '../../lib/catego
 import { DEFAULT_OVERHEAD_RATE, initialOverheadRate, normalizeOverheadRate, overheadAmount, overheadLabel } from '../../lib/estimate-overhead';
 import { vatAmount, vatModeLabel, vatTotal, type VatMode } from '../../lib/estimate-vat';
 import { headlineAmount } from '../../lib/estimate-headline-amount';
+import { siteAreaLabel } from '../../lib/site-area';
 import { EstimateSitePicker } from './site-picker';
 import { ToolbarMenu } from './toolbar-menu';
 import { normalizeReceiptId } from '../../lib/site-receipts';
@@ -99,6 +100,8 @@ type Site = {
   customerName?: string;
   customerPhone?: string;
   siteType?: string;
+  // 평수 (현장 정보), printed on the 갑지 as '평형: 32평'.
+  area?: string;
   address?: string;
   status?: string;
   memo?: string;
@@ -7456,17 +7459,20 @@ function LandscapeEstimateDocumentPreview({
               <div className="grid grid-cols-[145px_1fr] gap-x-4 text-sm leading-[22px]">
                 <span>{today}</span>
                 <span>{customerAddress}</span>
-                <span>{site?.siteType ? `${site.siteType}` : ''}</span>
+                <span>{site?.siteType || ''}</span>
                 <span>{customerName} 님 귀하</span>
+                {/* As on the paper form: the site's 평수 (현장 정보), left out for a site without one. */}
+                <span>{siteAreaLabel(site?.area)}</span>
+                <span>아래와 같이 견적합니다.</span>
               </div>
               <div className="mt-2 grid grid-cols-[145px_1fr] border-t border-[#111] pt-2 text-sm">
                 <div className="text-center text-base font-semibold leading-6">
                   <p>합계금액</p>
                   <p className="text-sm font-normal">{vatModeLabel(vatMode)}</p>
                 </div>
-                <div className="flex items-end justify-between gap-4 font-semibold">
-                  <span>일금&nbsp;&nbsp; {estimateAmountText} 원정</span>
-                  <span>({formatWonAmount(headlineTotal)})</span>
+                <div className="flex items-end gap-3 font-semibold">
+                  <span>₩ {formatPlainNumber(headlineTotal)}</span>
+                  <span>(일금 {estimateAmountText} 원정)</span>
                 </div>
               </div>
             </div>
