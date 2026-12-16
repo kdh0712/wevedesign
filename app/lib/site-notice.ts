@@ -1,7 +1,7 @@
-// 공사안내문 (서류 출력 → 공사안내문): the notice put up for the neighbours, made from the company's form (공사안내문.docx)
-// with its yellow blanks filled from the site and the 공정표. 공사 내용 is picked from the 견적서's 공사 (and typed on after
-// them) and 소음이 심한 날 starts from the 공정표 and can be typed over, on the 서류 출력 tab (saved on the estimate version
-// as noticeJson). Pure, so the tests load it directly.
+// 공사안내문 (서류 출력 → 공사안내문): the notice put up for the neighbours, made from the company's form (공사 안내문.docx)
+// with its values filled from the site and the 공정표. 공사 범위 is picked from the 견적서's 공사 (and typed on after them)
+// and 소음 예상일 starts from the 공정표 and can be typed over, on the 서류 출력 tab (saved on the estimate version as
+// noticeJson). Pure, so the tests load it directly.
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -10,26 +10,20 @@ const dateParts = (key: string) => {
   return match ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) } : null;
 };
 
-// The 동·호 of the site name for the heading ('105동 2402호') and the 호 alone for the 세대 lines ('2402호'); a name without
-// them (a house, a shop) is used whole for both.
-export function siteUnitParts(siteName: unknown): { unit: string; ho: string } {
-  const name = typeof siteName === 'string' ? siteName.trim() : '';
-  const both = /(\d+)\s*동\s*(\d+)\s*호/.exec(name);
-  if (both) return { unit: `${both[1]}동 ${both[2]}호`, ho: `${both[2]}호` };
-  const hoOnly = /(\d+)\s*호/.exec(name);
-  if (hoOnly) return { unit: `${hoOnly[1]}호`, ho: `${hoOnly[1]}호` };
-  return { unit: name, ho: name };
-}
+const pad = (value: number) => String(value).padStart(2, '0');
+const dayNumber = (parts: { year: number; month: number; day: number }) => Date.UTC(parts.year, parts.month - 1, parts.day) / 86_400_000;
 
-// 2026년 12월 3일~27년 1월 2일, as the form writes it: the second date drops the century when the year changes and the
-// year when it does not.
+// 공사 기간 as the form writes it: 2026/12/22 – 2027/01/23 (실공사일 총 33일간), the days counted from the first to the
+// last on the calendar, both included. Only a start: 2026/12/22 –. No start: blank.
 export function noticePeriodText(start: string, end: string): string {
   const from = dateParts(start);
   if (!from) return '';
-  const head = `${from.year}년 ${from.month}월 ${from.day}일~`;
+  const head = `${from.year}/${pad(from.month)}/${pad(from.day)} –`;
   const to = dateParts(end);
   if (!to) return head;
-  return to.year === from.year ? `${head}${to.month}월 ${to.day}일` : `${head}${String(to.year).slice(-2)}년 ${to.month}월 ${to.day}일`;
+  const range = `${head} ${to.year}/${pad(to.month)}/${pad(to.day)}`;
+  const days = dayNumber(to) - dayNumber(from) + 1;
+  return days >= 1 ? `${range} (실공사일 총 ${days}일간)` : range;
 }
 
 // skipWeekends: the task does not work on Saturday or Sunday (spec 2026-12-06-schedule-weekends-vendor-fields).
@@ -47,7 +41,7 @@ export function noticeWorkName(category: unknown): string {
 
 export type NoticeEstimateLine = { category?: unknown; process?: unknown; name?: unknown };
 
-// The 공사 to pick 공사 내용 from: those of the 견적서 갑지 (lines with a 품명, by 카테고리 or else 공정), in order, each once.
+// The 공사 to pick 공사 범위 from: those of the 견적서 갑지 (lines with a 품명, by 카테고리 or else 공정), in order, each once.
 export function estimateWorkNames(lines: readonly NoticeEstimateLine[]): string[] {
   const names = lines
     .filter((line) => text(line.name))
@@ -61,7 +55,8 @@ export function toggleWorkPick(picks: readonly string[], name: string): string[]
   return picks.includes(name) ? picks.filter((pick) => pick !== name) : [...picks, name];
 }
 
-// 공사 내용 as printed: the picked 공사, then what was typed after them, a comma and a space between.
+// 공사 범위 as picked and typed: the picked 공사, then what was typed after them, a comma and a space between (printed
+// with 등 after it, noticeScopeText).
 export function noticeWorksText({ workPicks, workExtra }: { workPicks: readonly string[]; workExtra: string }): string {
   const extra = workExtra.replace(/^[\s,]+/, '').trim();
   return [...workPicks, extra].filter(Boolean).join(', ');
@@ -79,7 +74,7 @@ const isWeekendKey = (key: string) => {
   return weekday === 0 || weekday === 6;
 };
 
-// 소음이 심한 날: every day of a 공정표 task whose name holds 철거, without the 공정표 holidays (the days the work skips)
+// 소음 예상일: every day of a 공정표 task whose name holds 철거, without the 공정표 holidays (the days the work skips)
 // and, for a task that skips weekends, without Saturdays and Sundays.
 // tasks carry their end as the 공정표 draws it (moved past holidays and skipped weekends).
 export function demolitionDays(tasks: readonly NoticeTask[], holidays: Iterable<string>): string[] {
@@ -98,47 +93,29 @@ export function demolitionDays(tasks: readonly NoticeTask[], holidays: Iterable<
   return [...days].sort();
 }
 
-// 12월 3, 4, 7일 — month by month: 12월 30, 31일, 1월 2일.
-export function formatNoticeDays(days: readonly string[]): string {
-  const months: Array<{ month: number; days: number[] }> = [];
-  for (const key of [...days].sort()) {
-    const parts = dateParts(key);
-    if (!parts) continue;
-    const last = months[months.length - 1];
-    if (last && last.month === parts.month) last.days.push(parts.day);
-    else months.push({ month: parts.month, days: [parts.day] });
-  }
-  return months.map((group) => `${group.month}월 ${group.days.join(', ')}일`).join(', ');
+// 소음 예상일 as the form writes it: the first to the last 철거 day, 12/22 ~12/24 철거 (강소음); one day alone, 12/22 철거
+// (강소음); no 철거, blank.
+export function noticeNoiseText(days: readonly string[]): string {
+  const sorted = days.filter((key) => dateParts(key)).sort();
+  if (!sorted.length) return '';
+  const short = (key: string) => {
+    const parts = dateParts(key)!;
+    return `${pad(parts.month)}/${pad(parts.day)}`;
+  };
+  const first = short(sorted[0]);
+  const last = short(sorted[sorted.length - 1]);
+  return `${sorted.length > 1 && last !== first ? `${first} ~${last}` : first} 철거 (강소음)`;
 }
 
-// The 소음이 심한 날 text in pieces, the day numbers (before 일) bold as on the form.
-export function noisyDaysParts(value: string): Array<{ text: string; bold: boolean }> {
-  const parts: Array<{ text: string; bold: boolean }> = [];
-  let rest = value;
-  const pattern = /(\d[\d,\s]*?)(?=일)/;
-  for (let match = pattern.exec(rest); match; match = pattern.exec(rest)) {
-    if (match.index > 0) parts.push({ text: rest.slice(0, match.index), bold: false });
-    parts.push({ text: match[1], bold: true });
-    rest = rest.slice(match.index + match[1].length);
-    // The 일 itself (and what follows up to the next number) is plain.
-    const plain = /^일[^\d]*/.exec(rest);
-    if (plain) {
-      parts.push({ text: plain[0], bold: false });
-      rest = rest.slice(plain[0].length);
-    }
-  }
-  if (rest) parts.push({ text: rest, bold: false });
-  // Neighbouring plain pieces are one.
-  return parts.reduce<Array<{ text: string; bold: boolean }>>((merged, part) => {
-    const last = merged[merged.length - 1];
-    if (last && !last.bold && !part.bold) last.text += part.text;
-    else merged.push({ ...part });
-    return merged;
-  }, []);
+// 공사 범위 as printed: what was picked and typed, ending with 등 (once).
+export function noticeScopeText(works: string): string {
+  const value = works.trim();
+  if (!value) return '';
+  return /등$/.test(value) ? value : `${value} 등`;
 }
 
-// Set on the 서류 출력 tab: the 공사 picked for 공사 내용 (in the order picked) and what was typed after them, and the
-// 소음이 심한 날 typed over the 공정표 (null follows the 공정표).
+// Set on the 서류 출력 tab: the 공사 picked for 공사 범위 (in the order picked) and what was typed after them, and the
+// 소음 예상일 typed over the 공정표 (null follows the 공정표).
 export type NoticeTerms = { workPicks: string[]; workExtra: string; noisyDays: string | null };
 
 export function emptyNoticeTerms(): NoticeTerms {
@@ -151,12 +128,13 @@ export function normalizeNoticeTerms(value: unknown): NoticeTerms {
   const picks = Array.isArray(source.workPicks)
     ? [...new Set(source.workPicks.map((pick) => text(pick).slice(0, 40)).filter(Boolean))].slice(0, 40)
     : [];
-  // Saved before the picks (a typed 공사 내용 as works): kept as the typed part.
+  // Saved before the picks (a typed 공사 범위 as works): kept as the typed part.
   const extra = typed(source.workExtra) ?? (Array.isArray(source.workPicks) ? null : typed(source.works));
   return { workPicks: picks, workExtra: extra ?? '', noisyDays: typed(source.noisyDays) };
 }
 
-export type NoticeFields = { unit: string; ho: string; period: string; works: string; noisyDays: string };
+// address: the site name whole (래미안슈르 306동 505호).
+export type NoticeFields = { address: string; period: string; works: string; noisyDays: string };
 
 export function noticeFields({
   siteName,
@@ -174,12 +152,10 @@ export function noticeFields({
   holidays: Iterable<string>;
   terms: NoticeTerms;
 }): NoticeFields {
-  const { unit, ho } = siteUnitParts(siteName);
   return {
-    unit,
-    ho,
+    address: siteName.trim(),
     period: noticePeriodText(scheduleStart, scheduleEnd),
-    works: noticeWorksText(terms),
-    noisyDays: terms.noisyDays ?? formatNoticeDays(demolitionDays(tasks, holidays)),
+    works: noticeScopeText(noticeWorksText(terms)),
+    noisyDays: terms.noisyDays ?? noticeNoiseText(demolitionDays(tasks, holidays)),
   };
 }

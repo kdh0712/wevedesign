@@ -463,7 +463,7 @@ async function saveEstimate(body: Record<string, unknown>, request: Request) {
     extraItemsJson: JSON.stringify(extraItems),
     // 서류 출력 → 계약서's 계약 조건, in the shape app/lib/contract-document.ts reads back.
     contractJson: JSON.stringify(normalizeContractTerms(body.contractTerms)),
-    // 서류 출력 → 공사안내문's typed 공사 내용 and 소음이 심한 날 (app/lib/site-notice.ts).
+    // 서류 출력 → 공사안내문's typed 공사 범위 and 소음 예상일 (app/lib/site-notice.ts).
     noticeJson: JSON.stringify(normalizeNoticeTerms(body.noticeTerms)),
     // 서류 출력 → 세부내역서's 서비스 항목, listed after its 총합계 without amounts (app/lib/estimate-service-items.ts).
     serviceItemsJson: JSON.stringify(normalizeServiceItems(body.serviceItems)),

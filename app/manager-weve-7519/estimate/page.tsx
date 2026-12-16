@@ -85,7 +85,7 @@ import { DocumentGroup } from './document-group';
 import { ScheduleSmsDialog } from './schedule-sms-dialog';
 import { PurchaseStartCards } from './purchase-start-cards';
 import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm, purchaseDocumentTitle, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
-import { demolitionDays, emptyNoticeTerms, estimateWorkNames, formatNoticeDays, normalizeNoticeTerms, noticeFields, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
+import { demolitionDays, emptyNoticeTerms, estimateWorkNames, normalizeNoticeTerms, noticeFields, noticeNoiseText, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
 import { batchDocumentName, printFileTitle, printSiteName, printWithFileName } from '../../lib/print-file-name';
 import { REFERENCE_NOTE, documentNote, estimateLineAmount, isReferenceLine } from '../../lib/estimate-reference';
@@ -301,7 +301,7 @@ type SiteEstimate = {
   extraItemsJson?: string;
   // 서류 출력 → 계약서's 계약 조건 (app/lib/contract-document.ts); missing on versions saved before it existed.
   contractJson?: string;
-  // 서류 출력 → 공사안내문's typed 공사 내용 and 소음이 심한 날 (app/lib/site-notice.ts); missing on older versions.
+  // 서류 출력 → 공사안내문's typed 공사 범위 and 소음 예상일 (app/lib/site-notice.ts); missing on older versions.
   noticeJson?: string;
   // 서류 출력 → 세부내역서's 서비스 항목 (app/lib/estimate-service-items.ts); missing on older versions.
   serviceItemsJson?: string;
@@ -735,7 +735,7 @@ export default function EstimateWorkspacePage() {
   const [extraItemDraft, setExtraItemDraft] = useState<ExtraItem>(() => emptyExtraItem());
   // 계약 조건 of this version for the printed 계약서 (서류 출력 → 계약서).
   const [contractTerms, setContractTerms] = useState<ContractTerms>(emptyContractTerms);
-  // 공사안내문's 공사 내용 and 소음이 심한 날 when typed over the 공정표 (서류 출력 → 공사안내문).
+  // 공사안내문's 공사 범위 and 소음 예상일 when typed over the 공정표 (서류 출력 → 공사안내문).
   const [noticeTerms, setNoticeTerms] = useState<NoticeTerms>(emptyNoticeTerms);
   // 세부내역서's 서비스 항목 as typed (rows without a 품명 too); printed and saved through normalizeServiceItems.
   const [serviceItems, setServiceItems] = useState<ServiceItem[]>([]);
@@ -912,7 +912,7 @@ export default function EstimateWorkspacePage() {
     terms: contractTerms,
     today: contractToday,
   });
-  // The 공사안내문's values: 동·호 from the site name, the 공정표 period, task names and 철거 days (site-notice.ts).
+  // The 공사안내문's values: the site name, the 공정표 period, task names and 철거 days (site-notice.ts).
   const noticeTasks = calendarTasks.map((item) => ({ name: item.task.name, startDate: item.startDate, endDate: item.endDate, skipWeekends: item.skipWeekends }));
   const noticeDocumentFields = noticeFields({
     siteName: selectedSite?.title || selectedSite?.address || '',
@@ -4861,7 +4861,7 @@ export default function EstimateWorkspacePage() {
                   terms={noticeTerms}
                   onChange={setNoticeTerms}
                   estimateWorks={estimateWorkNames(lines)}
-                  autoNoisyDays={formatNoticeDays(demolitionDays(noticeTasks, holidays))}
+                  autoNoisyDays={noticeNoiseText(demolitionDays(noticeTasks, holidays))}
                 />
               )}
               {isContractView && (
