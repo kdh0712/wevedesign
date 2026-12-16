@@ -23,6 +23,8 @@ export type Site = {
   customerId?: string;
   consultationId?: string;
   siteType?: string;
+  // 평수 as a number in text ('32', '32.5'); the 갑지 prints '평형: 32평' (app/lib/site-area.ts).
+  area?: string;
   address?: string;
   status?: string;
   memo?: string;

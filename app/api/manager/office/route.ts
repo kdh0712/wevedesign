@@ -100,7 +100,7 @@ const query = `{
     _id, name, phone, chatRoomUrl, siteType, address, status, memo, contractAlimtalkSentAt, createdAt
   },
   "sites": *[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...200] {
-    _id, title, customerName, customerPhone, customerId, consultationId, siteType, address, status, memo, createdAt
+    _id, title, customerName, customerPhone, customerId, consultationId, siteType, area, address, status, memo, createdAt
   },
   "estimates": *[_type == "siteEstimate" && !defined(deletedAt)] | order(updatedAt desc, _updatedAt desc)[0...300] {
     _id, siteId, siteTitle, customerName, versionType, versionLabel, customerEstimateTotal, executionCostTotal, marginAmount, marginRate, estimateExecutionCostTotal, estimatedMarginAmount, estimatedMarginRate, additionalCostTotal, linesJson, scheduleJson, holidaysJson, updatedAt, createdAt
@@ -726,6 +726,7 @@ async function readSiteForQuickEdit(request: Request, session: Parameters<typeof
       _id: id,
       title: text(stored.title),
       siteType: text(stored.siteType),
+      area: text(stored.area),
       address: text(stored.address),
       status: text(stored.status),
       memo: text(stored.memo),

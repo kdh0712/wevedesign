@@ -2,12 +2,15 @@
 // customer's name and number, saved the way the 고객·현장 tab saves them. Pure; its only import is a relative .ts module, so
 // Node tests can load this file directly.
 import { isSeparatePhone, pickSitesToSync, type MatchSite } from './customer-match.ts';
+import { normalizeSiteArea } from './site-area.ts';
 
-export type QuickEditSite = MatchSite & { siteType?: string; memo?: string };
+export type QuickEditSite = MatchSite & { siteType?: string; area?: string; memo?: string };
 export type QuickEditCustomer = { _id: string; name?: string; phone?: string };
 export type SiteQuickEditFields = {
   title: string;
   siteType: string;
+  // 평수 as typed ('32', '32평'); saved as a number (app/lib/site-area.ts).
+  area: string;
   address: string;
   status: string;
   memo: string;
@@ -31,6 +34,7 @@ export function siteQuickEditFields(site: QuickEditSite, customer: QuickEditCust
   return {
     title: text(site.title),
     siteType: text(site.siteType) || '아파트',
+    area: text(site.area),
     address: text(site.address),
     status: text(site.status) || '상담중',
     memo: text(site.memo),
@@ -68,6 +72,9 @@ export function siteQuickEditPlan(
   const phone = fields.customerPhone.trim();
   // Only a customer being changed needs a name: one saved without (old data) does not block a site-only save.
   if (customerChanged && !name) return { error: '고객 이름을 입력해 주세요.' };
+  const area = normalizeSiteArea(fields.area);
+  if ('error' in area) return { error: area.error };
+  const startArea = normalizeSiteArea(start.area);
 
   const data: Record<string, string> = {};
   for (const key of ['title', 'address', 'memo'] as const) {
@@ -76,6 +83,7 @@ export function siteQuickEditPlan(
   for (const key of ['siteType', 'status'] as const) {
     if (fields[key] !== start[key]) data[key] = fields[key];
   }
+  if (area.value !== ('value' in startArea ? startArea.value : start.area.trim())) data.area = area.value;
   const ownNumberChanged = fields.separatePhone !== start.separatePhone || (fields.separatePhone && fields.sitePhone.trim() !== start.sitePhone.trim());
   if (customer && (customerChanged || ownNumberChanged)) {
     data.customerName = name;

@@ -223,7 +223,14 @@ export function SiteEditDialog({
           <p className="text-sm font-bold text-[#273541]">현장</p>
           <div className="grid gap-2.5 sm:grid-cols-2">
             {textField('title', '현장명 *', { placeholder: '예: 평촌 어바인퍼스트 101동' })}
-            {selectField('siteType', '현장 종류', SITE_TYPES)}
+            {/* 평수 beside 현장 종류: the 갑지 prints it as '평형: 32평' (app/lib/site-area.ts). */}
+            <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+              {selectField('siteType', '현장 종류', SITE_TYPES)}
+              <label className={LABEL}>
+                평수
+                <input value={fields.area} onChange={(event) => set({ area: event.target.value })} placeholder="예: 32" disabled={busy} className={`${INPUT} ${tone(changed('area'))}`} />
+              </label>
+            </div>
           </div>
           {textField('address', '주소')}
           {selectField('status', '상태', SITE_STATUSES)}

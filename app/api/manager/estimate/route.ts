@@ -204,7 +204,7 @@ const materialSettingsProjection = '{estimateCategoriesJson, estimateItemsJson, 
 
 // Sites and vendors in the 휴지통 (deletedAt set) stay out of the estimate workspace.
 const sitesGroq = `*[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...300] {
-    _id, title, customerName, customerPhone, customerId, consultationId, siteType, address, status, memo, createdAt
+    _id, title, customerName, customerPhone, customerId, consultationId, siteType, area, address, status, memo, createdAt
   }`;
 const estimateProjection = `{
     _id, siteId, siteTitle, customerName, versionType, versionLabel, linesJson, workLinesJson, scheduleJson, holidaysJson, constructionStartDate, overheadRate,
