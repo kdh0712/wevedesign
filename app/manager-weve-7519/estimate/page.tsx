@@ -390,7 +390,8 @@ type DetailPrintRow =
   | { type: 'total'; key: string; amount: number }
   // The 부가세 포함 세부내역서 closes with 총합계 (부가세 포함): the 총합계 plus its 세액.
   | { type: 'vatTotal'; key: string; amount: number }
-  // 서비스 항목 after the totals, without amounts (app/lib/estimate-service-items.ts): the '서비스 항목' title, then one per item.
+  // 참고 사항 (saved as 서비스 항목) after the totals, without amounts (app/lib/estimate-service-items.ts): the '참고 사항'
+  // title, then one per item.
   | { type: 'serviceHeader'; key: string }
   | { type: 'service'; key: string; item: ServiceItem };
 
@@ -7600,9 +7601,12 @@ const detailCellTextWidth = (column: number, paddingX = 24, withVat = false) =>
 function detailRowHeight(row: DetailPrintRow, withVat = false): number {
   if (row.type === 'total' || row.type === 'vatTotal') return DETAIL_LAYOUT.total;
   if (row.type === 'service') {
+    // The 표시 문구 spans the 단가 to 세액 columns.
+    const noteWidth = (DETAIL_TABLE_WIDTH_PX * detailColumnPercent(withVat).slice(4, withVat ? 7 : 6).reduce((sum, percent) => sum + percent, 0)) / 100 - 25;
     const lines = Math.max(
       estimateTextLines(row.item.name, detailCellTextWidth(0, 24, withVat), 14),
       estimateTextLines(row.item.spec, detailCellTextWidth(1, 24, withVat), 14),
+      estimateTextLines(row.item.note, noteWidth, 14),
     );
     return DETAIL_LAYOUT.row + (lines - 1) * DETAIL_LAYOUT.line;
   }
@@ -7851,7 +7855,7 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1, withVat = fa
   if (row.type === 'serviceHeader') {
     return (
       <tr key={row.key} data-detail-row={row.key} className="font-semibold">
-        <td className="border border-[#111] px-3 py-1">서비스 항목</td>
+        <td className="border border-[#111] px-3 py-1">참고 사항</td>
         <td className="border border-[#111] px-3 py-1"></td>
         <td className="border border-[#111] px-3 py-1"></td>
         <td className="border border-[#111] px-3 py-1"></td>
@@ -7861,7 +7865,7 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1, withVat = fa
     );
   }
 
-  // A 서비스 항목: no 단가, 금액 or 세액, the merged cell says 서비스.
+  // A 참고 사항: no 단가, 금액 or 세액; the merged cell holds its 표시 문구 (서비스 unless typed otherwise).
   if (row.type === 'service') {
     const { item } = row;
     return (
@@ -7871,7 +7875,7 @@ function renderDetailPrintRow(row: DetailPrintRow, nameRowSpan = 1, withVat = fa
         <td className="border border-[#111] px-3 py-1 text-center">{item.unit}</td>
         <td className="border border-[#111] px-3 py-1 text-right">{item.quantity ? formatPlainNumber(item.quantity) : ''}</td>
         <td className="border border-[#111] px-3 py-1 text-center font-semibold text-[#1d6d7b]" colSpan={withVat ? 3 : 2}>
-          서비스
+          {item.note}
         </td>
         <td className="border border-[#111] px-3 py-1"></td>
       </tr>
