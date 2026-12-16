@@ -23,3 +23,13 @@ sees them, but they are not priced and must not touch any amount. With none, the
 
 - A separate list in the 서류 tab (picked): what the user asked for; amounts and cost untouched.
 - A 견적서 line marked 서비스 in its 비고 (like 참고사항): would tie into 실행/발주 cost, but is entered in the 견적서 tab.
+
+## Change (2026-12-16): 참고 사항, 표시 문구, popup
+
+- The user renamed it: the 세부내역서 title row and the panel say 참고 사항 (the saved field stays `serviceItemsJson`).
+- Each item has a 표시 문구 (`note`, up to 100 characters) printed in the merged 단가·금액 (·세액) cell in place of the
+  fixed 서비스: new rows start with 서비스, items saved before read as 서비스, a cleared one prints blank. The input
+  suggests 서비스, 무상, 별도, 고객 지급 and takes anything typed.
+- The list is typed in a popup so the left panel stays short: the panel shows up to 3 items (품명 … 표시 문구), '외 N개'
+  and one button; the popup (Escape or the backdrop closes it, 취소/적용) holds the table and [+ 참고 사항 추가], opens
+  with a blank row when there is nothing yet, and [적용] keeps the rows with a 품명.

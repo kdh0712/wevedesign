@@ -14,7 +14,7 @@ const MAX_TEXT = 100;
 const PREVIEW_COUNT = 3;
 const NOTE_SUGGESTIONS = ['서비스', '무상', '별도', '고객 지급'];
 const inputClass = 'w-full min-w-0 rounded-md border border-[#d5dde2] bg-white px-2 py-1.5 outline-none focus:border-[#38a9bd]';
-const GRID = 'grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_3.5rem_4.5rem_minmax(0,1fr)_1.75rem] items-center gap-1.5';
+const GRID = 'grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_3.5rem_4.5rem_minmax(0,1.4fr)_1.75rem] items-center gap-2';
 
 function newServiceId() {
   return `service-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -81,7 +81,9 @@ function ServiceItemsDialog({ items, onApply, onClose }: { items: ServiceItem[];
     setDraft((current) => [...current, item]);
     setFocusId(item.id);
   };
+  // Rows left without a 품명 are dropped on [적용]; said only once some row has one, so a fresh popup stays quiet.
   const unnamed = draft.filter((item) => !item.name.trim()).length;
+  const named = draft.length - unnamed;
 
   return (
     <div
@@ -103,7 +105,7 @@ function ServiceItemsDialog({ items, onApply, onClose }: { items: ServiceItem[];
             <span>품명</span>
             <span>규격</span>
             <span className="text-center">단위</span>
-            <span className="text-right">수량</span>
+            <span className="pr-1 text-right">수량</span>
             <span>표시 문구</span>
             <span />
           </div>
@@ -160,7 +162,7 @@ function ServiceItemsDialog({ items, onApply, onClose }: { items: ServiceItem[];
         )}
 
         <div className="mt-5 flex items-center justify-between gap-2">
-          <p className="text-xs text-[#8a979f]">{unnamed ? `품명이 빈 줄 ${unnamed}개는 빠져요. ` : ''}적용한 뒤 견적을 저장하면 함께 저장됩니다.</p>
+          <p className="text-xs text-[#8a979f]">{unnamed && named ? `품명이 빈 줄 ${unnamed}개는 빠져요. ` : ''}적용한 뒤 견적을 저장하면 함께 저장됩니다.</p>
           <div className="flex shrink-0 gap-2">
             <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] px-4 py-2 text-sm font-semibold text-[#4d5d66]">
               취소
