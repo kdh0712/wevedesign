@@ -27,8 +27,10 @@ export function estimateTextLines(text: string, widthPx: number, fontPx: number)
 
 // Packs rows onto pages of the given height. Each group (a 공사: its header row, lines and 소계) starts on a new page unless
 // its first rows (up to keepTogether) fit together, so a page never ends on a lone 공사 title. tail (공과잡비 and 총합계)
-// follows the last group and stays on one page. A row taller than a whole page still gets a page of its own.
-export function paginateByHeight<T>(groups: T[][], tail: T[], heightOf: (row: T) => number, capacity: number, keepTogether = 4): T[][] {
+// follows the last group and stays on one page. trailing (the 서비스 항목 rows) follows the tail and flows onto the next
+// page, its first row (the '서비스 항목' title) kept with the one after it. A row taller than a whole page still gets a page
+// of its own.
+export function paginateByHeight<T>(groups: T[][], tail: T[], heightOf: (row: T) => number, capacity: number, keepTogether = 4, trailing: T[] = []): T[][] {
   const pages: T[][] = [];
   let page: T[] = [];
   let used = 0;
@@ -61,6 +63,13 @@ export function paginateByHeight<T>(groups: T[][], tail: T[], heightOf: (row: T)
     used = 0;
   }
   tail.forEach(place);
+  const trailingLead = trailing.slice(0, 2).reduce((sum, row) => sum + heightOf(row), 0);
+  if (page.length > 0 && trailing.length > 0 && used + trailingLead > capacity) {
+    pages.push(page);
+    page = [];
+    used = 0;
+  }
+  trailing.forEach(place);
   if (page.length > 0) pages.push(page);
   return pages;
 }

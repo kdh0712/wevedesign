@@ -110,3 +110,22 @@ test('sameRowHeights: a new measurement only counts when a row changed by half a
   assert.equal(sameRowHeights(a, new Map([['x', 29]])), false);
   assert.equal(sameRowHeights(a, new Map([['x', 29], ['z', 49]])), false);
 });
+
+// 서비스 항목 (spec docs/superpowers/specs/2026-12-16-detail-service-items-design.md): rows after the totals that flow on.
+test('paginateByHeight puts trailing rows after the tail, flowing onto the next page', () => {
+  assert.deepEqual(paginateByHeight([['g', 'a', 's']], ['t'], ten, 60, 4, ['h', 'x', 'y', 'z']), [
+    ['g', 'a', 's', 't', 'h', 'x'],
+    ['y', 'z'],
+  ]);
+});
+
+test('the first trailing row keeps its next one with it, else both start a new page', () => {
+  assert.deepEqual(paginateByHeight([['g', 'a', 's']], ['t'], ten, 50, 4, ['h', 'x']), [
+    ['g', 'a', 's', 't'],
+    ['h', 'x'],
+  ]);
+});
+
+test('no trailing rows changes nothing', () => {
+  assert.deepEqual(paginateByHeight([['g', 'a', 's']], ['t'], ten, 40, 4, []), [['g', 'a', 's', 't']]);
+});
