@@ -20,6 +20,7 @@ import {
   formatContractDate,
   koreanAmount,
   normalizeContractTerms,
+  signatureName,
 } from '../app/lib/contract-document.ts';
 
 test('the four payments keep the contract wording: 계약금 10%, 착수금·중도금·잔금 30%', () => {
@@ -444,4 +445,12 @@ test('withContractTotal: a 총 공사금액 typed in the panel, 계약금~잔금
   // 별도: the estimate amount is the automatic one.
   assert.equal(withContractTotal(emptyContractTerms(), 21_040_536, 21_040_536).total, null);
   assert.equal(withContractTotal(emptyContractTerms(), 21_040_536, -5).total, 0);
+});
+
+test('signatureName spaces a Korean name out letter by letter, as 대표: 김 현 종 is, and leaves any other name as typed', () => {
+  assert.equal(signatureName('강민정'), '강 민 정');
+  assert.equal(signatureName(' 남궁 민수 '), '남 궁 민 수');
+  assert.equal(signatureName('John Kim'), 'John Kim');
+  assert.equal(signatureName('(주)위브'), '(주)위브');
+  assert.equal(signatureName(''), '');
 });

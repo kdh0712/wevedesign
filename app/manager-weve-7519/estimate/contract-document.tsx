@@ -12,6 +12,7 @@ import {
   contractRoundingUnit,
   contractTotalOf,
   normalizeContractTerms,
+  signatureName,
   switchContractVat,
   withContractTotal,
   type ContractFields,
@@ -236,7 +237,7 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
         <span style={{ fontFamily: BATANG }}>{'고  객  '}</span>
         {sp(`주 소: ${fields.customerAddress}`)}
       </p>
-      <p style={{ textIndent: '67mm' }}>{sp(`성 명: ${fields.customerName}  (인)`)}</p>
+      <p style={{ textIndent: '67mm' }}>{sp(`성 명: ${signatureName(fields.customerName)}  (인)`)}</p>
       <Gap />
       <p style={{ textIndent: '45.9mm' }}>{sp('시행사  주 소: 경기도  의왕시 오리나무1길 12 1층')}</p>
       <p style={{ textIndent: '67mm' }}>{'상 호: 위 브 디 자 인'}</p>
