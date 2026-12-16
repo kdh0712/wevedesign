@@ -7398,7 +7398,7 @@ function LandscapeEstimateDocumentPreview({
             <p className="mt-3 border-b-[6px] border-[#bfbfbf] pb-3 text-right text-lg">견적 표지</p>
             <table className="mt-3 w-full border-collapse text-lg">
               <tbody>
-                <DocumentCoverLine label="고객명" value={`${customerAddress} · ${customerName} 귀하`} side={customerPhone ? `(연락처: ${customerPhone})` : ''} />
+                <DocumentCoverLine label="고객명" value={`${customerName} 귀하`} side={customerPhone ? `(연락처: ${customerPhone})` : ''} />
                 <DocumentCoverLine label="공사명" value={constructionTitle} side={`발행일 : ${today}`} />
                 <DocumentCoverLine label="견적금액" value={`일금 ${estimateAmountText} 원정`} side={`${formatWonAmount(headlineTotal)} ${vatModeLabel(vatMode)}`} strong />
               </tbody>

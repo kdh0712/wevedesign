@@ -199,6 +199,13 @@ export function koreanAmount(value: unknown): string {
     .join('');
 }
 
+// The customer's name on the contract's 성 명 line, spaced out letter by letter like the 시행사's 대표: 김 현 종 (강민정 →
+// 강 민 정). Only an all-Korean name is spaced; any other (English, a company with a mark) prints as typed.
+export function signatureName(name: string): string {
+  const letters = name.replace(/\s+/g, '');
+  return /^[가-힣]+$/.test(letters) ? [...letters].join(' ') : name.trim();
+}
+
 // The contract page puts a quarter-em gap wherever Hangul meets a digit or a Latin letter ("2026년" reads "2026 년"),
 // as Word does with its Asian/Latin spacing on; this splits a text at those places.
 export function autospaceParts(text: string): string[] {
