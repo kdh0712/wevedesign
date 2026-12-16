@@ -7470,7 +7470,8 @@ function LandscapeEstimateDocumentPreview({
                   <p>합계금액</p>
                   <p className="text-sm font-normal">{vatModeLabel(vatMode)}</p>
                 </div>
-                <div className="flex items-end gap-3 font-semibold">
+                {/* The number first, as on the 계약서; the words in brackets keep to the right end of the rule above. */}
+                <div className="flex items-end justify-between gap-4 font-semibold">
                   <span>₩ {formatPlainNumber(headlineTotal)}</span>
                   <span>(일금 {estimateAmountText} 원정)</span>
                 </div>
