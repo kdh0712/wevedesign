@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { noisyDaysParts, noticeWorksText, toggleWorkPick, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
+import { noticeScopeText, noticeWorksText, toggleWorkPick, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 
-// 서류 출력 → 공사안내문: the company's notice for the neighbours (공사안내문.docx) as one A4 portrait page. Every box sits
-// where the Word file puts it (positions in mm from the page's top-left, read from the file): the orange frame, the heading
-// between two lines, the greeting, the divider, the label pills with their values, the red 소음이 심한 날 line and the closing
-// line under the frame. The yellow highlight only marked the blanks and is not printed (app/lib/site-notice.ts fills them).
+// 서류 출력 → 공사안내문: the company's notice for the neighbours (공사 안내문.docx, 2026-12-16) as one A4 portrait page.
+// Every line sits where the Word file puts it (positions in mm from the page's top-left, read from the file): the orange
+// rounded frame round the page (pulled in to the printable area), the heading, the greeting, 공사 주소·기간 and the red
+// 소음 예상일 (app/lib/site-notice.ts fills them), 공사 범위, 담당자, the office photo (public/notice-office.jpg) and the
+// 문의 line.
 
-const FONT = "'Malgun Gothic', '맑은 고딕', 'Apple SD Gothic Neo', sans-serif";
-const ORANGE = '#C55A11';
+// The form's fonts (Windows): the heading in 굴림체, the rest in 바탕체.
+const TITLE_FONT = "'GulimChe', '굴림체', 'Gulim', '굴림', 'Malgun Gothic', sans-serif";
+const BODY_FONT = "'BatangChe', '바탕체', 'Batang', '바탕', serif";
+const FRAME = '#E97132';
+const NAVY = '#153D63';
 const RED = '#EE0000';
 
 const pageStyle = `
@@ -22,11 +26,19 @@ const pageStyle = `
     background: white;
     color: #000;
     overflow: hidden;
-    font-family: ${FONT};
+    font-family: ${BODY_FONT};
   }
   .notice-page .notice-sheet { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
-  /* Centred on the page (105mm): 12mm to 198mm, the printable width, so nothing spills past the page margins. */
-  .notice-page .notice-line { position: absolute; left: 12mm; width: 186mm; text-align: center; white-space: nowrap; }
+  /* Centred on the page (105mm): 12mm to 198mm, the printable width, so nothing spills past the page margins. A line
+     that is still too long spills out on both sides alike rather than off to the right. */
+  .notice-page .notice-line { position: absolute; left: 12mm; width: 186mm; display: flex; justify-content: center; white-space: nowrap; }
+  /* The photo's soft edges (Word's 부드러운 가장자리). */
+  .notice-page .notice-photo {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 6mm, #000 calc(100% - 6mm), transparent), linear-gradient(to bottom, transparent, #000 6mm, #000 calc(100% - 6mm), transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent, #000 6mm, #000 calc(100% - 6mm), transparent), linear-gradient(to bottom, transparent, #000 6mm, #000 calc(100% - 6mm), transparent);
+    mask-composite: intersect;
+  }
   @media print {
     /* The @page margins (10mm 12mm) already hold the page in: the box is the printable area, and the sheet inside is
        moved back by the margins so the page positions hold. */
@@ -54,129 +66,91 @@ const pageStyle = `
 function Line({ top, height, size, children, style }: { top: number; height: number; size: number; children: ReactNode; style?: CSSProperties }) {
   return (
     <div className="notice-line" style={{ top: `${top}mm`, height: `${height}mm`, lineHeight: `${height}mm`, fontSize: `${size}pt`, ...style }}>
-      {children}
+      <span>{children}</span>
     </div>
   );
 }
 
-// The rows of the list: a pill on the left (30.6mm) and its value (73.2mm), centred on the same line.
-const ROWS: Array<{ label: string; center: number; key: 'period' | 'ho' | 'works' | 'company' | 'phone' }> = [
-  { label: '공사 기간', center: 165.25, key: 'period' },
-  { label: '공사 세대', center: 180.05, key: 'ho' },
-  { label: '공사 내용', center: 195.2, key: 'works' },
-  { label: '공사 업체', center: 210.2, key: 'company' },
-  { label: '연 락 처', center: 225.3, key: 'phone' },
-];
+// 바탕체 and 굴림체 are fixed-width: a Korean letter is 1em, anything else half. A line longer than the room is set smaller
+// so it stays inside the frame, down to 9pt (the room is kept short of the frame: browsers set the text up to 6% wider).
+const PT_MM = 25.4 / 72;
+const emsOf = (value: string) => [...value].reduce((sum, char) => sum + (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(char) ? 1 : 0.5), 0);
+const fitSize = (value: string, size: number, roomMm: number) => Math.max(9, Math.min(size, roomMm / (Math.max(1, emsOf(value)) * PT_MM)));
 
-// About how many ems the value holds at 14pt (73.2mm to 192mm, inside the frame); a longer 공사 내용 is set smaller, down to
-// 7pt (shorten it on the 서류 출력 tab when that is still too long).
-const VALUE_EMS = 24;
-const emsOf = (value: string) => [...value].reduce((sum, char) => sum + (/[가-힣ㄱ-ㅎ]/.test(char) ? 1 : 0.55), 0);
-const valueSize = (value: string) => Math.max(7, Math.min(14, (14 * VALUE_EMS) / Math.max(1, emsOf(value))));
+// Left for writing in by hand when the 공정표 has no dates or no 철거.
+const BLANK_PERIOD = '      /     /      –      /     /     ';
+const BLANK_NOISE = '     /     ~     /     ';
 
-// The blank left for the handwritten date when the 공정표 has no 철거.
-const BLANK_DAYS = '      월      일';
+// 공사 범위 wraps onto as many as three lines centred in 172mm (between the words), set smaller past that.
+const SCOPE_ROOM_MM = 172;
+const scopeSize = (value: string) => Math.max(9, Math.min(14, (SCOPE_ROOM_MM * 3 * 0.92) / (Math.max(1, emsOf(value)) * PT_MM)));
 
 export function SiteNoticePrintPage({ fields }: { fields: NoticeFields }) {
-  const values: Record<(typeof ROWS)[number]['key'], string> = {
-    period: fields.period,
-    ho: fields.ho,
-    works: fields.works,
-    company: '위브디자인',
-    phone: '010-6346-3882',
-  };
-  const days = fields.noisyDays || BLANK_DAYS;
+  const address = `공사 주소 – ${fields.address}`;
+  const period = `공사 기간 – ${fields.period || BLANK_PERIOD}`;
+  const noise = `소음 예상일 - ${fields.noisyDays || BLANK_NOISE}`;
+  const scope = `공사 범위 - ${fields.works}`;
+  const scopePt = scopeSize(scope);
   return (
     <section className="notice-page">
       <style>{pageStyle}</style>
       <div className="notice-sheet">
-        {/* The frame. */}
-        <div style={{ position: 'absolute', left: '11.9mm', top: '16.4mm', width: '185mm', height: '235.7mm', border: `1pt solid ${ORANGE}`, borderRadius: '8mm', boxSizing: 'border-box' }} />
-        {/* The heading between two orange lines. */}
-        <div style={{ position: 'absolute', left: '55.8mm', top: '25.3mm', width: '93.9mm', borderTop: '1pt solid #ED7D31' }} />
-        <div style={{ position: 'absolute', left: '56mm', top: '40.1mm', width: '93.9mm', borderTop: '1pt solid #ED7D31' }} />
-        <Line top={29.3} height={8.2} size={18}>
-          <b>{fields.unit}</b> 인테리어 공사
-        </Line>
-        <Line top={48.6} height={14.5} size={32} style={{ fontWeight: 700 }}>
-          공 사 안 내 문
+        {/* The frame: a rounded box round the whole page. */}
+        <div style={{ position: 'absolute', left: '12.5mm', top: '10.5mm', width: '185mm', height: '273.5mm', border: `0.75pt solid ${FRAME}`, borderRadius: '25.5mm', boxSizing: 'border-box' }} />
+        <Line top={15.1} height={15.9} size={45} style={{ fontFamily: TITLE_FONT }}>
+          공사 안내문
         </Line>
         {/* The greeting, broken where the form breaks it. */}
-        <Line top={70.4} height={7.3} size={16}>
-          안녕하세요. 이웃 여러분.
+        <Line top={46} height={4.6} size={13}>
+          공사 기간 동안 이웃분들에게
         </Line>
-        <Line top={85.4} height={7.3} size={16}>
-          {fields.ho}에서 인테리어 리모델링 공사를 합니다.
+        <Line top={52} height={4.6} size={13}>
+          최대한 불편함이 없도록 소음, 분진 등에 관하여
         </Line>
-        <Line top={100.5} height={7.3} size={16}>
-          공사 기간 동안 이웃분들에게 최대한 불편이 없도록 <span style={{ color: ORANGE }}>소음, 분진 등에</span>
+        <Line top={58.1} height={5.3} size={15} style={{ color: NAVY }}>
+          <span style={{ textDecoration: 'underline', textUnderlineOffset: '0.8mm', textDecorationThickness: '0.3mm' }}>철저히 관리하며 안전하고 신속하게 진행하도록 하겠습니다.</span>
         </Line>
-        <Line top={112.7} height={7.3} size={16}>
-          <span style={{ color: ORANGE }}>관하여 철저히 관리하며 안전하고 신속하게 진행</span>하도록
+        <Line top={64.8} height={4.6} size={13}>
+          양해 부탁드리며 댁내에 항상 행복함이 있기를 기원합니다. 감사합니다.
         </Line>
-        <Line top={124.9} height={7.3} size={16}>
-          하겠습니다.
+        {/* The site, the 공정표 period and the 철거 days. */}
+        <Line top={78.9} height={6.4} size={fitSize(address, 18, 170)}>
+          공사 주소 –{' '}
+          <span style={{ textDecoration: 'underline', textUnderlineOffset: '0.8mm' }}>{fields.address}</span>
         </Line>
-        <Line top={139.9} height={7.3} size={16}>
-          댁내 항상 건강과 행복이 가득하시길 기원합니다. 감사합니다.
+        <Line top={90.5} height={6.3} size={fitSize(period, 18, 180)} style={{ color: NAVY, whiteSpace: 'pre' }}>
+          {period}
         </Line>
-        {/* The divider: a thin yellow bar with pointed ends. */}
-        <svg style={{ position: 'absolute', left: '24.5mm', top: '150.7mm', width: '162.1mm', height: '1.3mm', overflow: 'visible' }} viewBox="0 0 162.1 1.3" preserveAspectRatio="none">
-          <polygon points="0,0.65 0.7,0 161.4,0 162.1,0.65 161.4,1.3 0.7,1.3" fill="#FFD966" stroke="#41719C" strokeWidth="0.3" />
-        </svg>
-        {/* The list: pills and values. */}
-        {ROWS.map((row) => {
-          const value = values[row.key];
-          const size = row.key === 'works' ? valueSize(value) : 14;
-          return (
-            <div key={row.key}>
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '30.6mm',
-                  top: `${row.center - 5.4}mm`,
-                  width: '30mm',
-                  height: '10.8mm',
-                  border: '1pt solid #000',
-                  borderRadius: '999px',
-                  boxSizing: 'border-box',
-                  fontSize: '14pt',
-                  lineHeight: '10mm',
-                  textAlign: 'center',
-                  whiteSpace: 'pre',
-                }}
-              >
-                {row.label}
-              </div>
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '73.2mm',
-                  top: `${row.center - 3.2}mm`,
-                  height: '6.4mm',
-                  lineHeight: '6.4mm',
-                  fontSize: `${size}pt`,
-                  whiteSpace: 'nowrap',
-                  textDecoration: 'underline',
-                  textUnderlineOffset: '0.6mm',
-                }}
-              >
-                {value || ' '}
-              </div>
-            </div>
-          );
-        })}
-        {/* 소음이 심한 날: the 철거 days of the 공정표, the day numbers bold. */}
-        <Line top={237.9} height={6.4} size={14} style={{ color: RED }}>
-          소음이 심한 날{' '}
-          {noisyDaysParts(days).map((part, index) => (
-            <span key={index} style={{ fontWeight: part.bold ? 700 : 400, whiteSpace: 'pre' }}>
-              {part.text}
-            </span>
-          ))}
+        <Line top={103.8} height={6.3} size={fitSize(noise, 18, 170)} style={{ color: RED, whiteSpace: 'pre' }}>
+          {noise}
         </Line>
-        <Line top={258.4} height={9.1} size={20}>
-          이웃분들의 양해 부탁드립니다.
+        <div
+          style={{
+            position: 'absolute',
+            left: `${105 - SCOPE_ROOM_MM / 2}mm`,
+            top: '119.7mm',
+            width: `${SCOPE_ROOM_MM}mm`,
+            fontSize: `${scopePt}pt`,
+            lineHeight: '6.5mm',
+            textAlign: 'center',
+            wordBreak: 'keep-all',
+          }}
+        >
+          {scope}
+        </div>
+        <Line top={147.1} height={5.7} size={16}>
+          담당자 - 대표 김현종 010 6346 3882
+        </Line>
+        {/* The office photo. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="notice-photo" src="/notice-office.jpg" alt="" style={{ position: 'absolute', left: '17.15mm', top: '156.1mm', width: '175.7mm', height: '97.9mm', objectFit: 'cover' }} />
+        <Line top={254.8} height={4.9} size={14}>
+          위브디자인
+        </Line>
+        <Line top={264.5} height={6} size={17}>
+          <span style={{ background: '#D3D3D3', whiteSpace: 'pre' }}>
+            인테리어 문의 <span style={{ textDecoration: 'underline' }}>031 381 0489</span> /실장 현정민 <span style={{ textDecoration: 'underline' }}>010 8346 3882</span>
+          </span>
         </Line>
       </div>
     </section>
@@ -185,8 +159,8 @@ export function SiteNoticePrintPage({ fields }: { fields: NoticeFields }) {
 
 const inputClass = 'min-w-0 rounded-md border border-[#d5dde2] px-2 py-1.5 text-sm outline-none focus:border-[#38a9bd]';
 
-// The 공사안내문 blanks set on the 서류 출력 tab (saved with the estimate version): 공사 내용, picked from the 견적서's 공사 in
-// a popup and typed on after them (blank until picked), and 소음이 심한 날 (the 공정표 철거 days unless typed over).
+// The 공사안내문 blanks set on the 서류 출력 tab (saved with the estimate version): 공사 범위, picked from the 견적서's 공사 in
+// a popup and typed on after them (blank until picked), and 소음 예상일 (the 공정표 철거 days unless typed over).
 export function SiteNoticePanel({
   terms,
   onChange,
@@ -200,27 +174,27 @@ export function SiteNoticePanel({
   autoNoisyDays: string;
 }) {
   const [isPicking, setIsPicking] = useState(false);
-  const works = noticeWorksText(terms);
+  const works = noticeScopeText(noticeWorksText(terms));
   return (
     <div className="mt-5 grid gap-3 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
       <p className="font-bold text-[#171512]">공사안내문 내용</p>
       <div className="grid gap-1">
-        <span className="text-xs font-semibold text-[#60717d]">공사 내용</span>
+        <span className="text-xs font-semibold text-[#60717d]">공사 범위</span>
         <p className={`rounded-md border border-[#d5dde2] bg-white px-2 py-1.5 ${works ? 'text-[#171512]' : 'text-[#8a979f]'}`}>{works || '아직 고르지 않았어요 (빈칸으로 인쇄)'}</p>
         <button
           type="button"
           onClick={() => setIsPicking(true)}
           className="justify-self-start rounded-md border border-[#171512] bg-white px-3 py-1.5 text-xs font-semibold text-[#171512] hover:bg-[#171512] hover:text-white"
         >
-          공사 내용 고르기
+          공사 범위 고르기
         </button>
       </div>
       <label className="grid gap-1">
-        <span className="text-xs font-semibold text-[#60717d]">소음이 심한 날</span>
+        <span className="text-xs font-semibold text-[#60717d]">소음 예상일</span>
         <input
           value={terms.noisyDays ?? ''}
           placeholder={autoNoisyDays || '공정표에 철거 작업이 없으면 빈칸으로 인쇄해요'}
-          aria-label="소음이 심한 날"
+          aria-label="소음 예상일"
           onChange={(event) => onChange({ ...terms, noisyDays: event.target.value ? event.target.value : null })}
           className={inputClass}
         />
@@ -248,7 +222,7 @@ export function SiteNoticePanel({
   );
 }
 
-// [공사 내용 고르기]: the 견적서's 공사 on the left (a click puts one in, a second click takes it out), 공사 내용 on the right
+// [공사 범위 고르기]: the 견적서's 공사 on the left (a click puts one in, a second click takes it out), 공사 범위 on the right
 // in the order picked, with a box to type more after them.
 function NoticeWorksDialog({
   terms,
@@ -263,7 +237,7 @@ function NoticeWorksDialog({
 }) {
   const [picks, setPicks] = useState<string[]>(() => [...terms.workPicks]);
   const [extra, setExtra] = useState(terms.workExtra);
-  const preview = noticeWorksText({ workPicks: picks, workExtra: extra });
+  const preview = noticeScopeText(noticeWorksText({ workPicks: picks, workExtra: extra }));
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
@@ -277,7 +251,7 @@ function NoticeWorksDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="공사 내용 고르기"
+      aria-label="공사 범위 고르기"
       // Closes only on a press that also started on the backdrop, so a text drag ending there keeps the popup.
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -285,8 +259,8 @@ function NoticeWorksDialog({
       className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#171512]/50 p-4"
     >
       <section className="max-h-[92vh] w-full max-w-[760px] overflow-auto rounded-xl border border-[#d5dde2] bg-white p-6 text-[#171512] shadow-2xl">
-        <h2 className="text-xl font-semibold">공사 내용 고르기</h2>
-        <p className="mt-1 text-sm text-[#60717d]">견적서의 공사를 누르면 공사 내용에 들어가고, 다시 누르면 빠집니다. 목록에 없는 내용은 오른쪽에 이어서 쓰세요.</p>
+        <h2 className="text-xl font-semibold">공사 범위 고르기</h2>
+        <p className="mt-1 text-sm text-[#60717d]">견적서의 공사를 누르면 공사 범위에 들어가고, 다시 누르면 빠집니다. 목록에 없는 내용은 오른쪽에 이어서 쓰세요. 끝에 '등'은 저절로 붙어요.</p>
 
         <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <div className="grid content-start gap-2">
@@ -329,7 +303,7 @@ function NoticeWorksDialog({
           </div>
 
           <div className="grid content-start gap-3">
-            <span className="text-sm font-bold">공사 내용</span>
+            <span className="text-sm font-bold">공사 범위</span>
             <div className="flex min-h-[44px] flex-wrap gap-1.5 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-2">
               {picks.length === 0 ? (
                 <span className="self-center px-1 text-sm text-[#8a979f]">왼쪽에서 공사를 고르세요</span>
@@ -354,7 +328,7 @@ function NoticeWorksDialog({
               <input value={extra} onChange={(event) => setExtra(event.target.value)} placeholder="예: 베란다 확장, 샷시 교체" aria-label="이어서 직접 쓰기" className={inputClass} />
             </label>
             <div className="grid gap-1 rounded-md border border-[#cde8d6] bg-[#f0fbf4] p-3">
-              <span className="text-xs font-semibold text-[#2f7d45]">인쇄될 공사 내용</span>
+              <span className="text-xs font-semibold text-[#2f7d45]">인쇄될 공사 범위</span>
               <p className={`text-sm ${preview ? 'text-[#171512]' : 'text-[#8a979f]'}`}>{preview || '빈칸으로 인쇄됩니다'}</p>
             </div>
           </div>
