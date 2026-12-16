@@ -181,7 +181,8 @@ function ContractMainPage({ fields, stampUrl }: { fields: ContractFields; stampU
       <p className="contract-bold" style={bold11}>{sp('공    사    명 : 내부 인테리어공사')}</p>
       <p className="contract-bold" style={bold11}>{sp(`주          소 : ${fields.siteName}`)}</p>
       <p className="contract-bold" style={bold11}>
-        {sp(`총 공 사 금 액 : 일금 ${fields.totalWords}원정(₩ ${fields.totalAmount || BLANK_AMOUNT} ) `)}
+        {/* The figure first, the Korean numerals after it in brackets. */}
+        {sp(`총 공 사 금 액 : ₩ ${fields.totalAmount || BLANK_AMOUNT} (일금 ${fields.totalWords}원정) `)}
         <span style={{ ...text10, WebkitTextStroke: 0 }}>{fields.vatIncluded ? '※ 부가세 포함' : '※ 부가세 별도'}</span>
       </p>
       <Gap />
