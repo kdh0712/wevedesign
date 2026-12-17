@@ -223,6 +223,18 @@ function partner(o){
   const a=room(o.room);if(!a)return null;
   return neighbours(a,o.side).find(n=>o.off<n.t.hi-1&&o.off+o.w>n.t.lo+1)?.b||null;
 }
+// The stretch of side sd of room r around position pos where an opening may sit: the part shared with one neighbouring
+// space, or a part shared with none. It stops at the faces of the neighbours' side walls, so widening a door or
+// passage never opens onto the end of a wall that runs off at right angles.
+function spanAt(r,sd,pos){
+  const L=sideLen(r,sd),ns=neighbours(r,sd).map(n=>({lo:clamp(n.t.lo,0,L),hi:clamp(n.t.hi,0,L)})).sort((a,b)=>a.lo-b.lo),segs=[];let cur=0;
+  for(const n of ns){const end=n.lo>0.5?n.lo-T:0;if(end-cur>1)segs.push({lo:cur,hi:end});segs.push({lo:n.lo,hi:n.hi});cur=n.hi<L-0.5?n.hi+T:L}
+  if(L-cur>1)segs.push({lo:cur,hi:L});if(!segs.length)return {lo:0,hi:L,len:L};
+  let best=segs[0],bd=Infinity;for(const g of segs){const d=pos<g.lo?g.lo-pos:pos>g.hi?pos-g.hi:0;if(d<bd){bd=d;best=g}}
+  return {lo:best.lo,hi:best.hi,len:best.hi-best.lo};
+}
+// Keep an opening inside the stretch its middle is on, narrowing it if the stretch is shorter.
+function fitSpan(o){const r=room(o.room);if(!r)return;const g=spanAt(r,o.side,o.off+o.w/2);o.w=Math.min(o.w,g.len);o.off=clamp(o.off,g.lo,g.hi-o.w)}
 // Openings that cut side sd of room r, own and shared, with their offset along that side (shift = local - stored).
 function sideOps(r,sd){
   const own=S.ops.filter(o=>o.room===r.id&&o.side===sd).map(o=>({o,off:o.off,shift:0,own:true}));
@@ -255,7 +267,7 @@ function nearestWall(x,y,tol){
   return best;
 }
 function placeOn(o,nw){
-  const L=sideLen(nw.r,nw.sd);o.room=nw.r.id;o.side=nw.sd;o.w=Math.min(o.w,L);o.off=clamp(r10(nw.along-o.w/2),0,L-o.w);
+  const g=spanAt(nw.r,nw.sd,nw.along);o.room=nw.r.id;o.side=nw.sd;o.w=Math.min(o.w,g.len);o.off=clamp(r10(nw.along-o.w/2),g.lo,g.hi-o.w);
 }
 // Changing a size pushes only the spaces stuck to the moving edge (and the spaces stuck to those), never the rest of the house.
 function resize(r,sd,n){
@@ -467,7 +479,8 @@ $('plan').addEventListener('pointermove',e=>{
   if(G.mode==='handle'){
     const o=G.o,r=room(o.room),b=band(r,o.side),L=sideLen(r,o.side),w=toW(p),a=(b.ax==='x'?w.x:w.y)-b.o;
     if(!G.started){snap();G.started=true}
-    if(G.end==='a'){const end=o.off+o.w,no=clamp(r10(a),0,end-300);o.off=no;o.w=end-no}else o.w=clamp(r10(a-o.off),300,L-o.off);
+    const sp=G.sp||(G.sp=spanAt(r,o.side,o.off+o.w/2));
+    if(G.end==='a'){const end=o.off+o.w,no=clamp(r10(a),sp.lo,Math.max(sp.lo,end-300));o.off=no;o.w=end-no}else o.w=clamp(r10(a-o.off),Math.min(300,sp.hi-o.off),sp.hi-o.off);
     renderPlan();return}
   if(G.mode==='press-op'&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift-op'&&far)G.mode='move-op';
@@ -584,7 +597,8 @@ function sizeBox(o,no){
 function elevVals(){
   const r=room(M.room),ent=sideOps(r,M.side).find(x=>x.o.id===M.op);if(!ent)return null;
   const o=ent.o,L=sideLen(r,M.side),Hc=r.ceil,mir=M.side==='bottom'||M.side==='left',left=mir?L-ent.off-o.w:ent.off;
-  return {o,ent,L,Hc,mir,left,w:o.w,right:L-left-o.w,sill:o.sill,h:o.h,top:Hc-o.sill-o.h};
+  const sp=spanAt(r,M.side,ent.off+o.w/2),sLo=mir?L-sp.hi:sp.lo,sHi=mir?L-sp.lo:sp.hi;
+  return {o,ent,L,Hc,mir,left,w:o.w,right:L-left-o.w,sill:o.sill,h:o.h,top:Hc-o.sill-o.h,sLo,sHi};
 }
 // The wall at each end of the elevation, as seen from inside the room (the elevation is drawn from inside).
 const PRE={door:[[900,2100],[800,2100],[750,2100],[700,2100]],pass:[[900,2100],[1200,2100],[1500,2100],[1800,2100]],win:[[1200,1200],[1500,1200],[1800,1200],[2400,1200]]};
@@ -592,7 +606,7 @@ function presetRow(o){if(!o)return '';return `<div class="presets"><span class="
 function endNames(r,sd){const mir=sd==='bottom'||sd==='left',[s0,s1]=isH(sd)?['left','right']:['top','bottom'],nm=x=>{const ns=neighbours(r,x);return ns.length?`${ns[0].b.name} 쪽 벽`:'바깥 벽'};return mir?[nm(s1),nm(s0)]:[nm(s0),nm(s1)]}
 // Allowed range for each elevation field, given the other values.
 function elevLim(f){const v=elevVals();if(!v)return null;const {L,Hc}=v;
-  return {left:[0,L-v.w],right:[0,L-v.w],w:[100,L-v.left],sill:[0,Hc-v.h],h:[100,Hc-v.sill],top:[0,Hc-v.sill-100]}[f]}
+  return {left:[Math.round(v.sLo),Math.round(v.sHi-v.w)],right:[Math.round(L-v.sHi),Math.round(L-v.sLo-v.w)],w:[100,Math.round(v.sHi-v.left)],sill:[0,Hc-v.h],h:[100,Hc-v.sill],top:[0,Hc-v.sill-100]}[f]}
 const EFN={left:'왼쪽 끝에서',right:'오른쪽 끝까지',w:'폭',sill:'바닥에서',h:'높이',top:'천장까지'};
 function roomLim(r,t){const l=r.walls[M.wsel];
   if(t.dataset.mside)return [300,30000,'길이'];if(t.id==='m-ceil')return [1500,6000,'천장고'];
@@ -600,9 +614,9 @@ function roomLim(r,t){const l=r.walls[M.wsel];
   if(t.id==='m-wx'&&l)return [0,Math.round(W(r)-Math.abs(l.x2-l.x1)),'왼쪽 벽에서'];if(t.id==='m-wy'&&l)return [0,Math.round(H(r)-Math.abs(l.y2-l.y1)),'위 벽에서'];return null}
 function setElev(f,n){
   const v=elevVals();if(!v)return;const {o,ent,L,Hc,mir}=v;let left=v.left;
-  if(f==='left')left=clamp(n,0,L-o.w);
-  if(f==='right')left=clamp(L-n-o.w,0,L-o.w);
-  if(f==='w'){o.w=clamp(n,100,L-left);}
+  if(f==='left')left=clamp(n,v.sLo,v.sHi-o.w);
+  if(f==='right')left=clamp(L-n-o.w,v.sLo,v.sHi-o.w);
+  if(f==='w'){o.w=clamp(n,Math.min(100,v.sHi-left),v.sHi-left);}
   if(f==='sill')o.sill=clamp(n,0,Hc-o.h);
   if(f==='h')o.h=clamp(n,100,Hc-o.sill);
   if(f==='top')o.h=clamp(Hc-o.sill-n,100,Hc-o.sill);
@@ -611,8 +625,8 @@ function setElev(f,n){
 // Pull one edge of the chosen opening in the elevation; the opposite edge stays put. Sizes keep to 10mm, at least 100mm, inside the wall.
 function pullEdge(v,g,dx,dy){
   const {o,ent,L,Hc,mir}=v;let left=g.left,w=g.w;
-  if(g.edge==='l'){const end=g.left+g.w;left=clamp(r10(g.left+dx),0,end-100);w=end-left}
-  if(g.edge==='r')w=clamp(r10(g.w+dx),100,L-g.left);
+  if(g.edge==='l'){const end=g.left+g.w;left=clamp(r10(g.left+dx),v.sLo,Math.max(v.sLo,end-100));w=end-left}
+  if(g.edge==='r')w=clamp(r10(g.w+dx),Math.min(100,v.sHi-g.left),v.sHi-g.left);
   if(g.edge==='t')o.h=clamp(r10(g.h-dy),100,Hc-g.sill);
   if(g.edge==='b'){const topY=g.sill+g.h;o.sill=clamp(r10(g.sill-dy),0,topY-100);o.h=topY-o.sill}
   if(g.edge==='l'||g.edge==='r'){o.w=w;o.off=(mir?L-left-w:left)-ent.shift}
@@ -671,6 +685,9 @@ function drawModal(){
   }
   const v=elevVals();
   if(v){
+    // Where the chosen opening can't grow past: the faces of the side walls of the space next door.
+    for(const x of [v.sLo,v.sHi])if(x>0.5&&x<L-0.5)g+=`<path d="M${x} 0V${Hc}" stroke="var(--acc)" stroke-width="${px(1.5)}" stroke-dasharray="${px(5)} ${px(4)}" pointer-events="none"/>`;
+    if(v.sHi-v.sLo<L-0.5)g+=`<text x="${(v.sLo+v.sHi)/2}" y="${-px(5)}" font-size="${px(11)}" font-weight="700" fill="var(--acc)" text-anchor="middle" pointer-events="none">이 구간 ${fmt(v.sHi-v.sLo)} 안에서만</text>`;
     const hy=Hc+fs*1.3,vx=L+fs*1.4,bg='var(--panel)';
     const seg=(hz,a0,a1,c,f,val)=>a1-a0>0.5?dim(hz,a0,a1,c,(a0+a1)/2,fmt(val),f===M.field?17:15,f===M.field?'var(--acc)':'var(--dim)',f===M.field?800:600,bg,px,` class="tap" data-ef="${f}"`):'';
     g+=seg(true,0,v.left,hy,'left',v.left)+seg(true,v.left,v.left+v.w,hy,'w',v.w)+seg(true,v.left+v.w,L,hy,'right',v.right);
@@ -785,9 +802,9 @@ $('modal').addEventListener('click',e=>{
   const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-mrot],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
   if(d.coach){closeModal(false);view='plan';renderAll();showCoach(true);return}
   if(d.pre){const [pw,ph]=d.pre.split(',').map(Number),v=elevVals();if(!v)return;
-    if(pw>v.L){$('ef-warn').textContent=`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
-    msnap();if(v.left+pw>v.L)setElev('left',v.L-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
-  if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
+    if(pw>v.sHi-v.sLo+0.5){$('ef-warn').textContent=v.sHi-v.sLo<v.L-0.5?`이 구간(${fmt(v.sHi-v.sLo)})보다 넓어서 넣을 수 없어요. 옆 벽이 보이지 않게 이 구간 안에서만 넓혀요.`:`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
+    msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
+  if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));fitSpan(c);S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
   if(d.wdraw){M.draw=!M.draw;M.wsel=null;renderModal();return}
   if(d.mrot){const r=room(M.id);if(r){msnap();rotateRoom(r);M.draw=false;M.wsel=null;M.side=actSide(r,'top');renderModal();renderLight();const f=$('m-top');if(f){f.focus();f.select()}}return}
   if(d.wdel){const r=room(M.id);if(r&&r.walls[M.wsel]){msnap();r.walls.splice(M.wsel,1);M.wsel=null;renderModal();renderLight()}return}
