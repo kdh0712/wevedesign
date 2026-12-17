@@ -132,3 +132,43 @@ test('the file name is safe for Windows', () => {
   assert.equal(measureFileName('a/b:c*?', '2026-12-14'), 'a_b_c__ 실측 2026-12-14.dxf');
   assert.equal(measureFileName('  ', '2026-12-14'), '현장 실측 2026-12-14.dxf');
 });
+
+// A filled area: 복도 is two rectangles that touch with no wall between, an L of 3000×2000 over 1000×1500.
+const lHall = () => ({
+  rooms: [
+    room('a', '복도', 0, 0, 3000, 2000, 3000, 2000, { grp: 'g1' }),
+    room('b', '복도', 0, 2000, 1000, 1500, 1000, 1500, { grp: 'g1' }),
+  ],
+  ops: [],
+  lock: false,
+  lines: [{ x1: 5000, y1: 0, x2: 5000, y2: 900 }],
+});
+const wallLines = (dxf) => {
+  const v = dxf.split('\r\n');
+  const out = [];
+  for (let i = 0; i < v.length - 1; i += 1) {
+    if (v[i] !== '0' || v[i + 1] !== 'LINE') continue;
+    const at = (code) => Number(v[v.indexOf(String(code), i + 2) + 1]);
+    if (v[i + 3] === 'WALL') out.push({ x1: at(10), y1: -at(20), x2: at(11), y2: -at(21) });
+  }
+  return out;
+};
+
+test('a filled area keeps its parts together and draws no wall between them', () => {
+  const parsed = parseMeasurePlan(lHall());
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.plan.rooms.map((r) => r.grp), ['g1', 'g1']);
+  assert.deepEqual(parsed.plan.lines, [{ x1: 5000, y1: 0, x2: 5000, y2: 900 }]);
+  assert.equal('lines' in parseMeasurePlan(house()).plan, false, 'a plan without guide lines stays as it was');
+  assert.equal(parseMeasurePlan({ ...lHall(), lines: [{ x1: 0, y1: 0, x2: 'a', y2: 0 }] }).ok, false);
+  assert.deepEqual(summarizeMeasure(parsed.plan), { rooms: 1, openings: 0, areaM2: 7.5 });
+
+  const dxf = buildMeasureDxf(parsed.plan, { title: '', dateText: '2026. 12. 17.' });
+  const walls = wallLines(dxf);
+  const horizontal = (y, x0, x1) => walls.some((l) => Math.abs(l.y1 - y) < 0.5 && Math.abs(l.y2 - y) < 0.5 && Math.min(l.x1, l.x2) <= x0 + 0.5 && Math.max(l.x1, l.x2) >= x1 - 0.5);
+  assert.equal(walls.some((l) => Math.abs(l.y1 - 2000) < 0.5 && Math.abs(l.y2 - 2000) < 0.5 && Math.max(l.x1, l.x2) <= 1000.5), false, 'no wall where the two parts meet');
+  assert.ok(horizontal(2000, 1000, 3000), 'the inner face of the wall under the wide part');
+  assert.ok(horizontal(2120, 1120, 3120), 'its outer face turns in at the inside corner and out at the outside corner');
+  assert.equal(dxf.split('\\U+BCF5\\U+B3C4').length - 1, 1, '복도 is written once');
+  assert.ok(dxf.includes('3,000\\U+00D72,000 + 1,000\\U+00D71,500'));
+});
