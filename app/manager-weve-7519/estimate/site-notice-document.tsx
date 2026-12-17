@@ -47,14 +47,13 @@ const pageStyle = `
   .notice-page .notice-text { flex: none; transform: scale(${1 / GLYPH_SCALE}); transform-origin: 50% 100%; }
   /* Every line of the form is bold. 바탕체 and 굴림체 have no bold of their own, so Word draws each letter with an outline
      1/35 of its size round it; so does the printed page. (font-weight: bold would set the letters wider than Word does.)
-     On screen Chrome draws small 바탕체 letters from the font's own pixel pictures, which that outline does not line up
-     with (the ( of (실공사일 showed double), so there the browser's own bold is used, its letters (set 0.0145em wider
-     each) pulled back together so the lines keep their printed width. */
-  @media print {
-    .notice-page .notice-text { -webkit-text-stroke-width: calc(1em / 35); }
-  }
-  @media screen {
-    .notice-page .notice-text { font-weight: 700; letter-spacing: -0.0145em; }
+     On a screen at 120% or less Chrome draws small 바탕체 letters from the font's own pixel pictures, which that outline
+     does not line up with (the ( of (실공사일 showed double), so there the browser's own bold is used, its letters (set
+     0.0145em wider each) pulled back together so the lines keep their printed width. At 125% and up the letters are
+     drawn from their outlines: the outline lines up, and the browser's own bold would come out thinner than printed. */
+  .notice-page .notice-text { -webkit-text-stroke-width: calc(1em / 35); }
+  @media screen and (max-resolution: 1.2dppx) {
+    .notice-page .notice-text { font-weight: 700; letter-spacing: -0.0145em; -webkit-text-stroke-width: 0; }
   }
   /* The photo's soft edges (Word's 부드러운 가장자리). */
   .notice-page .notice-photo {
