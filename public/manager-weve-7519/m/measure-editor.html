@@ -562,7 +562,9 @@ const up=e=>{
       if(d.side&&twice('side:'+d.room+':'+d.side)){selR=d.room;selS=d.side;renderAll();openElev(d.room,d.side,null);return}
       if(!d.side&&twice('room:'+d.room)){selR=d.room;selS=null;renderAll();openRoom(d.room,null);return}
       selR=d.room;selS=d.side||null}
-    else{selR=null;selS=null;lastTap={key:'',t:0}}
+    else{selR=null;selS=null;lastTap={key:'',t:0};
+      // Lines stay on the plan after area mode ends, so a tap inside a place they close off still fills it.
+      if((S.lines||[]).length){const res=findArea(toW(g.p0));if(res.rects){renderAll();openAdd(null,res.rects);renderPlan();return}}}
     renderAll();
   }
 };
