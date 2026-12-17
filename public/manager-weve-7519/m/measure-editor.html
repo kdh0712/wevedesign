@@ -97,7 +97,7 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 .swing b{color:var(--ink)}
 .elevwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px}
 @media(max-width:560px){.elevwrap{grid-template-columns:1fr}.elevwrap .mini svg{height:150px}}
-.ctl-l{left:10px;right:auto}.ctl-t{top:8px;bottom:auto}.ctl #editmode[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}.chip.narrow{right:112px}
+.ctl-l{left:10px;right:auto}.ctl-t{top:8px;bottom:auto}.ctl #editmode[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}.chip.narrow{right:112px}.chip .hit{color:var(--acc)}
 .acthead .icon{flex:none}button.icon.danger{color:var(--bad)}
 .lifted{filter:drop-shadow(0 6px 10px rgba(20,18,15,.28));stroke:var(--acc)}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 6px 20px rgba(20,18,15,.25);font-size:15px}
@@ -284,6 +284,21 @@ function pushWall(r,e,d){
     for(const w of r.walls){if(e.sd==='left'){w.x1-=d;w.x2-=d}else{w.y1-=d;w.y2-=d}}}
   return '';
 }
+// While a wall is dragged: the nearest line of a wall that is not moving with it (its inner or outer face lines up
+// with either face of another space's wall), if it is within a finger's reach. Returns the move to use and a guide.
+function alignWall(g,raw){
+  const B=JSON.parse(g.base),out=g.e.sd==='top'||g.e.sd==='left'?-1:1,v=g.e.sd==='left'||g.e.sd==='right',c0=g.e.c;
+  S=JSON.parse(g.base);const r0=room(g.rid);if(!r0)return null;pushWall(r0,g.e,Math.round(raw/10)*10||(raw<0?-10:10));
+  const now=new Map(S.rooms.map(q=>[q.id,q])),me=new Set(grpRooms(r0).map(q=>q.id));S=JSON.parse(g.base);
+  const tol=10/V.s;let best=null;
+  for(const q of B.rooms){if(me.has(q.id))continue;const n=now.get(q.id);if(!n||n.x!==q.x||n.y!==q.y)continue;
+    const lo=v?q.x:q.y,hi=lo+(v?W(q):H(q));
+    for(const t of [lo,hi,lo-T,hi+T])for(const [d,face] of [[t-c0,0],[t-out*T-c0,1]]){const k=Math.abs(d-raw);
+      if(k<=tol&&(!best||k<best.k))best={k,d:Math.round(d),t,q,face}}}
+  if(!best)return null;
+  const q=best.q,a0=Math.min(g.e.a0,v?q.y:q.x),a1=Math.max(g.e.a1,v?q.y+H(q):q.x+W(q));
+  return {d:best.d,t:best.t,v,a0,a1,name:q.name,key:q.id+':'+best.t};
+}
 const grpMain=r=>grpRooms(r).reduce((a,q)=>W(q)*H(q)>W(a)*H(a)?q:a);
 const isMain=r=>!r.grp||grpMain(r)===r;
 function partner(o){
@@ -446,6 +461,8 @@ function planG(px,s,mini){
     }
   }
   const pr=!mini&&view==='plan'&&!tool&&!AM&&!selO&&room(selR);
+  if(pr&&EM&&G&&G.mode==='wedge'&&G.guide){const q=G.guide,[x1,y1,x2,y2]=q.v?[q.t,q.a0-px(16),q.t,q.a1+px(16)]:[q.a0-px(16),q.t,q.a1+px(16),q.t];
+    g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--acc)" stroke-width="${px(2)}" stroke-dasharray="${px(6)} ${px(4)}" pointer-events="none"/>`}
   if(pr&&EM){wallEdges(pr).forEach((e,i)=>{const len=e.a1-e.a0;if(len*s<28)return;const hz=e.sd==='top'||e.sd==='bottom',out=e.sd==='top'||e.sd==='left'?-1:1,mid=(e.a0+e.a1)/2,c=e.c+out*T/2,
       on=G&&G.mode==='wedge'&&G.i===i,[cx,cy]=hz?[mid,c]:[c,mid],gw=px(on?36:30),gh=px(12),hw=px(64),hh=px(40);
       g+=`<g data-wedge="${i}" style="cursor:${hz?'ns-resize':'ew-resize'}" role="button" aria-label="${SK[e.sd]} 벽 옮기기"><rect x="${cx-(hz?hw:hh)/2}" y="${cy-(hz?hh:hw)/2}" width="${hz?hw:hh}" height="${hz?hh:hw}" fill="transparent"/>`
@@ -459,7 +476,9 @@ function planG(px,s,mini){
 function renderChip(){
   const el=$('chip'),no=numbers();let h='';
   if(AM)h=AMc?`<b>경계선</b> · 막힌 곳을 칠했어요. 아래 <b>[여기를 공간으로]</b>를 누르세요.`:`<b>경계선</b> · 빈 곳의 열린 쪽을 <b>끌어서 막으세요</b>. 다 막히면 칠해져요. 선을 누르면 지워져요.`;
-  else if(EM&&room(selR))h=`<b>${esc(room(selR).name)} 수정</b> · 벽의 손잡이를 끌면 그만큼 넓어지거나 좁아져요.`;
+  else if(EM&&room(selR)){const r=room(selR);h=G&&G.mode==='wedge'&&G.started
+      ?`<b>${esc(r.name)}</b> · ${r.grp?`${SK[G.e.sd]} 벽 ${fmt(G.len)}`:`${fmtW(r)}×${fmtH(r)}`}${G.guide?` · <b class="hit">${esc(G.guide.name)} 벽과 줄 맞음</b>`:''}`
+      :`<b>${esc(r.name)} 수정</b> · 벽의 손잡이를 끌면 그만큼 넓어지거나 좁아져요. 옆 벽과 줄이 맞으면 점선이 나와요.`}
   else if(tool)h=`<b>${TYPE[tool]} 만들기</b> · 넣을 벽을 누르거나, 누른 채 끌어 위치를 맞추고 손을 떼세요.${tool==='win'?'':' 점선은 두 방이 맞닿은 벽이에요.'}`;
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
@@ -588,9 +607,11 @@ $('plan').addEventListener('pointermove',e=>{
   const p=pt(e),dx=p.x-G.p0.x,dy=p.y-G.p0.y,far=Math.hypot(dx,dy)>6;
   if(G.mode==='place'){ghostAt(p);renderPlan();return}
   if(G.mode==='wedge'){if(!G.started){if(!far)return;snap();G.started=true;G.base=JSON.stringify(S);G.ok=G.base}
-    const hz=G.e.sd==='top'||G.e.sd==='bottom',d=Math.round((hz?dy:dx)/V.s/10)*10;S=JSON.parse(G.base);const r=room(G.rid);
-    if(r&&!pushWall(r,G.e,d))G.ok=JSON.stringify(S);else S=JSON.parse(G.ok);
-    const rr=room(G.rid),e=rr&&wallEdges(rr)[G.i];G.len=e?e.a1-e.a0:0;renderPlan();return}
+    const hz=G.e.sd==='top'||G.e.sd==='bottom',raw=(hz?dy:dx)/V.s;let d=Math.round(raw/10)*10;
+    const al=alignWall(G,raw);if(al){d=al.d;if(!G.guide||G.guide.key!==al.key)navigator.vibrate?.(10)}G.guide=al;
+    S=JSON.parse(G.base);const r=room(G.rid);
+    if(r&&!pushWall(r,G.e,d))G.ok=JSON.stringify(S);else{S=JSON.parse(G.ok);G.guide=null}
+    const rr=room(G.rid),e=rr&&wallEdges(rr)[G.i];G.len=e?e.a1-e.a0:0;renderPlan();renderChip();return}
   if(G.mode==='aline'){if(!G.on&&!far)return;G.on=true;G.b=lineSnap(toW(p),G.a);renderPlan();return}
   if(G.mode==='handle'){
     const o=G.o,r=room(o.room),b=band(r,o.side),L=sideLen(r,o.side),w=toW(p),a=(b.ax==='x'?w.x:w.y)-b.o;
@@ -616,7 +637,7 @@ const up=e=>{
     if(g.on&&g.b&&Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y)>=100){snap();const l={x1:g.a.x,y1:g.a.y,x2:g.b.x,y2:g.b.y};(S.lines||(S.lines=[])).push(l);AMc=closedBy(l);if(AMc)navigator.vibrate?.(15);renderAll()}
     else if(!g.on)areaTap(toW(g.p0));else renderPlan();
     return}
-  if(g.mode==='wedge'){if(g.started)renderAll();return}
+  if(g.mode==='wedge'){if(g.started)renderAll();else renderChip();return}
   if(g.mode==='plus'){const r=room(selR);if(r&&canAdd(r,g.sd))openAdd({room:r.id,side:g.sd,op:null});return}
   if(g.mode==='place'){
     if(g.ghost){snap();const o=O(g.ghost.room,g.ghost.side,g.ghost.t,g.ghost.off,g.ghost.w,g.ghost.h,g.ghost.sill);S.ops.push(o);selO=o.id;selR=o.room;selS=o.side;const t=tool;tool=null;renderAll();openElev(o.room,o.side,o.id)}
@@ -1179,7 +1200,9 @@ function build3d(resetCam){
   for(const c of [...group.children]){group.remove(c);c.geometry&&c.geometry.dispose();c.material&&c.material.dispose()}
   const box=(sx,sy,sz,cx,cy,cz,mat,edges)=>{const geo=new THREE.BoxGeometry(sx*u,sy*u,sz*u),m=new THREE.Mesh(geo,mat);m.position.set(cx*u,cy*u,cz*u);group.add(m);
     if(edges){const l=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x9a9184}));l.position.copy(m.position);group.add(l)}};
-  const wallMat=()=>new THREE.MeshLambertMaterial({color:0xefe9df});
+  const wallMat=()=>new THREE.MeshLambertMaterial({color:0xefe9df}),done=new Set(),strips=[];
+  for(const q of S.rooms)for(const sd of SIDES)for(const [p0,p1] of pieces(q,sd)){const [ax,az]=sidePt(q,sd,p0,0),[bx,bz]=sidePt(q,sd,p1,T);
+    strips.push({x0:Math.min(ax,bx),x1:Math.max(ax,bx),z0:Math.min(az,bz),z1:Math.max(az,bz),H:q.ceil||2300})}
   for(const r of S.rooms){
     const w=W(r),h=H(r),Hc=r.ceil||2300;
     box(w,20,h,r.x+w/2,-10,r.y+h/2,new THREE.MeshLambertMaterial({color:0xcdb48e}),false);
@@ -1187,21 +1210,31 @@ function build3d(resetCam){
       const wh=l.h?Math.min(l.h,Hc):Hc,geo=new THREE.BoxGeometry((len+WT)*u,wh*u,WT*u),m=new THREE.Mesh(geo,wallMat());m.position.set((r.x+(l.x1+l.x2)/2)*u,wh/2*u,(r.y+(l.y1+l.y2)/2)*u);m.rotation.y=-Math.atan2(dy,dx);group.add(m);
       const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x9a9184}));e.position.copy(m.position);e.rotation.copy(m.rotation);group.add(e)}
     for(const sd of SIDES){
-      const hz=isH(sd),L=hz?w:h,ext=hz?h2:0,list=sideOps(r,sd);
+      const hz=isH(sd),list=sideOps(r,sd),mine=sd==='right'||sd==='bottom';
+      const nb=neighbours(r,sd).map(n=>({lo:n.t.lo,hi:n.t.hi,H:Math.max(Hc,n.b.ceil||2300)}));
       const place=(s0,s1,y0,y1,mat,depth,shift,edges)=>{if(s1-s0<=0.5||y1-y0<=0.5)return;const mid=(s0+s1)/2,len=s1-s0;
         if(sd==='top')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y-shift,mat,edges);
         if(sd==='bottom')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y+h+shift,mat,edges);
         if(sd==='left')box(depth,y1-y0,len,r.x-shift,(y0+y1)/2,r.y+mid,mat,edges);
         if(sd==='right')box(depth,y1-y0,len,r.x+w+shift,(y0+y1)/2,r.y+mid,mat,edges)};
-      for(const [p0,p1] of pieces(r,sd)){const q0=p0-reach(r,sd,p0,-1,ext),q1=p1+reach(r,sd,p1,1,ext);let cur=q0;
-      for(const {o,off,own} of list){if(off+o.w<=p0+0.5||off>=p1-0.5)continue;
-        const s0=Math.max(cur,Math.min(off,p1)),s1=Math.min(p1,s0+o.w),y0=Math.min(o.sill,Hc),y1=Math.min(Hc,o.sill+o.h);
-        place(cur,s0,0,Hc,wallMat(),h2,h2/2,true);place(s0,s1,0,y0,wallMat(),h2,h2/2,true);place(s0,s1,y1,Hc,wallMat(),h2,h2/2,true);
-        if(own&&o.t==='win')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x86b8de,transparent:true,opacity:0.45}),12,h2,false);
-        if(own&&o.t==='door')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x8f6f43,transparent:true,opacity:0.8}),40,h2,false);
-        cur=Math.max(cur,s1);
+      for(const [p0,p1] of pieces(r,sd)){
+        // corner squares at the ends of top/bottom walls, each drawn once and only where no other wall already stands
+        if(hz)for(const [e,dir] of [[p0,-1],[p1,1]]){if(!reach(r,sd,e,dir,T))continue;const [cx,cz]=sidePt(r,sd,e+dir*h2,h2),key=Math.round(cx/10)+','+Math.round(cz/10);
+          if(done.has(key)||strips.some(t=>cx>t.x0+1&&cx<t.x1-1&&cz>t.z0+1&&cz<t.z1-1))continue;done.add(key);
+          const Hk=Math.max(Hc,...strips.filter(t=>cx+h2>=t.x0-1&&cx-h2<=t.x1+1&&cz+h2>=t.z0-1&&cz-h2<=t.z1+1).map(t=>t.H));
+          box(T,Hk,T,cx,Hk/2,cz,wallMat(),true)}
+        // split into the stretch shared with a space next door (drawn once, from the left/top space) and the rest
+        const cuts=[...new Set([p0,p1,...nb.flatMap(n=>[n.lo,n.hi]).filter(v=>v>p0&&v<p1)])].sort((a,b)=>a-b);
+        for(let i=0;i+1<cuts.length;i++){const a=cuts[i],b=cuts[i+1],m=(a+b)/2,sh=nb.find(n=>m>n.lo&&m<n.hi);if(b-a<=0.5||(sh&&!mine))continue;
+          const Hs=sh?sh.H:Hc;let cur=a;
+          for(const {o,off} of list){if(off+o.w<=a+0.5||off>=b-0.5)continue;
+            const s0=Math.max(cur,off),s1=Math.min(b,off+o.w),y0=Math.min(o.sill,Hs),y1=Math.min(Hs,o.sill+o.h);if(s1<=s0)continue;
+            place(cur,s0,0,Hs,wallMat(),T,h2,true);place(s0,s1,0,y0,wallMat(),T,h2,true);place(s0,s1,y1,Hs,wallMat(),T,h2,true);
+            if(o.t==='win')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x86b8de,transparent:true,opacity:0.45}),12,h2,false);
+            if(o.t==='door')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x8f6f43,transparent:true,opacity:0.8}),40,h2,false);
+            cur=Math.max(cur,s1)}
+          place(cur,b,0,Hs,wallMat(),T,h2,true)}
       }
-      place(cur,q1,0,Hc,wallMat(),h2,h2/2,true);}
     }
   }
   if(resetCam&&S.rooms.length){
