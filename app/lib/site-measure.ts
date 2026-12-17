@@ -33,6 +33,7 @@ export type MeasureRoom = {
   growL?: boolean; // grows to the left when resized (it was added on the left of a wall)
   growT?: boolean;
   grp?: string; // one of the rectangles of a space filled from a closed-off area; they touch with no wall between
+  todo?: MeasureSide[]; // sides of a new space whose length has not been typed in yet
 };
 export type MeasureOpening = {
   id: string;
@@ -116,6 +117,10 @@ export function parseMeasurePlan(input: unknown): Parsed {
     if (value.growL === true) room.growL = true;
     if (value.growT === true) room.growT = true;
     if (typeof value.grp === 'string' && ID.test(value.grp)) room.grp = value.grp;
+    if (Array.isArray(value.todo) && !room.grp) {
+      const todo = MEASURE_SIDES.filter((sd) => (value.todo as unknown[]).includes(sd));
+      if (todo.length) room.todo = todo;
+    }
     ids.add(room.id);
     rooms.push(room);
   }

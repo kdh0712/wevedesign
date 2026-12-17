@@ -172,3 +172,14 @@ test('a filled area keeps its parts together and draws no wall between them', ()
   assert.equal(dxf.split('\\U+BCF5\\U+B3C4').length - 1, 1, '복도 is written once');
   assert.ok(dxf.includes('3,000\\U+00D72,000 + 1,000\\U+00D71,500'));
 });
+
+test('sides still to be measured are kept, unknown ones dropped', () => {
+  const plan = house();
+  plan.rooms[2].todo = ['left', 'top', 'nope', 'top'];
+  plan.rooms[0].todo = [];
+  const parsed = parseMeasurePlan(plan);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.plan.rooms[2].todo, ['top', 'left']);
+  assert.equal('todo' in parsed.plan.rooms[0], false, 'nothing left to measure leaves no list');
+  assert.equal('todo' in parsed.plan.rooms[1], false);
+});
