@@ -11,6 +11,7 @@ export const MEASURE_MAX_ROOMS = 80;
 export const MEASURE_MAX_OPENINGS = 300;
 export const MEASURE_MAX_WALLS = 50; // hand-drawn walls per space
 export const MEASURE_MAX_JSON = 300_000; // characters of a stored plan
+export const MEASURE_MAX_LINES = 200; // guide lines drawn on the plan to close off an area
 
 export const MEASURE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export type MeasureSide = (typeof MEASURE_SIDES)[number];
@@ -31,6 +32,7 @@ export type MeasureRoom = {
   walls: MeasureWall[];
   growL?: boolean; // grows to the left when resized (it was added on the left of a wall)
   growT?: boolean;
+  grp?: string; // one of the rectangles of a space filled from a closed-off area; they touch with no wall between
 };
 export type MeasureOpening = {
   id: string;
@@ -44,7 +46,8 @@ export type MeasureOpening = {
   out?: boolean; // a door that swings to the far side of its wall
   hinge?: 'b'; // hinged at the far end
 };
-export type MeasurePlan = { rooms: MeasureRoom[]; ops: MeasureOpening[]; lock: boolean };
+export type MeasureLine = { x1: number; y1: number; x2: number; y2: number };
+export type MeasurePlan = { rooms: MeasureRoom[]; ops: MeasureOpening[]; lock: boolean; lines?: MeasureLine[] };
 
 export const OPENING_LABEL: Record<MeasureOpeningType, string> = { door: '문', win: '창', pass: '통로' };
 const OPENING_PREFIX: Record<MeasureOpeningType, string> = { door: 'D', win: 'W', pass: 'P' };
@@ -112,6 +115,7 @@ export function parseMeasurePlan(input: unknown): Parsed {
     };
     if (value.growL === true) room.growL = true;
     if (value.growT === true) room.growT = true;
+    if (typeof value.grp === 'string' && ID.test(value.grp)) room.grp = value.grp;
     ids.add(room.id);
     rooms.push(room);
   }
@@ -133,7 +137,17 @@ export function parseMeasurePlan(input: unknown): Parsed {
     ops.push(op);
   }
 
+  const rawLines = Array.isArray(input.lines) ? input.lines : [];
+  if (rawLines.length > MEASURE_MAX_LINES) return refuse(`선은 ${MEASURE_MAX_LINES}개까지 그릴 수 있어요.`);
+  const lines: MeasureLine[] = [];
+  for (const raw of rawLines) {
+    const wall = parseWall(raw);
+    if (!wall) return refuse('선 정보가 올바르지 않아요.');
+    lines.push({ x1: wall.x1, y1: wall.y1, x2: wall.x2, y2: wall.y2 });
+  }
+
   const plan: MeasurePlan = { rooms, ops, lock: input.lock === true };
+  if (lines.length) plan.lines = lines;
   if (JSON.stringify(plan).length > MEASURE_MAX_JSON) return refuse('도면이 너무 커서 저장할 수 없어요.');
   return { ok: true, plan };
 }
@@ -169,6 +183,40 @@ function touch(a: MeasureRoom, side: MeasureSide, b: MeasureRoom): { lo: number;
   return ok && hi - lo > 1 ? { lo, hi } : null;
 }
 
+// Parts of one filled area touch with no wall between: the stretch of a's side that opens onto part b, in a's coordinates.
+function touchMate(a: MeasureRoom, side: MeasureSide, b: MeasureRoom): Range | null {
+  const aw = roomWidth(a);
+  const ah = roomHeight(a);
+  const bw = roomWidth(b);
+  const bh = roomHeight(b);
+  let ok = false;
+  let lo = 0;
+  let hi = 0;
+  if (side === 'right' || side === 'left') {
+    ok = side === 'right' ? Math.abs(a.x + aw - b.x) < 2 : Math.abs(b.x + bw - a.x) < 2;
+    lo = Math.max(a.y, b.y) - a.y;
+    hi = Math.min(a.y + ah, b.y + bh) - a.y;
+  } else {
+    ok = side === 'bottom' ? Math.abs(a.y + ah - b.y) < 2 : Math.abs(b.y + bh - a.y) < 2;
+    lo = Math.max(a.x, b.x) - a.x;
+    hi = Math.min(a.x + aw, b.x + bw) - a.x;
+  }
+  return ok && hi - lo > 1 ? [lo, hi] : null;
+}
+
+const mates = (plan: MeasurePlan, r: MeasureRoom) => (r.grp ? plan.rooms.filter((q) => q !== r && q.grp === r.grp) : []);
+const mateRanges = (plan: MeasurePlan, r: MeasureRoom, side: MeasureSide) =>
+  mates(plan, r).flatMap((b) => {
+    const t = touchMate(r, side, b);
+    return t ? [t] : [];
+  });
+const insideMate = (plan: MeasurePlan, r: MeasureRoom, [x, y]: [number, number]) =>
+  mates(plan, r).some((q) => x > q.x + 0.5 && x < q.x + roomWidth(q) - 0.5 && y > q.y + 0.5 && y < q.y + roomHeight(q) - 0.5);
+// The rectangles of r's space (just r unless it is part of a filled area), and the one that carries the name.
+const groupOf = (plan: MeasurePlan, r: MeasureRoom) => (r.grp ? plan.rooms.filter((q) => q.grp === r.grp) : [r]);
+const isGroupMain = (plan: MeasurePlan, r: MeasureRoom) =>
+  !r.grp || groupOf(plan, r).reduce((a, q) => (roomWidth(q) * roomHeight(q) > roomWidth(a) * roomHeight(a) ? q : a)) === r;
+
 const neighbours = (plan: MeasurePlan, a: MeasureRoom, side: MeasureSide) =>
   plan.rooms.flatMap((b) => {
     const t = b === a ? null : touch(a, side, b);
@@ -186,9 +234,9 @@ function partner(plan: MeasurePlan, o: MeasureOpening): MeasureRoom | null {
 function sideOpenings(plan: MeasurePlan, r: MeasureRoom, side: MeasureSide) {
   const own = plan.ops.filter((o) => o.room === r.id && o.side === side).map((o) => ({ o, off: o.off, own: true }));
   const shared = plan.ops.flatMap((o) => {
-    if (o.room === r.id || o.side !== OPPOSITE[side] || partner(plan, o) !== r) return [];
+    if (o.room === r.id || o.side !== OPPOSITE[side]) return [];
     const q = plan.rooms.find((room) => room.id === o.room);
-    if (!q) return [];
+    if (!q || !neighbours(plan, q, o.side).some((n) => n.b === r && o.off < n.t.hi - 1 && o.off + o.w > n.t.lo + 1)) return [];
     return [{ o, off: (isHorizontal(side) ? q.x - r.x : q.y - r.y) + o.off, own: false }];
   });
   return [...own, ...shared].sort((a, b) => a.off - b.off);
@@ -209,7 +257,8 @@ export type MeasureSummary = { rooms: number; openings: number; areaM2: number }
 
 export function summarizeMeasure(plan: MeasurePlan): MeasureSummary {
   const area = plan.rooms.reduce((sum, r) => sum + (roomWidth(r) * roomHeight(r)) / 1e6, 0);
-  return { rooms: plan.rooms.length, openings: plan.ops.length, areaM2: Math.round(area * 100) / 100 };
+  const spaces = new Set(plan.rooms.map((r) => r.grp || r.id)).size;
+  return { rooms: spaces, openings: plan.ops.length, areaM2: Math.round(area * 100) / 100 };
 }
 
 // ---------- Firestore record ----------
@@ -351,9 +400,15 @@ export function buildMeasureDxf(plan: MeasurePlan, options: { title: string; dat
       const cutting = sideOpenings(plan, r, side);
       const cuts = cutting.map((x): Range => [x.off, x.off + x.o.w]);
       const touching = neighbours(plan, r, side);
-      for (const [a0, a1] of cutRange(0, length, cuts)) line('WALL', P(a0, 0), P(a1, 0));
-      for (const [u0, u1] of cutRange(-T, length + T, touching.map((n): Range => [n.t.lo, n.t.hi]))) {
-        for (const [a0, a1] of cutRange(u0, u1, cuts)) line('WALL', P(a0, T), P(a1, T));
+      // Where a part of a filled area opens onto the next part there is no wall. The outer face reaches one wall
+      // thickness past an outside corner and stops one short where the area turns inward.
+      const pieces = cutRange(0, length, mateRanges(plan, r, side));
+      const turn = (e: number, dir: number) => (insideMate(plan, r, P(e + (dir * T) / 2, T / 2)) ? -T : T);
+      for (const [p0, p1] of pieces) {
+        for (const [a0, a1] of cutRange(p0, p1, cuts)) line('WALL', P(a0, 0), P(a1, 0));
+        for (const [u0, u1] of cutRange(p0 - turn(p0, -1), p1 + turn(p1, 1), touching.map((n): Range => [n.t.lo, n.t.hi]))) {
+          for (const [a0, a1] of cutRange(u0, u1, cuts)) line('WALL', P(a0, T), P(a1, T));
+        }
       }
       for (const x of cutting) {
         if (!x.own) continue;
@@ -379,18 +434,22 @@ export function buildMeasureDxf(plan: MeasurePlan, options: { title: string; dat
         text('TEXT', P((a0 + a1) / 2, o.t === 'door' && !o.out ? -o.w - 140 : -170), 110, label, horizontal ? 0 : 90);
       }
       // The measured length of this side: outside the building on an outside wall, just inside the space otherwise.
+      // A part of a filled area gets one length for each stretch of wall it really has.
       const outside = touching.length === 0;
       const d = outside ? T + 450 : -380;
-      const p0 = P(0, d);
-      const p1 = P(length, d);
-      line('DIM', p0, p1);
-      for (const p of [p0, p1]) line('DIM', [p[0] - 55, p[1] + 55], [p[0] + 55, p[1] - 55]);
-      if (outside) {
-        line('DIM', P(0, T + 80), P(0, d + 80));
-        line('DIM', P(length, T + 80), P(length, d + 80));
+      const differs = !r.grp && Math.abs(r[side] - r[OPPOSITE[side]]) >= 1;
+      for (const [s0, s1] of r.grp ? pieces.filter(([a, b]) => b - a >= 200) : [[0, length] as Range]) {
+        const p0 = P(s0, d);
+        const p1 = P(s1, d);
+        line('DIM', p0, p1);
+        for (const p of [p0, p1]) line('DIM', [p[0] - 55, p[1] + 55], [p[0] + 55, p[1] - 55]);
+        if (outside) {
+          line('DIM', P(s0, T + 80), P(s0, d + 80));
+          line('DIM', P(s1, T + 80), P(s1, d + 80));
+        }
+        const value = r.grp ? s1 - s0 : r[side];
+        text('DIM', P((s0 + s1) / 2, outside ? d + 130 : d - 130), 140, fmt(value) + (differs ? ' (≠)' : ''), horizontal ? 0 : 90);
       }
-      const differs = Math.abs(r[side] - r[OPPOSITE[side]]) >= 1;
-      text('DIM', P(length / 2, outside ? d + 130 : d - 130), 140, fmt(r[side]) + (differs ? ' (≠)' : ''), horizontal ? 0 : 90);
     }
     for (const wall of r.walls) {
       const a: Point = [r.x + wall.x1, r.y + wall.y1];
@@ -406,9 +465,13 @@ export function buildMeasureDxf(plan: MeasurePlan, options: { title: string; dat
       const label = fmt(len) + (wall.h ? ` · 높이 ${fmt(wall.h)}` : '');
       text('DIM', [(a[0] + c[0]) / 2 + nx * 5, (a[1] + c[1]) / 2 + ny * 5], 120, label, Math.abs(c[0] - a[0]) < 1 ? 90 : 0);
     }
+    if (!isGroupMain(plan, r)) continue;
+    const parts = groupOf(plan, r);
+    const area = parts.reduce((sum, q) => sum + roomWidth(q) * roomHeight(q), 0);
+    const size = r.grp ? parts.map((q) => `${fmt(roomWidth(q))}×${fmt(roomHeight(q))}`).join(' + ') : `${fmtWidth(r)}×${fmtHeight(r)}`;
     text('TEXT', [r.x + w / 2, r.y + h / 2 - 230], 240, r.name || '이름 없음');
-    text('TEXT', [r.x + w / 2, r.y + h / 2 + 60], 125, `${fmtWidth(r)}×${fmtHeight(r)}`);
-    text('TEXT', [r.x + w / 2, r.y + h / 2 + 250], 125, `${((w * h) / 1e6).toFixed(2)}m² · 천장 ${fmt(r.ceil)}`);
+    text('TEXT', [r.x + w / 2, r.y + h / 2 + 60], 125, size);
+    text('TEXT', [r.x + w / 2, r.y + h / 2 + 250], 125, `${(area / 1e6).toFixed(2)}m² · 천장 ${fmt(r.ceil)}`);
   }
   if (!plan.rooms.length) {
     x0 = 0;

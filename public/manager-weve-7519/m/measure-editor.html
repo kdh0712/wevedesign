@@ -187,16 +187,18 @@ const O=(room,side,t,off,w,h,sill)=>({id:uid('o'),room,side,t,off,w,h,sill});
 function normalize(v){
   if(!v||!Array.isArray(v.rooms)||!Array.isArray(v.ops))return null;
   v.rooms=v.rooms.filter(r=>r&&r.id);for(const r of v.rooms){for(const s of SIDES)if(!(r[s]>0))r[s]=3000;r.x=+r.x||0;r.y=+r.y||0;if(!(r.ceil>0))r.ceil=2300;
-    r.sep=!!r.sep||r.top!==r.bottom||r.left!==r.right;r.walls=Array.isArray(r.walls)?r.walls.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)):[];for(const l of r.walls)if(!(l.h>0))delete l.h}
+    r.sep=!!r.sep||r.top!==r.bottom||r.left!==r.right;r.walls=Array.isArray(r.walls)?r.walls.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)):[];for(const l of r.walls)if(!(l.h>0))delete l.h;if(typeof r.grp!=='string'||!r.grp)delete r.grp}
   v.ops=v.ops.filter(o=>o&&TYPE[o.t]&&SIDES.includes(o.side)&&v.rooms.some(r=>r.id===o.room));
+  v.lines=Array.isArray(v.lines)?v.lines.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)).map(l=>({x1:l.x1,y1:l.y1,x2:l.x2,y2:l.y2})):[];
   v.lock=!!v.lock;v.site=typeof v.site==='string'?v.site:'';return v;
 }
 let S=null,hist=[],pend=null,selR=null,selS=null,selO=null,view='plan',tool=null,M=null;
 let V={s:0.05,tx:20,ty:20},fitted=false,G=null,lastTap={key:'',t:0};
-S={site:'',rooms:[],ops:[],lock:false};
+S={site:'',rooms:[],ops:[],lock:false,lines:[]};
 let toastT=null,attachUI=false,host={},lastJson='';
 // The plan as the app stores it (app/lib/site-measure.ts). Every render calls save(); the app hears only real changes.
-const planOf=()=>({rooms:S.rooms,ops:S.ops,lock:S.lock});
+const planOf=()=>Object.assign({rooms:S.rooms,ops:S.ops,lock:S.lock},S.lines&&S.lines.length?{lines:S.lines}:{});
+let AM=false;// area mode: draw guide lines on the plan, then tap a closed-off empty place to make it a space
 function save(){const j=JSON.stringify(planOf());if(j===lastJson)return;lastJson=j;try{host.onChange&&host.onChange(JSON.parse(j))}catch(e){}}
 function toast(msg,undo=true){const el=$('toast');el.innerHTML=`<span>${msg}</span>${undo?'<button id="toastundo">되돌리기</button>':''}`;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},6000)}
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();pend=null;$('undo').disabled=false};
@@ -219,14 +221,52 @@ function touch(a,s,b){
   return ok&&hi-lo>1?{lo,hi}:null;
 }
 const neighbours=(a,s)=>S.rooms.filter(b=>b!==a).map(b=>({b,t:touch(a,s,b)})).filter(n=>n.t);
+// ---------- a space filled from a closed-off area: rectangles that share a grp id and touch with no wall between ----------
+const mates=r=>r&&r.grp?S.rooms.filter(q=>q!==r&&q.grp===r.grp):[];
+const grpRooms=r=>r&&r.grp?S.rooms.filter(q=>q.grp===r.grp):r?[r]:[];
+function touch0(a,s,b){const aw=W(a),ah=H(a),bw=W(b),bh=H(b);let ok=false,lo=0,hi=0;
+  if(s==='right'){ok=Math.abs(a.x+aw-b.x)<2;lo=Math.max(a.y,b.y)-a.y;hi=Math.min(a.y+ah,b.y+bh)-a.y}
+  if(s==='left'){ok=Math.abs(b.x+bw-a.x)<2;lo=Math.max(a.y,b.y)-a.y;hi=Math.min(a.y+ah,b.y+bh)-a.y}
+  if(s==='bottom'){ok=Math.abs(a.y+ah-b.y)<2;lo=Math.max(a.x,b.x)-a.x;hi=Math.min(a.x+aw,b.x+bw)-a.x}
+  if(s==='top'){ok=Math.abs(b.y+bh-a.y)<2;lo=Math.max(a.x,b.x)-a.x;hi=Math.min(a.x+aw,b.x+bw)-a.x}
+  return ok&&hi-lo>1?[lo,hi]:null}
+const mateRanges=(r,sd)=>r&&r.grp?mates(r).map(b=>touch0(r,sd,b)).filter(Boolean):[];
+function cutRange(a,b,cuts){let out=[[a,b]];for(const [c0,c1] of cuts)out=out.flatMap(([u,v])=>c1<=u||c0>=v?[[u,v]]:[[u,Math.min(v,c0)],[Math.max(u,c1),v]].filter(([p,q])=>q-p>0.5));return out}
+// The stretches of side sd where room r really has a wall: all of it, except where it opens onto the rest of its own area.
+const pieces=(r,sd)=>cutRange(0,sideLen(r,sd),mateRanges(r,sd));
+// World point a mm along side sd from its start and d mm outward from the room's inner face.
+function sidePt(r,sd,a,d){const w=W(r),h=H(r);if(sd==='top')return [r.x+a,r.y-d];if(sd==='bottom')return [r.x+a,r.y+h+d];if(sd==='left')return [r.x-d,r.y+a];return [r.x+w+d,r.y+a]}
+const inMate=(r,[x,y])=>mates(r).some(q=>x>q.x+0.5&&x<q.x+W(q)-0.5&&y>q.y+0.5&&y<q.y+H(q)-0.5);
+// How far a wall piece reaches past its end e (dir -1 start, +1 end) to close a corner: k at an outside corner, 0 where the area turns inward.
+const reach=(r,sd,e,dir,k)=>k>0&&!inMate(r,sidePt(r,sd,e+dir*k/2,k/2))?k:0;
+const grpArea=r=>grpRooms(r).reduce((a,q)=>a+W(q)*H(q),0);
+const grpMain=r=>grpRooms(r).reduce((a,q)=>W(q)*H(q)>W(a)*H(a)?q:a);
+const grpSize=r=>grpRooms(r).map(q=>`${fmt(W(q))}×${fmt(H(q))}`).join(' + ');
+const isMain=r=>!r.grp||grpMain(r)===r;
 function partner(o){
   const a=room(o.room);if(!a)return null;
   return neighbours(a,o.side).find(n=>o.off<n.t.hi-1&&o.off+o.w>n.t.lo+1)?.b||null;
 }
+// The stretch of side sd of room r around position pos where an opening may sit: the part shared with one neighbouring
+// space, or a part shared with none. It stops at the faces of the neighbours' side walls, so widening a door or
+// passage never opens onto the end of a wall that runs off at right angles.
+function spanAt(r,sd,pos){
+  const L=sideLen(r,sd),ns=[],segs=[];let cur=0;
+  // Parts of one filled area next to each other count as one neighbour.
+  for(const n of neighbours(r,sd).map(n=>({lo:clamp(n.t.lo,0,L),hi:clamp(n.t.hi,0,L),g:n.b.grp})).sort((a,b)=>a.lo-b.lo)){const pv=ns[ns.length-1];if(pv&&n.g&&pv.g===n.g&&n.lo-pv.hi<2)pv.hi=Math.max(pv.hi,n.hi);else ns.push(n)}
+  for(const n of ns){const end=n.lo>0.5?n.lo-T:0;if(end-cur>1)segs.push({lo:cur,hi:end});segs.push({lo:n.lo,hi:n.hi});cur=n.hi<L-0.5?n.hi+T:L}
+  if(L-cur>1)segs.push({lo:cur,hi:L});
+  const mr=mateRanges(r,sd);if(mr.length){const s2=segs.flatMap(g=>cutRange(g.lo,g.hi,mr).map(([lo,hi])=>({lo,hi})));segs.length=0;segs.push(...s2)}
+  if(!segs.length)return {lo:0,hi:L,len:L};
+  let best=segs[0],bd=Infinity;for(const g of segs){const d=pos<g.lo?g.lo-pos:pos>g.hi?pos-g.hi:0;if(d<bd){bd=d;best=g}}
+  return {lo:best.lo,hi:best.hi,len:best.hi-best.lo};
+}
+// Keep an opening inside the stretch its middle is on, narrowing it if the stretch is shorter.
+function fitSpan(o){const r=room(o.room);if(!r)return;const g=spanAt(r,o.side,o.off+o.w/2);o.w=Math.min(o.w,g.len);o.off=clamp(o.off,g.lo,g.hi-o.w)}
 // Openings that cut side sd of room r, own and shared, with their offset along that side (shift = local - stored).
 function sideOps(r,sd){
   const own=S.ops.filter(o=>o.room===r.id&&o.side===sd).map(o=>({o,off:o.off,shift:0,own:true}));
-  const sh=S.ops.filter(o=>o.room!==r.id&&o.side===OPP[sd]&&partner(o)===r).map(o=>{const q=room(o.room),k=isH(sd)?q.x-r.x:q.y-r.y;return {o,off:k+o.off,shift:k,own:false}});
+  const sh=S.ops.filter(o=>o.room!==r.id&&o.side===OPP[sd]&&room(o.room)&&neighbours(room(o.room),o.side).some(n=>n.b===r&&o.off<n.t.hi-1&&o.off+o.w>n.t.lo+1)).map(o=>{const q=room(o.room),k=isH(sd)?q.x-r.x:q.y-r.y;return {o,off:k+o.off,shift:k,own:false}});
   return [...own,...sh].sort((a,b)=>a.off-b.off);
 }
 function freeSpot(r,sd,margin){
@@ -250,17 +290,18 @@ function nearestWall(x,y,tol){
   for(const r of S.rooms)for(const sd of SIDES){
     const b=band(r,sd),hz=b.ax==='x',c=hz?(b.y0+b.y1)/2:(b.x0+b.x1)/2,a0=hz?b.x0:b.y0,a1=hz?b.x1:b.y1,a=hz?x:y,p=hz?y:x;
     const ca=clamp(a,a0,a1),d=Math.hypot(a-ca,p-c);
+    if(r.grp&&mateRanges(r,sd).some(([u,v])=>ca-b.o>u+1&&ca-b.o<v-1))continue;
     if(d<tol&&(!best||d<best.d))best={r,sd,d,along:ca-b.o};
   }
   return best;
 }
 function placeOn(o,nw){
-  const L=sideLen(nw.r,nw.sd);o.room=nw.r.id;o.side=nw.sd;o.w=Math.min(o.w,L);o.off=clamp(r10(nw.along-o.w/2),0,L-o.w);
+  const g=spanAt(nw.r,nw.sd,nw.along);o.room=nw.r.id;o.side=nw.sd;o.w=Math.min(o.w,g.len);o.off=clamp(r10(nw.along-o.w/2),g.lo,g.hi-o.w);
 }
 // Changing a size pushes only the spaces stuck to the moving edge (and the spaces stuck to those), never the rest of the house.
 function resize(r,sd,n){
   const w0=W(r),h0=H(r);
-  const chain=dir=>{const out=new Set(),q=[r];while(q.length){const a=q.shift();for(const {b} of neighbours(a,dir))if(b!==r&&!out.has(b)){out.add(b);q.push(b)}}return out};
+  const chain=dir=>{const out=new Set(),q=[r];while(q.length){const a=q.shift();for(const {b} of neighbours(a,dir))for(const c of grpRooms(b))if(c!==r&&!out.has(c)){out.add(c);q.push(c)}}return out};
   const right=chain('right'),below=chain('bottom');
   r[sd]=n;if(!r.sep)r[OPP[sd]]=n;const dw=W(r)-w0,dh=H(r)-h0;
   if(dw){if(r.growL)r.x-=dw;else for(const q of right)q.x+=dw}
@@ -295,14 +336,19 @@ function planG(px,s,mini){
   const no=numbers();let g='';
   for(const r of S.rooms){
     const w=W(r),h=H(r);
-    g+=mini?`<rect x="${r.x}" y="${r.y}" width="${w}" height="${h}" fill="${r.id===mini.room?'var(--pick)':'var(--soft)'}"/>`:`<rect data-room="${r.id}"${G&&G.r===r&&(G.mode==='lift'||G.mode==='drag')?' class="lifted"':''} x="${r.x}" y="${r.y}" width="${w}" height="${h}" fill="${r.id===selR&&!selS&&!selO?'var(--pick)':'var(--soft)'}"/>`;
-    g+=`<rect x="${r.x-T/2}" y="${r.y-T/2}" width="${w+T}" height="${h+T}" fill="none" stroke="var(--ink)" stroke-width="${T}" pointer-events="none"/>`;
+    g+=mini?`<rect x="${r.x}" y="${r.y}" width="${w}" height="${h}" fill="${r.id===mini.room?'var(--pick)':'var(--soft)'}"/>`:`<rect data-room="${r.id}"${G&&G.r&&grpRooms(G.r).includes(r)&&(G.mode==='lift'||G.mode==='drag')?' class="lifted"':''} x="${r.x}" y="${r.y}" width="${w}" height="${h}" fill="${(r.id===selR||mates(r).some(q=>q.id===selR))&&!selS&&!selO?'var(--pick)':'var(--soft)'}"/>`;
+    if(!r.grp)g+=`<rect x="${r.x-T/2}" y="${r.y-T/2}" width="${w+T}" height="${h+T}" fill="none" stroke="var(--ink)" stroke-width="${T}" pointer-events="none"/>`;
+    else for(const sd of SIDES)for(const [a0,a1] of pieces(r,sd)){const [x0,y0]=sidePt(r,sd,a0-reach(r,sd,a0,-1,T),0),[x1,y1]=sidePt(r,sd,a1+reach(r,sd,a1,1,T),T);
+      g+=`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" fill="var(--ink)" pointer-events="none"/>`}
   }
+  if(!mini){for(const l of S.lines||[])g+=`<path d="M${l.x1} ${l.y1}L${l.x2} ${l.y2}" stroke="var(--bad)" stroke-width="${px(AM?3:2)}" stroke-linecap="round" opacity="${AM?1:0.7}" pointer-events="none"/>`+(AM?[[l.x1,l.y1],[l.x2,l.y2]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${px(4)}" fill="var(--bad)" pointer-events="none"/>`).join(''):'');
+    if(G&&G.mode==='aline'&&G.on&&G.b)g+=`<path d="M${G.a.x} ${G.a.y}L${G.b.x} ${G.b.y}" stroke="var(--bad)" stroke-width="${px(3)}" stroke-dasharray="${px(6)} ${px(4)}" pointer-events="none"/>`+wallLabel(G.a.x,G.a.y,G.b.x,G.b.y,px(12),'var(--bad)','var(--panel)',px(16),'');
+    if(M&&M.rects)for(const q of M.rects)g+=`<rect x="${q.x0}" y="${q.y0}" width="${q.x1-q.x0}" height="${q.y1-q.y0}" fill="var(--acc)" opacity=".35" pointer-events="none"/>`}
   for(const a of S.rooms)for(const sd of ['right','bottom'])for(const n of neighbours(a,sd)){
     const b=band(a,sd),lo=b.o+n.t.lo,hi=b.o+n.t.hi,c=b.ax==='x'?(b.y0+b.y1)/2:(b.x0+b.x1)/2;
     g+=b.ax==='x'?`<path d="M${lo} ${c}H${hi}" stroke="var(--acc)" stroke-width="${T*0.35}" stroke-dasharray="${px(6)} ${px(5)}" pointer-events="none"/>`:`<path d="M${c} ${lo}V${hi}" stroke="var(--acc)" stroke-width="${T*0.35}" stroke-dasharray="${px(6)} ${px(5)}" pointer-events="none"/>`;
   }
-  if(!mini&&selR&&selS&&!selO){const r=room(selR);if(r){const b=band(r,selS);g+=`<rect x="${b.x0}" y="${b.y0}" width="${b.x1-b.x0}" height="${b.y1-b.y0}" fill="var(--acc)" pointer-events="none"/>`}}
+  if(!mini&&selR&&selS&&!selO){const r=room(selR);if(r)for(const [a0,a1] of pieces(r,selS)){const [x0,y0]=sidePt(r,selS,a0,0),[x1,y1]=sidePt(r,selS,a1,T);g+=`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" fill="var(--acc)" pointer-events="none"/>`}}
   const opShape=(o,r,ghost)=>{
     const b=band(r,o.side),L=sideLen(r,o.side),off=clamp(o.off,0,L),ow=clamp(o.w,0,L-off),c=COL[o.t],hz=b.ax==='x';
     const a0=b.o+off,a1=a0+ow,inner=hz?(b.inn[1]>0?b.y1:b.y0):(b.inn[0]>0?b.x1:b.x0);
@@ -333,10 +379,17 @@ function planG(px,s,mini){
   for(const o of S.ops){const r=room(o.room);if(r)g+=opShape(o,r,false)}
   if(!mini&&G&&G.ghost){const r=room(G.ghost.room);if(r)g+=opShape(G.ghost,r,true)}
   for(const r of S.rooms){
-    const w=W(r),h=H(r),cx=r.x+w/2,cy=r.y+h/2,big=Math.min(w,h)*s>70;
+    const w=W(r),h=H(r),cx=r.x+w/2,cy=r.y+h/2,big=Math.min(w,h)*s>70,area=r.grp?grpArea(r):w*h;
+    if(mini&&!isMain(r))continue;
     if(mini){g+=`<text x="${cx}" y="${cy}" font-size="${px(12)}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="var(--mut)" pointer-events="none">${esc(r.name||'')}</text>`;continue}
-    g+=`<text x="${cx}" y="${cy-px(big?8:0)}" font-size="${px(14)}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="var(--ink)" pointer-events="none">${esc(r.name||'이름 없음')}</text>`;
-    if(big)g+=`<text x="${cx}" y="${cy+px(9)}" font-size="${px(12)}" text-anchor="middle" dominant-baseline="central" fill="var(--mut)" pointer-events="none">${(w*h/1e6).toFixed(2)}㎡</text>`;
+    if(isMain(r)){g+=`<text x="${cx}" y="${cy-px(big?8:0)}" font-size="${px(14)}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="var(--ink)" pointer-events="none">${esc(r.name||'이름 없음')}</text>`;
+    if(big)g+=`<text x="${cx}" y="${cy+px(9)}" font-size="${px(12)}" text-anchor="middle" dominant-baseline="central" fill="var(--mut)" pointer-events="none">${(area/1e6).toFixed(2)}㎡</text>`}
+    if(r.grp){for(const sd of SIDES){const hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO,show=ext||on||(grpRooms(room(selR)).includes(r)&&Math.min(w,h)*s>230);
+      for(const [a0,a1] of pieces(r,sd)){const [px0,py0]=sidePt(r,sd,a0,ext?T+px(14):-px(26)),[px1,py1]=sidePt(r,sd,a1,ext?T+px(14):-px(26)),c=hz?py0:px0;
+        if(show&&a1-a0>200)g+=dim(hz,hz?px0:py0,hz?px1:py1,c,hz?(px0+px1)/2:(py0+py1)/2,fmt(a1-a0),on?13:11,on?'var(--acc)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px);
+        const inset=Math.min(px(14),(a1-a0)/4),[qx0,qy0]=sidePt(r,sd,a0+inset,T/2),[qx1,qy1]=sidePt(r,sd,a1-inset,T/2);
+        g+=`<path data-room="${r.id}" data-side="${sd}" d="M${qx0} ${qy0}L${qx1} ${qy1}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`}}
+      continue}
     for(const sd of SIDES){
       const b=band(r,sd),hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO;
       const c=hz?(sd==='top'?(ext?b.y0-px(14):b.y1+px(26)):(ext?b.y1+px(14):b.y0-px(26))):(sd==='left'?(ext?b.x0-px(14):b.x1+px(26)):(ext?b.x1+px(14):b.x0-px(26)));
@@ -350,7 +403,8 @@ function planG(px,s,mini){
 }
 function renderChip(){
   const el=$('chip'),no=numbers();let h='';
-  if(tool)h=`<b>${TYPE[tool]} 만들기</b> · 넣을 벽을 누르거나, 누른 채 끌어 위치를 맞추고 손을 떼세요.${tool==='win'?'':' 점선은 두 방이 맞닿은 벽이에요.'}`;
+  if(AM)h=`<b>영역 만들기</b> · 빈 곳의 열린 쪽을 <b>끌어서 선으로 막고</b>, 막힌 곳 안을 <b>누르세요</b>. 선을 누르면 지워져요. 화면은 두 손가락으로 움직여요.`;
+  else if(tool)h=`<b>${TYPE[tool]} 만들기</b> · 넣을 벽을 누르거나, 누른 채 끌어 위치를 맞추고 손을 떼세요.${tool==='win'?'':' 점선은 두 방이 맞닿은 벽이에요.'}`;
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
   el.hidden=!h||view!=='plan';el.innerHTML=h;
@@ -367,7 +421,7 @@ function fit(){
 function touching(r){const out=[];for(const sd of SIDES)for(const n of neighbours(r,sd))if(!out.some(x=>x.b===n.b))out.push({...n,sd});return out}
 function snapRoom(r){
   const thr=14/V.s,w=W(r),h=H(r);let bx=null,by=null,dx=thr,dy=thr;
-  for(const q of S.rooms){if(q===r)continue;const qw=W(q),qh=H(q);
+  for(const q of S.rooms){if(q===r||(r.grp&&q.grp===r.grp))continue;const qw=W(q),qh=H(q);
     for(const c of [q.x+qw+T,q.x-T-w,q.x,q.x+qw-w]){const d=Math.abs(r.x-c);if(d<dx){dx=d;bx=c}}
     for(const c of [q.y+qh+T,q.y-T-h,q.y,q.y+qh-h]){const d=Math.abs(r.y-c);if(d<dy){dy=d;by=c}}}
   if(bx!==null)r.x=bx;if(by!==null)r.y=by;
@@ -395,8 +449,8 @@ function wallName(r,sd){const ns=neighbours(r,sd);if(ns.length)return `${esc(ns[
 // ---------- CAD export: DXF R12, millimetres, y up, one layer per kind ----------
 function renderSum(){
   const tot=S.rooms.reduce((a,r)=>a+W(r)*H(r),0)/1e6;
-  const rows=S.rooms.map(r=>`<tr><td>${esc(r.name)}</td><td class="num">${fmtW(r)}×${fmtH(r)}</td><td class="num">${(W(r)*H(r)/1e6).toFixed(2)}㎡</td></tr>`).join('');
-  $('sum').innerHTML=`<p class="sumline" style="grid-column:1/-1">바닥 <b>${tot.toFixed(2)}㎡</b> · ${(tot/3.3058).toFixed(2)}평 · 공간 ${S.rooms.length} · 문·창 ${S.ops.length}</p>
+  const shown=S.rooms.filter(isMain),rows=shown.map(r=>r.grp?`<tr><td>${esc(r.name)}</td><td class="num">${grpSize(r)}</td><td class="num">${(grpArea(r)/1e6).toFixed(2)}㎡</td></tr>`:`<tr><td>${esc(r.name)}</td><td class="num">${fmtW(r)}×${fmtH(r)}</td><td class="num">${(W(r)*H(r)/1e6).toFixed(2)}㎡</td></tr>`).join('');
+  $('sum').innerHTML=`<p class="sumline" style="grid-column:1/-1">바닥 <b>${tot.toFixed(2)}㎡</b> · ${(tot/3.3058).toFixed(2)}평 · 공간 ${shown.length} · 문·창 ${S.ops.length}</p>
   <div class="card" style="grid-column:1/-1"><table><thead><tr><th>공간</th><th class="num">가로×세로</th><th class="num">면적</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function renderSched(){
@@ -408,6 +462,7 @@ function renderSched(){
 const ADDROW='<button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button>';
 function renderTools(){
   const el=$('tools'),o=selO&&opById(selO),r=room(selR),no=numbers();
+  if(AM){attachUI=false;el.className='tools';el.innerHTML='<button class="main" id="areaend" style="grid-column:1/-1">영역 만들기 끝내기</button>';return}
   if(!tool&&view==='plan'&&(o||r)){let head,sub,acts,del='';
     if(o){const rr=room(o.room),p=partner(o);head=`${no.get(o)} ${TYPE[o.t]}`;sub=`${fmt(o.w)}×${fmt(o.h)} · ${esc(rr.name)} ${wallName(rr,o.side)}`+(o.t==='door'?` · ${o.out?(p?esc(p.name):'바깥'):esc(rr.name)} 쪽으로 열림`:'');
       acts=`<button class="main" data-elev="${o.id}">입면 보기</button>`+(o.t==='door'?'<button data-swing="out">열리는 쪽</button><button data-swing="hinge">경첩 쪽</button>':`<button data-opsize="${o.id}">크기</button><button data-opdup="${o.id}">복제</button>`)+(o.t!=='win'&&!p?'<button data-beyond="op">옆방 추가</button>':'');
@@ -416,6 +471,7 @@ function renderTools(){
       acts=`<button class="main" data-wall-elev="1">입면 보기</button>`+(neighbours(r,selS).length?'':'<button data-beyond="wall">옆방 추가</button>')+`<button data-edit-room="${r.id}">길이</button>`}
     else if(attachUI){const others=S.rooms.filter(q=>q!==r);head=`${esc(r.name)} 붙이기`;sub=S.lock?'위치 고정 중이라 붙일 수 없어요':'기준 공간을 고르고 붙일 쪽을 누르세요';
       acts=`<select id="p-ref" aria-label="기준 공간">${others.map(q=>`<option value="${q.id}">${esc(q.name||'이름 없는 방')}</option>`).join('')}</select><button data-attachback="1">뒤로</button>`+[['left','왼쪽에'],['top','위에'],['bottom','아래에'],['right','오른쪽에']].map(([k,l])=>`<button data-attach="${k}"${S.lock||!others.length?' disabled':''}>${l}</button>`).join('')}
+    else if(r.grp){head=esc(r.name);sub=`꺾인 공간 · ${grpSize(r)} · ${(grpArea(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`;acts=`<button class="main" data-edit-room="${r.id}">이름·천장고</button>`;del='id="p-del"'}
     else{head=esc(r.name);sub=`${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
       acts=`<button class="main" data-edit-room="${r.id}">크기 입력</button><button data-attachopen="1">붙이기</button><button data-roomrot="1">돌리기</button><button data-roomdup="1">복제</button>`;del='id="p-del"'}
     const n=(acts.match(/<button|<select/g)||[]).length;
@@ -450,12 +506,13 @@ $('plan').addEventListener('pointerdown',e=>{
   P.set(e.pointerId,pt(e));
   if(P.size===2){const [a,b]=[...P.values()];G={mode:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v0:{...V}};return}
   const p=pt(e),el=e.target.closest('[data-handle],[data-op],[data-room]');
+  if(AM){G={mode:'aline',p0:p,a:lineSnap(toW(p),null),on:false};return}
   if(tool){G={mode:'place',p0:p};ghostAt(p);renderPlan();return}
   if(el&&el.dataset.handle){G={mode:'handle',o:opById(el.dataset.handle),end:el.dataset.end,p0:p,started:false};return}
   if(el&&el.dataset.op){const o=opById(el.dataset.op),g={mode:'press-op',o,p0:p,v0:{...V}};G=g;
     if(!S.lock)g.lp=setTimeout(()=>{if(G===g&&g.mode==='press-op'){g.mode='lift-op';snap();navigator.vibrate?.(15);selO=o.id;renderPlan()}},320);return}
   const r=el&&el.dataset.room&&room(el.dataset.room);
-  const g={mode:'press',p0:p,el,r,o0:r?{x:r.x,y:r.y}:null,v0:{...V}};G=g;
+  const g={mode:'press',p0:p,el,r,o0:r?{x:r.x,y:r.y}:null,m0:r?mates(r).map(q=>({q,x:q.x,y:q.y})):[],v0:{...V}};G=g;
   if(r&&!S.lock)g.lp=setTimeout(()=>{if(G===g&&g.mode==='press'){g.mode='lift';snap();navigator.vibrate?.(15);selR=r.id;selS=null;selO=null;renderPlan()}},320);
 });
 $('plan').addEventListener('pointermove',e=>{
@@ -464,17 +521,19 @@ $('plan').addEventListener('pointermove',e=>{
     const s=clamp(G.v0.s*d/G.d0,0.01,0.6),wx=(G.m0.x-G.v0.tx)/G.v0.s,wy=(G.m0.y-G.v0.ty)/G.v0.s;V={s,tx:m.x-wx*s,ty:m.y-wy*s};renderPlan();return}
   const p=pt(e),dx=p.x-G.p0.x,dy=p.y-G.p0.y,far=Math.hypot(dx,dy)>6;
   if(G.mode==='place'){ghostAt(p);renderPlan();return}
+  if(G.mode==='aline'){if(!G.on&&!far)return;G.on=true;G.b=lineSnap(toW(p),G.a);renderPlan();return}
   if(G.mode==='handle'){
     const o=G.o,r=room(o.room),b=band(r,o.side),L=sideLen(r,o.side),w=toW(p),a=(b.ax==='x'?w.x:w.y)-b.o;
     if(!G.started){snap();G.started=true}
-    if(G.end==='a'){const end=o.off+o.w,no=clamp(r10(a),0,end-300);o.off=no;o.w=end-no}else o.w=clamp(r10(a-o.off),300,L-o.off);
+    const sp=G.sp||(G.sp=spanAt(r,o.side,o.off+o.w/2));
+    if(G.end==='a'){const end=o.off+o.w,no=clamp(r10(a),sp.lo,Math.max(sp.lo,end-300));o.off=no;o.w=end-no}else o.w=clamp(r10(a-o.off),Math.min(300,sp.hi-o.off),sp.hi-o.off);
     renderPlan();return}
   if(G.mode==='press-op'&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift-op'&&far)G.mode='move-op';
   if(G.mode==='move-op'){const w=toW(p),nw=nearestWall(w.x,w.y,60/V.s);if(nw)placeOn(G.o,nw);selO=G.o.id;renderPlan();return}
   if(G.mode==='press'&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift'&&far)G.mode='drag';
-  if(G.mode==='drag'){G.r.x=G.o0.x+dx/V.s;G.r.y=G.o0.y+dy/V.s;snapRoom(G.r);const k=touching(G.r).map(n=>n.b.name).join(',');if(k&&k!==G.touch)navigator.vibrate?.(10);G.touch=k;renderPlan()}
+  if(G.mode==='drag'){G.r.x=G.o0.x+dx/V.s;G.r.y=G.o0.y+dy/V.s;snapRoom(G.r);for(const m of G.m0){m.q.x=m.x+G.r.x-G.o0.x;m.q.y=m.y+G.r.y-G.o0.y}const k=touching(G.r).map(n=>n.b.name).join(',');if(k&&k!==G.touch)navigator.vibrate?.(10);G.touch=k;renderPlan()}
   if(G.mode==='pan'){V.tx=G.v0.tx+dx;V.ty=G.v0.ty+dy;renderPlan()}
 });
 const twice=key=>{const now=Date.now(),hit=lastTap.key===key&&now-lastTap.t<420;lastTap=hit?{key:'',t:0}:{key,t:now};return hit};
@@ -483,6 +542,10 @@ const up=e=>{
   if(!G){return}
   const g=G;clearTimeout(g.lp);if(P.size===0||g.mode==='pinch')G=null;
   if(g.mode==='lift'||g.mode==='lift-op'){hist.pop();$('undo').disabled=!hist.length;if(g.mode==='lift'){selR=g.r.id;selS=null;selO=null}else{selO=g.o.id;selR=g.o.room;selS=g.o.side}renderAll();return}
+  if(g.mode==='aline'){
+    if(g.on&&g.b&&Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y)>=100){snap();(S.lines||(S.lines=[])).push({x1:g.a.x,y1:g.a.y,x2:g.b.x,y2:g.b.y});renderAll()}
+    else if(!g.on)areaTap(toW(g.p0));else renderPlan();
+    return}
   if(g.mode==='place'){
     if(g.ghost){snap();const o=O(g.ghost.room,g.ghost.side,g.ghost.t,g.ghost.off,g.ghost.w,g.ghost.h,g.ghost.sill);S.ops.push(o);selO=o.id;selR=o.room;selS=o.side;const t=tool;tool=null;renderAll();openElev(o.room,o.side,o.id)}
     else renderPlan();
@@ -504,10 +567,62 @@ $('plan').addEventListener('pointerup',up);$('plan').addEventListener('pointerca
 $('plan').addEventListener('wheel',e=>{e.preventDefault();const p=pt(e),k=Math.exp(-e.deltaY*0.0015),s=clamp(V.s*k,0.01,0.6),wx=(p.x-V.tx)/V.s,wy=(p.y-V.ty)/V.s;V={s,tx:p.x-wx*s,ty:p.y-wy*s};renderPlan()},{passive:false});
 const roPlan=new ResizeObserver(()=>{if(view==='plan')renderPlan()});roPlan.observe($('plan'));
 
+// ---------- area mode: guide lines and filling a closed-off place ----------
+// A guide line end sticks to the outer face of a space or to another line, and the line runs straight across or down.
+function lineSnap(p,a){
+  const tol=16/V.s,xs=[],ys=[];for(const r of S.rooms){xs.push(r.x-T,r.x+W(r)+T);ys.push(r.y-T,r.y+H(r)+T)}for(const l of S.lines||[]){xs.push(l.x1,l.x2);ys.push(l.y1,l.y2)}
+  const near=(v,arr)=>{let b=null,d=tol;for(const c of arr){const k=Math.abs(v-c);if(k<d){d=k;b=c}}return b};
+  let x=p.x,y=p.y,lx=false,ly=false;if(a){if(Math.abs(x-a.x)>=Math.abs(y-a.y)){y=a.y;ly=true}else{x=a.x;lx=true}}
+  if(!lx){const v=near(x,xs);x=v!==null?v:r10(x)}if(!ly){const v=near(y,ys);y=v!==null?v:r10(y)}
+  return {x,y};
+}
+const segDist=(p,l)=>{const dx=l.x2-l.x1,dy=l.y2-l.y1,k=clamp(((p.x-l.x1)*dx+(p.y-l.y1)*dy)/((dx*dx+dy*dy)||1),0,1);return Math.hypot(p.x-l.x1-k*dx,p.y-l.y1-k*dy)};
+// The empty place around point p that the spaces and guide lines close off, as rectangles (x0,y0,x1,y1); or {err}.
+function findArea(p){
+  const boxes=S.rooms.map(r=>[r.x-T,r.y-T,r.x+W(r)+T,r.y+H(r)+T]),ls=(S.lines||[]).filter(l=>Math.abs(l.x1-l.x2)<1||Math.abs(l.y1-l.y2)<1);
+  if(!ls.length)return {err:'먼저 빈 곳의 열린 쪽을 선으로 막아 주세요.'};
+  const xs=new Set(),ys=new Set();for(const b of boxes){xs.add(b[0]);xs.add(b[2]);ys.add(b[1]);ys.add(b[3])}for(const l of ls){xs.add(l.x1);xs.add(l.x2);ys.add(l.y1);ys.add(l.y2)}
+  const X=[...xs].sort((a,b)=>a-b),Y=[...ys].sort((a,b)=>a-b);X.unshift(X[0]-1000);X.push(X[X.length-1]+1000);Y.unshift(Y[0]-1000);Y.push(Y[Y.length-1]+1000);
+  const nx=X.length-1,ny=Y.length-1,ci=X.findIndex((v,i)=>i<nx&&p.x>=v&&p.x<X[i+1]),cj=Y.findIndex((v,j)=>j<ny&&p.y>=v&&p.y<Y[j+1]);
+  const blocked=(i,j)=>{const cx=(X[i]+X[i+1])/2,cy=(Y[j]+Y[j+1])/2;return boxes.some(b=>cx>b[0]&&cx<b[2]&&cy>b[1]&&cy<b[3])};
+  if(ci<1||cj<1||ci>=nx-1||cj>=ny-1)return {err:'선으로 막힌 곳 안을 눌러 주세요.'};
+  if(blocked(ci,cj))return {err:'공간 밖의 빈 곳을 눌러 주세요.'};
+  const vw=(x,y0,y1)=>ls.some(l=>Math.abs(l.x1-l.x2)<1&&Math.abs(l.x1-x)<1&&Math.min(l.y1,l.y2)<=y0+1&&Math.max(l.y1,l.y2)>=y1-1);
+  const hw=(y,x0,x1)=>ls.some(l=>Math.abs(l.y1-l.y2)<1&&Math.abs(l.y1-y)<1&&Math.min(l.x1,l.x2)<=x0+1&&Math.max(l.x1,l.x2)>=x1-1);
+  const seen=new Set([ci+','+cj]),q=[[ci,cj]];
+  while(q.length){const [i,j]=q.pop();if(i===0||j===0||i===nx-1||j===ny-1||seen.size>40000)return {err:'선으로 다 막히지 않았어요. 열린 곳을 선으로 막은 뒤 다시 눌러 주세요.'};
+    for(const [a,b,ok] of [[i+1,j,!vw(X[i+1],Y[j],Y[j+1])],[i-1,j,!vw(X[i],Y[j],Y[j+1])],[i,j+1,!hw(Y[j+1],X[i],X[i+1])],[i,j-1,!hw(Y[j],X[i],X[i+1])]]){
+      const k=a+','+b;if(ok&&!seen.has(k)&&!blocked(a,b)){seen.add(k);q.push([a,b])}}}
+  // Row by row, runs of cells; a run that repeats on the next row grows downward.
+  const rects=[];let act=new Map();
+  for(let j=0;j<ny;j++){const next=new Map();let st=-1;
+    for(let i=0;i<=nx;i++){const inn=i<nx&&seen.has(i+','+j);if(inn&&st<0)st=i;if(!inn&&st>=0){const k=st+','+(i-1),r=act.get(k);if(r){r.j1=j;next.set(k,r)}else{const n={i0:st,i1:i-1,j0:j,j1:j};rects.push(n);next.set(k,n)}st=-1}}
+    act=next}
+  const out=rects.map(r=>({x0:X[r.i0],x1:X[r.i1+1],y0:Y[r.j0],y1:Y[r.j1+1]}));
+  if(out.some(r=>r.x1-r.x0<100||r.y1-r.y0<100))return {err:'선 끝이 벽에서 조금 떨어져 아주 좁은 틈이 생겼어요. 선 끝을 벽에 붙여 다시 그려 주세요.'};
+  if(out.length>12)return {err:'모양이 너무 복잡해요. 선을 줄여 주세요.'};
+  return {rects:out};
+}
+function areaTap(p){
+  const L=S.lines||[],i=L.findIndex(l=>segDist(p,l)<12/V.s);
+  if(i>=0){snap();L.splice(i,1);renderAll();toast('선 지움');return}
+  const res=findArea(p);if(res.err){toast(res.err,false);return}
+  openAdd(null,res.rects);renderPlan();
+}
+// Make the spaces for a filled area: one space, or several rectangles that share a grp id and show as one.
+function makeArea(name,rs){
+  snap();const gid=rs.length>1?uid('g'):null,made=[];
+  for(const q of rs){const w=q.x1-q.x0,h=q.y1-q.y0,r=R(uid('r'),name,q.x0,q.y0,w,h,w,h);if(gid)r.grp=gid;S.rooms.push(r);made.push(r)}
+  const onEdge=l=>{const mx=(l.x1+l.x2)/2,my=(l.y1+l.y2)/2;return rs.some(q=>((Math.abs(mx-q.x0)<1||Math.abs(mx-q.x1)<1)&&my>=q.y0-1&&my<=q.y1+1)||((Math.abs(my-q.y0)<1||Math.abs(my-q.y1)<1)&&mx>=q.x0-1&&mx<=q.x1+1))};
+  S.lines=(S.lines||[]).filter(l=>!onEdge(l));
+  AM=false;M=null;$('modal').hidden=true;document.body.classList.remove('lock');selR=made[0].id;selS=null;selO=null;view='plan';renderAll();
+  toast(`${esc(name)} 만듦${gid?` · 사각형 ${rs.length}개를 하나로`:''}`);
+}
+
 // ---------- pop-ups: one room's size, one wall's elevation ----------
-function openRoom(id,side){M={kind:'room',id,side:actSide(room(id),side||'top'),draw:false,wsel:null};showModal();const i=$('m-'+M.side);if(i){i.focus();i.select()}}
+function openRoom(id,side){const rr=room(id);if(rr&&rr.grp){M={kind:'grp',id};showModal();return}M={kind:'room',id,side:actSide(room(id),side||'top'),draw:false,wsel:null};showModal();const i=$('m-'+M.side);if(i){i.focus();i.select()}}
 function openElev(roomId,side,opId){M={kind:'elev',room:roomId,side,op:opId||null,field:'left',size:false};showModal()}
-function openAdd(beyond){M={kind:'add',beyond:beyond||null};showModal();$('newname').focus()}
+function openAdd(beyond,rects){M={kind:'add',beyond:beyond||null,rects:rects||null};showModal();$('newname').focus()}
 function openHelp(){M={kind:'help'};showModal()}
 // A pop-up keeps its own undo steps and the state it opened with: 완료 keeps the edits as one undo step on the page, 취소 puts that state back.
 function showModal(){M.base=JSON.stringify(S);M.hist=[];M.pend=null;$('modal').hidden=false;document.body.classList.add('lock');renderModal()}
@@ -541,11 +656,19 @@ function renderModal(){
     </ul>
     <button data-coach="1">처음 안내 다시 보기</button></div>`;return}
   if(M.kind==='add'){
-    sh.innerHTML=`<header><h2 id="mtitle">공간 추가</h2><div class="row"><button data-cancel="1">취소</button></div></header>
+    sh.innerHTML=`<header><h2 id="mtitle">${M.rects?'막힌 곳을 공간으로':'공간 추가'}</h2><div class="row"><button data-cancel="1">취소</button></div></header>
     <div class="chips">${PRESET.map(p=>`<button data-chip="${p}">${p}</button>`).join('')}</div>
     <div class="row"><input id="newname" placeholder="공간 이름" autocomplete="off" aria-label="공간 이름" enterkeyhint="done"><button class="main" data-addgo="1">추가</button></div>
-    <p class="hint">${M.beyond&&room(M.beyond.room)?`${esc(room(M.beyond.room).name)} ${wallName(room(M.beyond.room),M.beyond.side)} 너머에 붙여서 만들어요. 크기를 넣어도 계속 붙어 있어요.`:'추가하면 바로 크기 입력 창이 열려요. 새 공간은 기존 공간 오른쪽에 놓여요. 옆방은 벽이나 문을 누르고 [옆방 추가]로 만들면 바로 붙어요.'}</p>`;return}
-  if(M.kind==='room'){const r=room(M.id);if(!r)return closeModal();
+    ${M.rects?`<p class="hint">칠해진 곳이 공간이 돼요${M.rects.length>1?` (사각형 ${M.rects.length}개를 벽 없이 하나로 묶어요)`:''}. 이름을 넣고 [추가]를 누르세요.</p>`:`<button data-areago="1" style="justify-self:start">선으로 막은 곳을 공간으로 만들기</button>`}
+    <p class="hint">${M.rects?'':M.beyond&&room(M.beyond.room)?`${esc(room(M.beyond.room).name)} ${wallName(room(M.beyond.room),M.beyond.side)} 너머에 붙여서 만들어요. 크기를 넣어도 계속 붙어 있어요.`:'추가하면 바로 크기 입력 창이 열려요. 새 공간은 기존 공간 오른쪽에 놓여요. 옆방은 벽이나 문을 누르고 [옆방 추가]로 만들면 바로 붙어요.'}</p>`;return}
+  if(M.kind==='grp'){const r=room(M.id);if(!r)return closeModal();const parts=grpRooms(r);
+    sh.innerHTML=`${mhead(esc(r.name||'이름 없는 공간'))}
+    <p class="hint">선으로 막은 곳을 채워 만든 꺾인 공간이에요. 사각형 ${parts.length}개를 벽 없이 하나로 묶었어요.</p>
+    <div class="two"><label>공간 이름<input id="g-name" value="${esc(r.name)}" autocomplete="off"></label><label>천장고<input id="g-ceil" inputmode="numeric" enterkeyhint="done" value="${r.ceil}" autocomplete="off"></label></div>
+    <div class="card"><table><thead><tr><th>부분</th><th class="num">가로×세로</th><th class="num">면적</th></tr></thead><tbody>${parts.map((q,i)=>`<tr><td>${i+1}</td><td class="num">${fmt(W(q))}×${fmt(H(q))}</td><td class="num">${(W(q)*H(q)/1e6).toFixed(2)}㎡</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">바닥 ${(grpArea(r)/1e6).toFixed(2)}㎡ · 문·창은 바깥쪽 벽에 넣을 수 있어요.</p>
+    <p class="warn" id="m-bad" aria-live="polite"></p>`;
+  }else if(M.kind==='room'){const r=room(M.id);if(!r)return closeModal();
     sh.innerHTML=`${mhead(`${esc(r.name||'이름 없는 방')} 크기`)}
     <svg id="msvg" aria-label="방 크기 그림" class="${M.draw?'drawing':''}"></svg>
     <div class="row"><button data-wdraw="1" aria-pressed="${!!M.draw}">${M.draw?'벽 그리기 끝내기':'벽 그리기'}</button><span class="hint" style="flex:1">${M.draw?'방 안에서 손가락으로 선을 그으세요. 수평·수직에 가까우면 곧게 맞추고, 벽이나 다른 선 끝에 붙여요.':r.walls.length?'그린 벽을 누르면 길이·위치를 고치고, 끌어서 옮길 수 있어요.':'방 안을 나누는 벽이 있으면 [벽 그리기]로 선을 그어요.'}</span></div>
@@ -572,7 +695,7 @@ function renderModal(){
     for(const b of sh.querySelectorAll('[data-et]'))b.setAttribute('aria-pressed',b.dataset.et===opById(M.op)?.t);
     fillElev();
   }
-  if(M.kind==='room'||M.kind==='elev')sh.insertAdjacentHTML('beforeend','<footer class="mfoot"><button data-cancel="1">취소</button><button class="main" data-close="1">완료</button></footer>');
+  if(M.kind==='room'||M.kind==='elev'||M.kind==='grp')sh.insertAdjacentHTML('beforeend','<footer class="mfoot"><button data-cancel="1">취소</button><button class="main" data-close="1">완료</button></footer>');
   drawModal();mundoState();
 }
 // Size editor shown when an opening is double-tapped in the elevation.
@@ -584,7 +707,8 @@ function sizeBox(o,no){
 function elevVals(){
   const r=room(M.room),ent=sideOps(r,M.side).find(x=>x.o.id===M.op);if(!ent)return null;
   const o=ent.o,L=sideLen(r,M.side),Hc=r.ceil,mir=M.side==='bottom'||M.side==='left',left=mir?L-ent.off-o.w:ent.off;
-  return {o,ent,L,Hc,mir,left,w:o.w,right:L-left-o.w,sill:o.sill,h:o.h,top:Hc-o.sill-o.h};
+  const sp=spanAt(r,M.side,ent.off+o.w/2),sLo=mir?L-sp.hi:sp.lo,sHi=mir?L-sp.lo:sp.hi;
+  return {o,ent,L,Hc,mir,left,w:o.w,right:L-left-o.w,sill:o.sill,h:o.h,top:Hc-o.sill-o.h,sLo,sHi};
 }
 // The wall at each end of the elevation, as seen from inside the room (the elevation is drawn from inside).
 const PRE={door:[[900,2100],[800,2100],[750,2100],[700,2100]],pass:[[900,2100],[1200,2100],[1500,2100],[1800,2100]],win:[[1200,1200],[1500,1200],[1800,1200],[2400,1200]]};
@@ -592,7 +716,7 @@ function presetRow(o){if(!o)return '';return `<div class="presets"><span class="
 function endNames(r,sd){const mir=sd==='bottom'||sd==='left',[s0,s1]=isH(sd)?['left','right']:['top','bottom'],nm=x=>{const ns=neighbours(r,x);return ns.length?`${ns[0].b.name} 쪽 벽`:'바깥 벽'};return mir?[nm(s1),nm(s0)]:[nm(s0),nm(s1)]}
 // Allowed range for each elevation field, given the other values.
 function elevLim(f){const v=elevVals();if(!v)return null;const {L,Hc}=v;
-  return {left:[0,L-v.w],right:[0,L-v.w],w:[100,L-v.left],sill:[0,Hc-v.h],h:[100,Hc-v.sill],top:[0,Hc-v.sill-100]}[f]}
+  return {left:[Math.round(v.sLo),Math.round(v.sHi-v.w)],right:[Math.round(L-v.sHi),Math.round(L-v.sLo-v.w)],w:[100,Math.round(v.sHi-v.left)],sill:[0,Hc-v.h],h:[100,Hc-v.sill],top:[0,Hc-v.sill-100]}[f]}
 const EFN={left:'왼쪽 끝에서',right:'오른쪽 끝까지',w:'폭',sill:'바닥에서',h:'높이',top:'천장까지'};
 function roomLim(r,t){const l=r.walls[M.wsel];
   if(t.dataset.mside)return [300,30000,'길이'];if(t.id==='m-ceil')return [1500,6000,'천장고'];
@@ -600,9 +724,9 @@ function roomLim(r,t){const l=r.walls[M.wsel];
   if(t.id==='m-wx'&&l)return [0,Math.round(W(r)-Math.abs(l.x2-l.x1)),'왼쪽 벽에서'];if(t.id==='m-wy'&&l)return [0,Math.round(H(r)-Math.abs(l.y2-l.y1)),'위 벽에서'];return null}
 function setElev(f,n){
   const v=elevVals();if(!v)return;const {o,ent,L,Hc,mir}=v;let left=v.left;
-  if(f==='left')left=clamp(n,0,L-o.w);
-  if(f==='right')left=clamp(L-n-o.w,0,L-o.w);
-  if(f==='w'){o.w=clamp(n,100,L-left);}
+  if(f==='left')left=clamp(n,v.sLo,v.sHi-o.w);
+  if(f==='right')left=clamp(L-n-o.w,v.sLo,v.sHi-o.w);
+  if(f==='w'){o.w=clamp(n,Math.min(100,v.sHi-left),v.sHi-left);}
   if(f==='sill')o.sill=clamp(n,0,Hc-o.h);
   if(f==='h')o.h=clamp(n,100,Hc-o.sill);
   if(f==='top')o.h=clamp(Hc-o.sill-n,100,Hc-o.sill);
@@ -611,8 +735,8 @@ function setElev(f,n){
 // Pull one edge of the chosen opening in the elevation; the opposite edge stays put. Sizes keep to 10mm, at least 100mm, inside the wall.
 function pullEdge(v,g,dx,dy){
   const {o,ent,L,Hc,mir}=v;let left=g.left,w=g.w;
-  if(g.edge==='l'){const end=g.left+g.w;left=clamp(r10(g.left+dx),0,end-100);w=end-left}
-  if(g.edge==='r')w=clamp(r10(g.w+dx),100,L-g.left);
+  if(g.edge==='l'){const end=g.left+g.w;left=clamp(r10(g.left+dx),v.sLo,Math.max(v.sLo,end-100));w=end-left}
+  if(g.edge==='r')w=clamp(r10(g.w+dx),Math.min(100,v.sHi-g.left),v.sHi-g.left);
   if(g.edge==='t')o.h=clamp(r10(g.h-dy),100,Hc-g.sill);
   if(g.edge==='b'){const topY=g.sill+g.h;o.sill=clamp(r10(g.sill-dy),0,topY-100);o.h=topY-o.sill}
   if(g.edge==='l'||g.edge==='r'){o.w=w;o.off=(mir?L-left-w:left)-ent.shift}
@@ -655,6 +779,7 @@ function drawModal(){
   const r=room(M.room),L=sideLen(r,M.side),Hc=r.ceil,span=Math.max(L,Hc),sw=(svg.getBoundingClientRect().width||360),fs=Math.max(14*L/Math.max(sw-110,150),span*0.03),px=n=>n*fs/14,mir=M.side==='bottom'||M.side==='left';
   svg.setAttribute('viewBox',`${-fs*2.6} ${-fs*1.2} ${L+fs*6.4} ${Hc+fs*5.4}`);
   let g=`<rect x="0" y="0" width="${L}" height="${Hc}" fill="var(--soft)" stroke="var(--ink)" stroke-width="${px(2)}"/><path d="M${-fs} ${Hc}H${L+fs}" stroke="var(--ink)" stroke-width="${px(5)}"/>`;
+  for(const [u,v2] of mateRanges(r,M.side)){const a=mir?L-v2:u,b=mir?L-u:v2;g+=`<rect x="${a}" y="${-px(1)}" width="${b-a}" height="${Hc}" fill="var(--panel)" stroke="var(--dim)" stroke-width="${px(1)}" stroke-dasharray="${px(4)} ${px(3)}"/><text x="${(a+b)/2}" y="${Hc/2}" font-size="${px(11)}" fill="var(--mut)" text-anchor="middle" dominant-baseline="central">벽 없음</text>`}
   const no=numbers();
   for(const x of sideOps(r,M.side)){
     const o=x.o,on=o.id===M.op,ow=o.w,left=mir?L-x.off-ow:x.off,top=Hc-o.sill-o.h,c=COL[o.t];
@@ -671,6 +796,8 @@ function drawModal(){
   }
   const v=elevVals();
   if(v){
+    // Where the chosen opening can't grow past: the faces of the side walls of the space next door.
+    for(const x of [v.sLo,v.sHi])if(x>0.5&&x<L-0.5)g+=`<path d="M${x} 0V${Hc}" stroke="var(--acc)" stroke-width="${px(1.5)}" stroke-dasharray="${px(5)} ${px(4)}" pointer-events="none"/>`;
     const hy=Hc+fs*1.3,vx=L+fs*1.4,bg='var(--panel)';
     const seg=(hz,a0,a1,c,f,val)=>a1-a0>0.5?dim(hz,a0,a1,c,(a0+a1)/2,fmt(val),f===M.field?17:15,f===M.field?'var(--acc)':'var(--dim)',f===M.field?800:600,bg,px,` class="tap" data-ef="${f}"`):'';
     g+=seg(true,0,v.left,hy,'left',v.left)+seg(true,v.left,v.left+v.w,hy,'w',v.w)+seg(true,v.left+v.w,L,hy,'right',v.right);
@@ -782,18 +909,19 @@ const mup=e=>{
 $('modal').addEventListener('pointerup',mup);$('modal').addEventListener('pointercancel',mup);
 $('modal').addEventListener('click',e=>{
   e.stopPropagation();// the pop-up re-draws itself, so the page's own click handler must not see this click
-  const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-mrot],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
+  const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-mrot],[data-areago],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
   if(d.coach){closeModal(false);view='plan';renderAll();showCoach(true);return}
   if(d.pre){const [pw,ph]=d.pre.split(',').map(Number),v=elevVals();if(!v)return;
-    if(pw>v.L){$('ef-warn').textContent=`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
-    msnap();if(v.left+pw>v.L)setElev('left',v.L-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
-  if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
+    if(pw>v.sHi-v.sLo+0.5){$('ef-warn').textContent=v.sHi-v.sLo<v.L-0.5?`이 구간(${fmt(v.sHi-v.sLo)})보다 넓어서 넣을 수 없어요. 옆 벽이 보이지 않게 이 구간 안에서만 넓혀요.`:`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
+    msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
+  if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));fitSpan(c);S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
+  if(d.areago){closeModal(false);AM=true;tool=null;selR=null;selS=null;selO=null;view='plan';renderAll();return}
   if(d.wdraw){M.draw=!M.draw;M.wsel=null;renderModal();return}
   if(d.mrot){const r=room(M.id);if(r){msnap();rotateRoom(r);M.draw=false;M.wsel=null;M.side=actSide(r,'top');renderModal();renderLight();const f=$('m-top');if(f){f.focus();f.select()}}return}
   if(d.wdel){const r=room(M.id);if(r&&r.walls[M.wsel]){msnap();r.walls.splice(M.wsel,1);M.wsel=null;renderModal();renderLight()}return}
   if(d.wi!==undefined){if(Date.now()-MVjust<350)return;M.wsel=+d.wi;renderModal();return}
   if(d.chip){$('newname').value=d.chip;$('newname').focus();return}
-  if(d.addgo)return addRoom($('newname').value);
+  if(d.addgo)return M.rects?makeArea(($('newname').value||'').trim()||'복도',M.rects):addRoom($('newname').value);
   if(d.szok){M.size=false;renderModal();return}
   if(d.close)return closeModal(true);
   if(d.cancel)return closeModal(false);
@@ -810,18 +938,23 @@ $('modal').addEventListener('focusout',e=>{
   const ef=t.dataset.ef||t.dataset.sz;
   if(ef&&M.kind==='elev'){const lim=elevLim(ef),v=elevVals();if(!lim||!v)return;const bad=t.value!==''&&(n<lim[0]||n>lim[1]);t.classList.remove('bad');t.value=Math.round(v[ef]);
     if(bad)setTimeout(()=>{const wn=$('ef-warn');if(wn)wn.textContent=`${EFN[ef]}은 ${fmt(Math.max(0,lim[0]))}~${fmt(Math.max(0,lim[1]))} 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`},0);return}
+  if(M.kind==='grp'&&t.id==='g-ceil'){const r=room(M.id);if(!r)return;const bad=t.value!==''&&(n<1500||n>6000);t.classList.remove('bad');t.value=r.ceil;if(bad)$('m-bad').textContent=`천장고는 1,500~6,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='room'){const r=room(M.id);if(!r)return;const lim=roomLim(r,t);if(!lim)return;const bad=t.value!==''&&(n<lim[0]||n>lim[1]);t.classList.remove('bad');
     if(t.dataset.mside)t.value=r[t.dataset.mside];else if(t.id==='m-ceil')t.value=r.ceil;else fillWall();
     if(bad)$('m-bad').textContent=`${lim[2]}은 ${fmt(lim[0])}~${fmt(lim[1])} 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`}
 });
 $('modal').addEventListener('focusin',e=>{
-  const t=e.target;if(M&&t.matches('[data-mside],#m-name,#m-ceil,#m-wlen,#m-wh,#m-wx,#m-wy,[data-ef],[data-sz]'))M.pend=JSON.stringify(S);
+  const t=e.target;if(M&&t.matches('#g-name,#g-ceil,[data-mside],#m-name,#m-ceil,#m-wlen,#m-wh,#m-wx,#m-wy,[data-ef],[data-sz]'))M.pend=JSON.stringify(S);
   if(t.dataset.mside){M.side=t.dataset.mside;drawModal()}
   if(t.dataset.ef&&t.tagName==='INPUT'){M.field=t.dataset.ef;drawModal();for(const i of document.querySelectorAll('input[data-ef]'))i.classList.toggle('on',i===t)}
 });
 $('modal').addEventListener('input',e=>{
   const t=e.target;if(!M||M.kind==='add')return;
   if(M.pend){M.hist.push(M.pend);M.pend=null;mundoState()}
+  if(M.kind==='grp'){const r=room(M.id),n=num(t.value);if(!r)return;
+    if(t.id==='g-name'){for(const q of grpRooms(r))q.name=t.value;$('mtitle').textContent=t.value||'이름 없는 공간'}
+    else if(t.id==='g-ceil'){$('m-bad').textContent='';t.classList.remove('bad');if(t.value==='')return;if(n>6000){t.classList.add('bad');$('m-bad').textContent='천장고는 최대 6,000까지 넣을 수 있어요. 반영하지 않았어요.';return}if(n<1500)return;for(const q of grpRooms(r))q.ceil=n}
+    renderLight();return}
   if(M.kind==='room'){const r=room(M.id),n=num(t.value),lim=roomLim(r,t);
     if(lim){$('m-bad').textContent='';t.classList.remove('bad');if(t.value==='')return;
       if(n>lim[1]){t.classList.add('bad');$('m-bad').textContent=`${lim[2]}은 최대 ${fmt(lim[1])}까지 넣을 수 있어요. 반영하지 않았어요.`;return}
@@ -841,7 +974,7 @@ $('modal').addEventListener('input',e=>{
 $('modal').addEventListener('keydown',e=>{
   if(e.key==='Escape')return closeModal(false);
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&e.target.tagName!=='INPUT'){e.preventDefault();return mundo()}
-  if(e.key==='Enter'&&e.target.id==='newname'){e.preventDefault();return addRoom(e.target.value)}
+  if(e.key==='Enter'&&e.target.id==='newname'){e.preventDefault();return M&&M.rects?makeArea((e.target.value||'').trim()||'복도',M.rects):addRoom(e.target.value)}
   if(e.key==='Enter'&&e.target.dataset.sz){e.preventDefault();const all=[...document.querySelectorAll('input[data-sz]')],k=all.indexOf(e.target);if(k<all.length-1){all[k+1].focus();all[k+1].select()}else{M.size=false;renderModal()}return}
   if(e.key==='Enter'&&e.target.dataset.mside){e.preventDefault();const rr=room(M.id),ord=rr&&rr.sep?SIDES:['top','right'],k=ord.indexOf(e.target.dataset.mside);
     if(k<ord.length-1){const nx=ord[k+1];M.side=nx;drawModal();const i=$('m-'+nx);i.focus();i.select()}else{const i=$('m-ceil');i.focus();i.select()}}
@@ -864,7 +997,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#modal'))return;
   const t=e.target.closest('button');if(!t)return;const d=t.dataset,r=room(selR);
   if(d.v){view=d.v;tool=null;renderAll();return}
-  if(d.tool){tool=tool===d.tool?null:d.tool;selO=null;if(view!=='plan')view='plan';renderAll();return}
+  if(d.tool){AM=false;tool=tool===d.tool?null:d.tool;selO=null;if(view!=='plan')view='plan';renderAll();return}
   if(d.editRoom)return openRoom(d.editRoom,selS);
   if(d.elev){const o=opById(d.elev);if(o)openElev(o.room,o.side,o.id);return}
   if(d.wallElev&&r&&selS)return openElev(r.id,selS,null);
@@ -888,14 +1021,15 @@ document.addEventListener('click',e=>{
     case 'lock':snap();S.lock=!S.lock;renderAll();break;
     case 'undo':if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
     case 'addspace':openAdd();break;
+    case 'areaend':AM=false;renderAll();break;
     case 'help':openHelp();break;
-    case 'p-del':if(r){const k=S.ops.filter(o=>o.room===r.id).length;snap();S.rooms=S.rooms.filter(q=>q!==r);S.ops=S.ops.filter(o=>o.room!==r.id);selR=null;selS=null;renderAll();toast(`${esc(r.name)} 지움${k?` · 문·창 ${k}개 함께`:''}`)}break;
+    case 'p-del':if(r){const gr=grpRooms(r),ids=new Set(gr.map(q=>q.id)),k=S.ops.filter(o=>ids.has(o.room)).length;snap();S.rooms=S.rooms.filter(q=>!ids.has(q.id));S.ops=S.ops.filter(o=>!ids.has(o.room));selR=null;selS=null;renderAll();toast(`${esc(r.name)} 지움${k?` · 문·창 ${k}개 함께`:''}`)}break;
     case 'toastundo':$('toast').hidden=true;if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
     case 'coachok':showCoach(false);try{localStorage.setItem(COACH,'1')}catch(e){}break;
     case 'p-close':selR=null;selS=null;selO=null;renderAll();break;
   }
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool&&!M){tool=null;renderAll()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(tool||AM)&&!M){tool=null;AM=false;renderAll()}});
 
 // ---------- 3D ----------
 let T3=null,T3busy=false;
@@ -940,15 +1074,15 @@ function build3d(resetCam){
         if(sd==='bottom')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y+h+shift,mat,edges);
         if(sd==='left')box(depth,y1-y0,len,r.x-shift,(y0+y1)/2,r.y+mid,mat,edges);
         if(sd==='right')box(depth,y1-y0,len,r.x+w+shift,(y0+y1)/2,r.y+mid,mat,edges)};
-      let cur=-ext;
-      for(const {o,off,own} of list){
-        const s0=Math.max(cur,Math.min(off,L)),s1=Math.min(L,s0+o.w),y0=Math.min(o.sill,Hc),y1=Math.min(Hc,o.sill+o.h);
+      for(const [p0,p1] of pieces(r,sd)){const q0=p0-reach(r,sd,p0,-1,ext),q1=p1+reach(r,sd,p1,1,ext);let cur=q0;
+      for(const {o,off,own} of list){if(off+o.w<=p0+0.5||off>=p1-0.5)continue;
+        const s0=Math.max(cur,Math.min(off,p1)),s1=Math.min(p1,s0+o.w),y0=Math.min(o.sill,Hc),y1=Math.min(Hc,o.sill+o.h);
         place(cur,s0,0,Hc,wallMat(),h2,h2/2,true);place(s0,s1,0,y0,wallMat(),h2,h2/2,true);place(s0,s1,y1,Hc,wallMat(),h2,h2/2,true);
         if(own&&o.t==='win')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x86b8de,transparent:true,opacity:0.45}),12,h2,false);
         if(own&&o.t==='door')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x8f6f43,transparent:true,opacity:0.8}),40,h2,false);
         cur=Math.max(cur,s1);
       }
-      place(cur,L+ext,0,Hc,wallMat(),h2,h2/2,true);
+      place(cur,q1,0,Hc,wallMat(),h2,h2/2,true);}
     }
   }
   if(resetCam&&S.rooms.length){
