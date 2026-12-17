@@ -44,7 +44,7 @@ label{font-size:14px;color:var(--mut);display:grid;gap:4px}
 .ctl{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
 .ctl button{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600;background:color-mix(in srgb,var(--panel) 94%,transparent);box-shadow:0 2px 10px rgba(20,18,15,.14)}
 .ctl #lock[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.tools.two{grid-template-columns:2fr 1fr}
 .tools button{font-weight:700;padding:0 6px}
 .tools button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}
 figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative}
@@ -147,9 +147,7 @@ svg .tap{cursor:pointer}
       <div class="ctl ctl-l"><button id="undo" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>되돌리기</span></button><button id="lock"></button></div>
       <div class="ctl"><button class="sq" id="zout" aria-label="축소"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="sq" id="zin" aria-label="확대"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="sq" id="fit" aria-label="전체 보기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
     </figure>
-    <div class="tools" id="tools">
-      <button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button>
-    </div>
+    <div class="tools" id="tools"></div>
   </section>
   <aside class="side">
     <div id="panel"></div>
@@ -167,6 +165,7 @@ svg .tap{cursor:pointer}
 <script>
 {
 const T=120;
+const DIRK={top:'위쪽',right:'오른쪽',bottom:'아래쪽',left:'왼쪽'};
 const SIDES=['top','right','bottom','left'],SK={top:'위',right:'오른쪽',bottom:'아래',left:'왼쪽'};
 const NEXT={top:'right',right:'bottom',bottom:'left',left:'top'},OPP={top:'bottom',bottom:'top',left:'right',right:'left'};
 const START={top:'왼쪽 끝에서',bottom:'왼쪽 끝에서',left:'위쪽 끝에서',right:'위쪽 끝에서'};
@@ -199,7 +198,7 @@ S={site:'',rooms:[],ops:[],lock:false,lines:[]};
 let toastT=null,attachUI=false,host={},lastJson='';
 // The plan as the app stores it (app/lib/site-measure.ts). Every render calls save(); the app hears only real changes.
 const planOf=()=>Object.assign({rooms:S.rooms,ops:S.ops,lock:S.lock},S.lines&&S.lines.length?{lines:S.lines}:{});
-let AM=false;// area mode: draw guide lines on the plan, then tap a closed-off empty place to make it a space
+let AM=false,AMc=null;// AMc: the place the last line closed off, shown filled with [여기를 공간으로]// area mode: draw guide lines on the plan, then tap a closed-off empty place to make it a space
 function save(){const j=JSON.stringify(planOf());if(j===lastJson)return;lastJson=j;try{host.onChange&&host.onChange(JSON.parse(j))}catch(e){}}
 function toast(msg,undo=true){const el=$('toast');el.innerHTML=`<span>${msg}</span>${undo?'<button id="toastundo">되돌리기</button>':''}`;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},6000)}
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();pend=null;$('undo').disabled=false};
@@ -346,6 +345,7 @@ function planG(px,s,mini){
   }
   if(!mini){for(const l of S.lines||[])g+=`<path d="M${l.x1} ${l.y1}L${l.x2} ${l.y2}" stroke="var(--bad)" stroke-width="${px(AM?3:2)}" stroke-linecap="round" opacity="${AM?1:0.7}" pointer-events="none"/>`+(AM?[[l.x1,l.y1],[l.x2,l.y2]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${px(4)}" fill="var(--bad)" pointer-events="none"/>`).join(''):'');
     if(G&&G.mode==='aline'&&G.on&&G.b)g+=`<path d="M${G.a.x} ${G.a.y}L${G.b.x} ${G.b.y}" stroke="var(--bad)" stroke-width="${px(3)}" stroke-dasharray="${px(6)} ${px(4)}" pointer-events="none"/>`+wallLabel(G.a.x,G.a.y,G.b.x,G.b.y,px(12),'var(--bad)','var(--panel)',px(16),'');
+    if(AM&&AMc&&!M)for(const q of AMc.rects)g+=`<rect x="${q.x0}" y="${q.y0}" width="${q.x1-q.x0}" height="${q.y1-q.y0}" fill="var(--acc)" opacity=".35" pointer-events="none"/>`;
     if(M&&M.rects)for(const q of M.rects)g+=`<rect x="${q.x0}" y="${q.y0}" width="${q.x1-q.x0}" height="${q.y1-q.y0}" fill="var(--acc)" opacity=".35" pointer-events="none"/>`}
   for(const a of S.rooms)for(const sd of ['right','bottom'])for(const n of neighbours(a,sd)){
     const b=band(a,sd),lo=b.o+n.t.lo,hi=b.o+n.t.hi,c=b.ax==='x'?(b.y0+b.y1)/2:(b.x0+b.x1)/2;
@@ -402,11 +402,14 @@ function planG(px,s,mini){
       g+=hz?`<path data-room="${r.id}" data-side="${sd}" d="M${b.x0+inset} ${cc}H${b.x1-inset}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`:`<path data-room="${r.id}" data-side="${sd}" d="M${cc} ${b.y0+inset}V${b.y1-inset}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`;
     }
   }
+  const pr=!mini&&view==='plan'&&!tool&&!AM&&!selO&&room(selR);
+  if(pr)for(const sd of SIDES){if(!canAdd(pr,sd))continue;const hz=sd==='top'||sd==='bottom',d=T/2,cx=hz?pr.x+W(pr)/2:sd==='left'?pr.x-d:pr.x+W(pr)+d,cy=hz?(sd==='top'?pr.y-d:pr.y+H(pr)+d):pr.y+H(pr)/2,rr=px(13);
+    g+=`<g data-plus="${sd}" style="cursor:pointer" role="button" aria-label="${DIRK[sd]}에 공간 추가"><circle cx="${cx}" cy="${cy}" r="${px(24)}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${rr}" fill="var(--acc)" stroke="var(--panel)" stroke-width="${px(2)}"/><path d="M${cx-px(7)} ${cy}H${cx+px(7)}M${cx} ${cy-px(7)}V${cy+px(7)}" stroke="var(--panel)" stroke-width="${px(2.6)}" stroke-linecap="round"/></g>`}
   return g;
 }
 function renderChip(){
   const el=$('chip'),no=numbers();let h='';
-  if(AM)h=`<b>영역 만들기</b> · 빈 곳의 열린 쪽을 <b>끌어서 선으로 막고</b>, 막힌 곳 안을 <b>누르세요</b>. 선을 누르면 지워져요. 화면은 두 손가락으로 움직여요.`;
+  if(AM)h=AMc?`<b>선 긋기</b> · 막힌 곳을 칠했어요. 아래 <b>[여기를 공간으로]</b>를 누르세요. 다른 곳은 그 안을 누르면 돼요.`:`<b>선 긋기</b> · 빈 곳의 열린 쪽을 <b>끌어서 막으세요</b>. 다 막히면 바로 칠해져요. 선을 누르면 지워지고, 화면은 두 손가락으로 움직여요.`;
   else if(tool)h=`<b>${TYPE[tool]} 만들기</b> · 넣을 벽을 누르거나, 누른 채 끌어 위치를 맞추고 손을 떼세요.${tool==='win'?'':' 점선은 두 방이 맞닿은 벽이에요.'}`;
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
@@ -462,10 +465,11 @@ function renderSched(){
   $('sched').innerHTML=`<table class="sched"><thead><tr><th>번호</th><th>종류</th><th>위치</th><th class="num">폭×높이</th><th class="num">바닥에서</th></tr></thead><tbody>${S.ops.map(o=>{const r=room(o.room),p=partner(o);
     return `<tr><td class="no"><b>${no.get(o)}</b></td><td class="kind">${TYPE[o.t]}</td><td class="pos">${esc(r.name)} ${SK[o.side]}${p?` ↔ ${esc(p.name)}`:(o.t==='win'?' (바깥)':' (바깥쪽 벽)')}</td><td class="size num">${fmt(o.w)}×${fmt(o.h)}</td><td class="sill num"><span class="m">바닥에서 </span>${fmt(o.sill)}</td></tr>`}).join('')}</tbody></table>`;
 }
-const ADDROW='<button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button>';
+const ADDROW='<button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button><button id="areatool">선 긋기</button>';
 function renderTools(){
   const el=$('tools'),o=selO&&opById(selO),r=room(selR),no=numbers();
-  if(AM){attachUI=false;el.className='tools';el.innerHTML='<button class="main" id="areaend" style="grid-column:1/-1">영역 만들기 끝내기</button>';return}
+  if(AM){attachUI=false;if(AMc&&!(S.lines||[]).some(l=>JSON.stringify(l)===AMc.key))AMc=null;
+    el.className=AMc?'tools two':'tools';el.innerHTML=AMc?'<button class="main" id="areafill">여기를 공간으로</button><button id="areaend">끝내기</button>':'<button class="main" id="areaend" style="grid-column:1/-1">선 긋기 끝내기</button>';return}
   if(!tool&&view==='plan'&&(o||r)){let head,sub,acts,del='';
     if(o){const rr=room(o.room),p=partner(o);head=`${no.get(o)} ${TYPE[o.t]}`;sub=`${fmt(o.w)}×${fmt(o.h)} · ${esc(rr.name)} ${wallName(rr,o.side)}`+(o.t==='door'?` · ${o.out?(p?esc(p.name):'바깥'):esc(rr.name)} 쪽으로 열림`:'');
       acts=`<button class="main" data-elev="${o.id}">입면 보기</button>`+(o.t==='door'?'<button data-swing="out">열리는 쪽</button><button data-swing="hinge">경첩 쪽</button>':`<button data-opsize="${o.id}">크기</button><button data-opdup="${o.id}">복제</button>`)+(o.t!=='win'&&!p?'<button data-beyond="op">옆방 추가</button>':'');
@@ -508,9 +512,10 @@ $('plan').addEventListener('pointerdown',e=>{
   const svg=$('plan');try{svg.setPointerCapture(e.pointerId)}catch(_){}
   P.set(e.pointerId,pt(e));
   if(P.size===2){const [a,b]=[...P.values()];G={mode:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v0:{...V}};return}
-  const p=pt(e),el=e.target.closest('[data-handle],[data-op],[data-room]');
+  const p=pt(e),el=e.target.closest('[data-plus],[data-handle],[data-op],[data-room]');
   if(AM){G={mode:'aline',p0:p,a:lineSnap(toW(p),null),on:false};return}
   if(tool){G={mode:'place',p0:p};ghostAt(p);renderPlan();return}
+  if(el&&el.dataset.plus){G={mode:'plus',sd:el.dataset.plus,p0:p,v0:{...V}};return}
   if(el&&el.dataset.handle){G={mode:'handle',o:opById(el.dataset.handle),end:el.dataset.end,p0:p,started:false};return}
   if(el&&el.dataset.op){const o=opById(el.dataset.op),g={mode:'press-op',o,p0:p,v0:{...V}};G=g;
     if(!S.lock)g.lp=setTimeout(()=>{if(G===g&&g.mode==='press-op'){g.mode='lift-op';snap();navigator.vibrate?.(15);selO=o.id;renderPlan()}},320);return}
@@ -534,7 +539,7 @@ $('plan').addEventListener('pointermove',e=>{
   if(G.mode==='press-op'&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift-op'&&far)G.mode='move-op';
   if(G.mode==='move-op'){const w=toW(p),nw=nearestWall(w.x,w.y,60/V.s);if(nw)placeOn(G.o,nw);selO=G.o.id;renderPlan();return}
-  if(G.mode==='press'&&far){clearTimeout(G.lp);G.mode='pan'}
+  if((G.mode==='press'||G.mode==='plus')&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift'&&far)G.mode='drag';
   if(G.mode==='drag'){G.r.x=G.o0.x+dx/V.s;G.r.y=G.o0.y+dy/V.s;snapRoom(G.r);for(const m of G.m0){m.q.x=m.x+G.r.x-G.o0.x;m.q.y=m.y+G.r.y-G.o0.y}const k=touching(G.r).map(n=>n.b.name).join(',');if(k&&k!==G.touch)navigator.vibrate?.(10);G.touch=k;renderPlan()}
   if(G.mode==='pan'){V.tx=G.v0.tx+dx;V.ty=G.v0.ty+dy;renderPlan()}
@@ -546,9 +551,10 @@ const up=e=>{
   const g=G;clearTimeout(g.lp);if(P.size===0||g.mode==='pinch')G=null;
   if(g.mode==='lift'||g.mode==='lift-op'){hist.pop();$('undo').disabled=!hist.length;if(g.mode==='lift'){selR=g.r.id;selS=null;selO=null}else{selO=g.o.id;selR=g.o.room;selS=g.o.side}renderAll();return}
   if(g.mode==='aline'){
-    if(g.on&&g.b&&Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y)>=100){snap();(S.lines||(S.lines=[])).push({x1:g.a.x,y1:g.a.y,x2:g.b.x,y2:g.b.y});renderAll()}
+    if(g.on&&g.b&&Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y)>=100){snap();const l={x1:g.a.x,y1:g.a.y,x2:g.b.x,y2:g.b.y};(S.lines||(S.lines=[])).push(l);AMc=closedBy(l);if(AMc)navigator.vibrate?.(15);renderAll()}
     else if(!g.on)areaTap(toW(g.p0));else renderPlan();
     return}
+  if(g.mode==='plus'){const r=room(selR);if(r&&canAdd(r,g.sd))openAdd({room:r.id,side:g.sd,op:null});return}
   if(g.mode==='place'){
     if(g.ghost){snap();const o=O(g.ghost.room,g.ghost.side,g.ghost.t,g.ghost.off,g.ghost.w,g.ghost.h,g.ghost.sill);S.ops.push(o);selO=o.id;selR=o.room;selS=o.side;const t=tool;tool=null;renderAll();openElev(o.room,o.side,o.id)}
     else renderPlan();
@@ -608,9 +614,15 @@ function findArea(p){
   if(out.length>12)return {err:'모양이 너무 복잡해요. 선을 줄여 주세요.'};
   return {rects:out};
 }
+function closedBy(l){
+  const mx=(l.x1+l.x2)/2,my=(l.y1+l.y2)/2,hz=Math.abs(l.y1-l.y2)<1,d=Math.max(30,4/V.s);let best=null;
+  for(const k of [-1,1]){const res=findArea(hz?{x:mx,y:my+k*d}:{x:mx+k*d,y:my});if(!res.rects)continue;
+    const a=res.rects.reduce((t,q)=>t+(q.x1-q.x0)*(q.y1-q.y0),0);if(!best||a<best.a)best={a,rects:res.rects,key:JSON.stringify(l)}}
+  return best;
+}
 function areaTap(p){
   const L=S.lines||[],i=L.findIndex(l=>segDist(p,l)<12/V.s);
-  if(i>=0){snap();L.splice(i,1);renderAll();toast('선 지움');return}
+  if(i>=0){snap();L.splice(i,1);AMc=null;renderAll();toast('선 지움');return}
   const res=findArea(p);if(res.err){toast(res.err,false);return}
   openAdd(null,res.rects);renderPlan();
 }
@@ -620,7 +632,7 @@ function makeArea(name,rs){
   for(const q of rs){const w=q.x1-q.x0,h=q.y1-q.y0,r=R(uid('r'),name,q.x0,q.y0,w,h,w,h);if(gid)r.grp=gid;S.rooms.push(r);made.push(r)}
   const onEdge=l=>{const mx=(l.x1+l.x2)/2,my=(l.y1+l.y2)/2;return rs.some(q=>((Math.abs(mx-q.x0)<1||Math.abs(mx-q.x1)<1)&&my>=q.y0-1&&my<=q.y1+1)||((Math.abs(my-q.y0)<1||Math.abs(my-q.y1)<1)&&mx>=q.x0-1&&mx<=q.x1+1))};
   S.lines=(S.lines||[]).filter(l=>!onEdge(l));
-  AM=false;M=null;$('modal').hidden=true;document.body.classList.remove('lock');selR=made[0].id;selS=null;selO=null;view='plan';renderAll();
+  AM=false;AMc=null;M=null;$('modal').hidden=true;document.body.classList.remove('lock');selR=made[0].id;selS=null;selO=null;view='plan';renderAll();
   toast(`${esc(name)} 만듦${gid?` · 사각형 ${rs.length}개를 하나로`:''}`);
 }
 
@@ -665,7 +677,7 @@ function renderModal(){
     <div class="chips">${PRESET.map(p=>`<button data-chip="${p}">${p}</button>`).join('')}</div>
     <div class="row"><input id="newname" placeholder="공간 이름" autocomplete="off" aria-label="공간 이름" enterkeyhint="done"><button class="main" data-addgo="1">추가</button></div>
     ${M.rects?`<p class="hint">칠해진 곳이 공간이 돼요${M.rects.length>1?` (사각형 ${M.rects.length}개를 벽 없이 하나로 묶어요)`:''}. 이름을 넣고 [추가]를 누르세요.</p>`:`<button data-areago="1" style="justify-self:start">선으로 막은 곳을 공간으로 만들기</button>`}
-    <p class="hint">${M.rects?'':M.beyond&&room(M.beyond.room)?`${esc(room(M.beyond.room).name)} ${wallName(room(M.beyond.room),M.beyond.side)} 너머에 붙여서 만들어요. 크기를 넣어도 계속 붙어 있어요.`:'추가하면 바로 크기 입력 창이 열려요. 새 공간은 기존 공간 오른쪽에 놓여요. 옆방은 벽이나 문을 누르고 [옆방 추가]로 만들면 바로 붙어요.'}</p>`;return}
+    <p class="hint">${M.rects?'':M.beyond&&room(M.beyond.room)?`${esc(room(M.beyond.room).name)} ${DIRK[M.beyond.side]}에 붙여서 만들어요. 크기를 넣어도 계속 붙어 있어요.`:'추가하면 바로 크기 입력 창이 열려요. 새 공간은 기존 공간 오른쪽에 놓여요. 옆방은 벽이나 문을 누르고 [옆방 추가]로 만들면 바로 붙어요.'}</p>`;return}
   if(M.kind==='grp'){const r=room(M.id);if(!r)return closeModal();const parts=grpRooms(r);
     sh.innerHTML=`${mhead(esc(r.name||'이름 없는 공간'))}
     <p class="hint">선으로 막은 곳을 채워 만든 꺾인 공간이에요. 사각형 ${parts.length}개를 벽 없이 하나로 묶었어요.</p>
@@ -691,14 +703,15 @@ function renderModal(){
     const ents=sideOps(r,M.side);if(M.op&&!ents.some(x=>x.o.id===M.op))M.op=null;if(!M.op&&ents.length)M.op=ents[0].o.id;
     const no=numbers();
     sh.innerHTML=`${mhead(`${esc(r.name)} · ${wallName(r,M.side)}`)}
-    <p class="hint">방 안에서 이 벽을 바라본 모습이에요. 문·창을 끌어 옮기고, 고른 문·창의 가장자리 손잡이를 끌면 그만큼 커지거나 작아져요. 치수를 눌러 숫자로 정하거나, 문·창을 두 번 눌러 크기를 고칠 수도 있어요.</p>
     ${M.op&&M.size?sizeBox(opById(M.op),no):''}
     ${ents.length?`<div class="chips">${ents.map(x=>`<button data-mop="${x.o.id}" aria-pressed="${x.o.id===M.op}">${no.get(x.o)} ${TYPE[x.o.t]}</button>`).join('')}</div>`:''}
-    <div class="row eadd"><span class="hint">이 벽에 추가</span><button data-eadd="door">+ 문</button><button data-eadd="pass">+ 통로</button><button data-eadd="win">+ 창</button></div>
-    <div class="elevwrap"><svg id="msvg" aria-label="벽 입면"></svg><figure class="mini"><svg id="mplan" aria-label="주변 평면"></svg><figcaption>평면 · 색칠한 곳에서 보는 중</figcaption></figure></div>
     ${M.op?`<div class="three">${(()=>{const [ea,eb]=endNames(r,M.side);return [['left','왼쪽 끝에서',esc(ea)+'부터'],['w','폭','&nbsp;'],['right','오른쪽 끝까지',esc(eb)+'까지'],['sill','바닥에서',''],['h','높이',''],['top','천장까지','']]})().map(([f,l,sub])=>`<label>${l}${sub?`<small>${sub}</small>`:''}<input id="ef-${f}" data-ef="${f}" inputmode="numeric" autocomplete="off" class="${f===M.field?'on':''}"></label>`).join('')}</div>
     ${presetRow(opById(M.op))}
-    <p class="warn" id="ef-warn" aria-live="polite"></p><div class="row"><span class="hint" style="flex:1">종류</span>${['door','pass','win'].map(t=>`<button data-et="${t}" aria-pressed="${opById(M.op).t===t}">${TYPE[t]}</button>`).join('')}<button class="quiet" data-od="${M.op}">빼기</button></div>${opById(M.op).t==='door'?doorCtl(opById(M.op)):''}`:'<p class="hint">이 벽에는 아직 문·창이 없어요. 평면 아래 [문 만들기]·[창 만들기]로 넣어 주세요.</p>'}`;
+    <p class="warn" id="ef-warn" aria-live="polite"></p>`:'<p class="hint">이 벽에는 아직 문·창이 없어요. 아래 [+ 문]·[+ 통로]·[+ 창]으로 넣어 주세요.</p>'}
+    <div class="elevwrap"><svg id="msvg" aria-label="벽 입면"></svg><figure class="mini"><svg id="mplan" aria-label="주변 평면"></svg><figcaption>평면 · 색칠한 곳에서 보는 중</figcaption></figure></div>
+    <p class="hint">그림에서 문·창을 끌어 옮기고, 가장자리를 끌면 크기가 바뀌어요.</p>
+    <div class="row eadd"><span class="hint">이 벽에 추가</span><button data-eadd="door">+ 문</button><button data-eadd="pass">+ 통로</button><button data-eadd="win">+ 창</button></div>
+    ${M.op?`<div class="row"><span class="hint" style="flex:1">종류</span>${['door','pass','win'].map(t=>`<button data-et="${t}" aria-pressed="${opById(M.op).t===t}">${TYPE[t]}</button>`).join('')}<button class="quiet" data-od="${M.op}">빼기</button></div>${opById(M.op).t==='door'?doorCtl(opById(M.op)):''}`:''}`;
     for(const b of sh.querySelectorAll('[data-et]'))b.setAttribute('aria-pressed',b.dataset.et===opById(M.op)?.t);
     fillElev();
   }
@@ -931,7 +944,7 @@ $('modal').addEventListener('click',e=>{
     if(pw>v.sHi-v.sLo+0.5){$('ef-warn').textContent=v.sHi-v.sLo<v.L-0.5?`이 구간(${fmt(v.sHi-v.sLo)})보다 넓어서 넣을 수 없어요. 옆 벽이 보이지 않게 이 구간 안에서만 넓혀요.`:`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
     msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
   if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));fitSpan(c);S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
-  if(d.areago){closeModal(false);AM=true;tool=null;selR=null;selS=null;selO=null;view='plan';renderAll();return}
+  if(d.areago){closeModal(false);AM=true;AMc=null;tool=null;selR=null;selS=null;selO=null;view='plan';renderAll();return}
   if(d.wdraw){M.draw=!M.draw;M.wsel=null;renderModal();return}
   if(d.mrot){const r=room(M.id);if(r){msnap();rotateRoom(r);M.draw=false;M.wsel=null;M.side=actSide(r,'top');renderModal();renderLight();const f=$('m-top');if(f){f.focus();f.select()}}return}
   if(d.wdel){const r=room(M.id);if(r&&r.walls[M.wsel]){msnap();r.walls.splice(M.wsel,1);M.wsel=null;renderModal();renderLight()}return}
@@ -1005,6 +1018,11 @@ $('modal').addEventListener('keydown',e=>{
 });
 
 // ---------- page buttons and panel inputs ----------
+function nextSpot(r,sd){const x=sd==='right'?r.x+W(r)+T:sd==='left'?r.x-T-3000:r.x,y=sd==='bottom'?r.y+H(r)+T:sd==='top'?r.y-T-3000:r.y;return {x,y}}
+function canAdd(r,sd){
+  if(!r||r.grp||neighbours(r,sd).length)return false;const {x,y}=nextSpot(r,sd);
+  return !S.rooms.some(q=>x<q.x+W(q)+T-1&&x+3000>q.x-T+1&&y<q.y+H(q)+T-1&&y+3000>q.y-T+1);
+}
 function addRoom(name){
   name=(name||'').trim()||`방 ${S.rooms.length+1}`;const b=M&&M.beyond;snap();
   let x=0,y=0,gl=false,gt=false;
@@ -1019,7 +1037,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#modal'))return;
   const t=e.target.closest('button');if(!t)return;const d=t.dataset,r=room(selR);
   if(d.v){view=d.v;tool=null;renderAll();return}
-  if(d.tool){AM=false;tool=tool===d.tool?null:d.tool;selO=null;if(view!=='plan')view='plan';renderAll();return}
+  if(d.tool){AM=false;AMc=null;tool=tool===d.tool?null:d.tool;selO=null;if(view!=='plan')view='plan';renderAll();return}
   if(d.editRoom)return openRoom(d.editRoom,selS);
   if(d.elev){const o=opById(d.elev);if(o)openElev(o.room,o.side,o.id);return}
   if(d.wallElev&&r&&selS)return openElev(r.id,selS,null);
@@ -1043,7 +1061,9 @@ document.addEventListener('click',e=>{
     case 'lock':snap();S.lock=!S.lock;renderAll();break;
     case 'undo':if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
     case 'addspace':openAdd();break;
-    case 'areaend':AM=false;renderAll();break;
+    case 'areaend':AM=false;AMc=null;renderAll();break;
+    case 'areatool':AM=true;AMc=null;tool=null;selR=null;selS=null;selO=null;view='plan';renderAll();break;
+    case 'areafill':if(AMc)openAdd(null,AMc.rects);renderPlan();break;
     case 'help':openHelp();break;
     case 'p-del':if(r){const gr=grpRooms(r),ids=new Set(gr.map(q=>q.id)),k=S.ops.filter(o=>ids.has(o.room)).length;snap();S.rooms=S.rooms.filter(q=>!ids.has(q.id));S.ops=S.ops.filter(o=>!ids.has(o.room));selR=null;selS=null;renderAll();toast(`${esc(r.name)} 지움${k?` · 문·창 ${k}개 함께`:''}`)}break;
     case 'toastundo':$('toast').hidden=true;if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
@@ -1051,7 +1071,7 @@ document.addEventListener('click',e=>{
     case 'p-close':selR=null;selS=null;selO=null;renderAll();break;
   }
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(tool||AM)&&!M){tool=null;AM=false;renderAll()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(tool||AM)&&!M){tool=null;AM=false;AMc=null;renderAll()}});
 
 // ---------- 3D ----------
 let T3=null,T3busy=false;
