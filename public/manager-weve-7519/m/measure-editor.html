@@ -114,6 +114,7 @@ input.bad{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
 .actbar{display:grid;gap:8px;background:var(--panel);border:1px solid var(--acc);border-radius:14px;padding:10px 10px 10px 14px;box-shadow:0 4px 16px rgba(20,18,15,.10)}
 .acthead{display:flex;align-items:center;gap:8px}.acthead>div{flex:1;display:grid}.acthead b{font-size:17px}.acthead span{font-size:14px;color:var(--mut)}
 .rotrow{align-items:center;gap:10px}.rotrow button{display:inline-flex;align-items:center;gap:6px;flex:none}.rotrow .hint{margin:0;flex:1}
+.gparts{display:grid;gap:6px}.gpart{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:end;padding:6px 8px;border:1px solid var(--line);border-radius:12px}.gpart.on{border-color:var(--acc)}.gpart>b{align-self:center;text-align:center;color:var(--acc)}
 .acts{display:grid;gap:6px}.acts.attach{grid-template-columns:repeat(4,minmax(0,1fr))}.acts.attach select{grid-column:1/4;min-height:44px}.acts button{padding:0 6px;font-weight:600;font-size:15px}
 button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
 .sumline{margin:0;font-size:15px;color:var(--mut)}.sumline b{color:var(--ink);font-size:17px}
@@ -301,7 +302,9 @@ function placeOn(o,nw){
 // Changing a size pushes only the spaces stuck to the moving edge (and the spaces stuck to those), never the rest of the house.
 function resize(r,sd,n){
   const w0=W(r),h0=H(r);
-  const chain=dir=>{const out=new Set(),q=[r];while(q.length){const a=q.shift();for(const {b} of neighbours(a,dir))for(const c of grpRooms(b))if(c!==r&&!out.has(c)){out.add(c);q.push(c)}}return out};
+  // Spaces behind a wall on that side move with their whole area; parts of r's own area move only if they touch on that side.
+  const chain=dir=>{const out=new Set(),q=[r];while(q.length){const a=q.shift();const next=[...neighbours(a,dir).flatMap(({b})=>grpRooms(b).filter(c=>!r.grp||c.grp!==r.grp||c===b)),...mates(a).filter(b=>touch0(a,dir,b))];
+    for(const c of next)if(c!==r&&!out.has(c)){out.add(c);q.push(c)}}return out};
   const right=chain('right'),below=chain('bottom');
   r[sd]=n;if(!r.sep)r[OPP[sd]]=n;const dw=W(r)-w0,dh=H(r)-h0;
   if(dw){if(r.growL)r.x-=dw;else for(const q of right)q.x+=dw}
@@ -633,7 +636,7 @@ function closeModal(keep){
 }
 const msnap=()=>{M.hist.push(JSON.stringify(S));if(M.hist.length>80)M.hist.shift();M.pend=null;mundoState()};
 const mundoState=()=>{const b=$('m-undo');if(b)b.disabled=!(M&&M.hist.length)};
-function mundo(){if(!M||!M.hist.length)return;S=JSON.parse(M.hist.pop());M.pend=null;MG=null;renderModal();renderLight()}
+function mundo(){if(!M)return;const cur=JSON.stringify(S);while(M.hist.length&&M.hist[M.hist.length-1]===cur)M.hist.pop();if(!M.hist.length){mundoState();return}S=JSON.parse(M.hist.pop());M.pend=null;MG=null;renderModal();renderLight()}
 const mhead=title=>`<header><h2 id="mtitle">${title}</h2><button class="icon" id="m-undo" data-mundo="1" aria-label="되돌리기" title="되돌리기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button></header>`;
 function renderModal(){
   if(!M)return;const sh=$('sheet');
@@ -665,8 +668,10 @@ function renderModal(){
     sh.innerHTML=`${mhead(esc(r.name||'이름 없는 공간'))}
     <p class="hint">선으로 막은 곳을 채워 만든 꺾인 공간이에요. 사각형 ${parts.length}개를 벽 없이 하나로 묶었어요.</p>
     <div class="two"><label>공간 이름<input id="g-name" value="${esc(r.name)}" autocomplete="off"></label><label>천장고<input id="g-ceil" inputmode="numeric" enterkeyhint="done" value="${r.ceil}" autocomplete="off"></label></div>
-    <div class="card"><table><thead><tr><th>부분</th><th class="num">가로×세로</th><th class="num">면적</th></tr></thead><tbody>${parts.map((q,i)=>`<tr><td>${i+1}</td><td class="num">${fmt(W(q))}×${fmt(H(q))}</td><td class="num">${(W(q)*H(q)/1e6).toFixed(2)}㎡</td></tr>`).join('')}</tbody></table></div>
-    <p class="hint">바닥 ${(grpArea(r)/1e6).toFixed(2)}㎡ · 문·창은 바깥쪽 벽에 넣을 수 있어요.</p>
+    <svg id="msvg" aria-label="꺾인 공간 그림"></svg>
+    <p class="hint">부분마다 가로·세로를 고칠 수 있어요. 가로는 오른쪽, 세로는 아래쪽으로 늘고 줄며, 그쪽에 붙은 부분과 옆 공간이 함께 밀려요.</p>
+    <div class="gparts">${parts.map((q,i)=>`<div class="gpart${q.id===M.part?' on':''}"><b>${i+1}</b><label>가로<input data-gp="${q.id}" data-gd="w" inputmode="numeric" enterkeyhint="next" value="${W(q)}" autocomplete="off"></label><label>세로<input data-gp="${q.id}" data-gd="h" inputmode="numeric" enterkeyhint="next" value="${H(q)}" autocomplete="off"></label></div>`).join('')}</div>
+    <p class="hint" id="g-area">바닥 ${(grpArea(r)/1e6).toFixed(2)}㎡ · 문·창은 바깥쪽 벽에 넣을 수 있어요.</p>
     <p class="warn" id="m-bad" aria-live="polite"></p>`;
   }else if(M.kind==='room'){const r=room(M.id);if(!r)return closeModal();
     sh.innerHTML=`${mhead(`${esc(r.name||'이름 없는 방')} 크기`)}
@@ -744,6 +749,15 @@ function pullEdge(v,g,dx,dy){
 function fillElev(){const v=elevVals();if(!v)return;for(const k of ['w','h','sill']){const i=$('sz-'+k);if(i&&i!==document.activeElement)i.value=Math.round(v[k])}const wn=$('ef-warn');if(wn)wn.textContent=v.top<0?`천장보다 ${fmt(-v.top)}mm 높아요. 높이나 바닥에서 거리를 줄여 주세요.`:v.right<0||v.left<0?'벽 길이를 넘어가요. 폭이나 위치를 줄여 주세요.':'';for(const f of ['left','w','right','sill','h','top']){const i=$('ef-'+f);if(i&&i!==document.activeElement)i.value=Math.round(v[f])}}
 function drawModal(){
   const svg=$('msvg');if(!svg||!M)return;
+  if(M.kind==='grp'){const r=room(M.id);if(!r)return;const parts=grpRooms(r);
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const q of parts){x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x+W(q));y1=Math.max(y1,q.y+H(q))}
+    const fs=Math.max(x1-x0,y1-y0)*0.06,m=fs*1.6;svg.setAttribute('viewBox',`${x0-m} ${y0-m} ${x1-x0+2*m} ${y1-y0+2*m}`);let g='';
+    for(const q of parts)g+=`<rect x="${q.x}" y="${q.y}" width="${W(q)}" height="${H(q)}" fill="${q.id===M.part?'var(--pick)':'var(--soft)'}"/>`;
+    for(const q of parts)for(const sd of SIDES)for(const [a0,a1] of pieces(q,sd)){const [ax,ay]=sidePt(q,sd,a0-reach(q,sd,a0,-1,T),0),[bx,by]=sidePt(q,sd,a1+reach(q,sd,a1,1,T),T);
+      g+=`<rect x="${Math.min(ax,bx)}" y="${Math.min(ay,by)}" width="${Math.abs(bx-ax)}" height="${Math.abs(by-ay)}" fill="var(--ink)"/>`}
+    for(const q of parts){for(const [u,v] of SIDES.flatMap(sd=>mateRanges(q,sd).map(t=>[sd,t])).map(([sd,[lo,hi]])=>[sidePt(q,sd,lo,0),sidePt(q,sd,hi,0)]))g+=`<path d="M${u[0]} ${u[1]}L${v[0]} ${v[1]}" stroke="var(--dim)" stroke-width="${fs*0.06}" stroke-dasharray="${fs*0.25} ${fs*0.18}"/>`}
+    parts.forEach((q,i)=>{const on=q.id===M.part;g+=`<text x="${q.x+W(q)/2}" y="${q.y+H(q)/2}" font-size="${fs*(on?1.2:1)}" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="${on?'var(--acc)':'var(--mut)'}">${i+1}</text>`});
+    svg.innerHTML=g;return}
   if(M.kind==='room'){
     const r=room(M.id),w=W(r),h=H(r),span=Math.max(w,h),fs=span*0.06,m=fs*3.2;
     svg.setAttribute('viewBox',`${-m} ${-m} ${w+2*m} ${h+2*m}`);
@@ -938,13 +952,15 @@ $('modal').addEventListener('focusout',e=>{
   const ef=t.dataset.ef||t.dataset.sz;
   if(ef&&M.kind==='elev'){const lim=elevLim(ef),v=elevVals();if(!lim||!v)return;const bad=t.value!==''&&(n<lim[0]||n>lim[1]);t.classList.remove('bad');t.value=Math.round(v[ef]);
     if(bad)setTimeout(()=>{const wn=$('ef-warn');if(wn)wn.textContent=`${EFN[ef]}은 ${fmt(Math.max(0,lim[0]))}~${fmt(Math.max(0,lim[1]))} 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`},0);return}
+  if(M.kind==='grp'&&t.dataset.gp){const q=room(t.dataset.gp);if(!q)return;const bad=t.value!==''&&(n<300||n>30000);t.classList.remove('bad');t.value=t.dataset.gd==='w'?W(q):H(q);if(bad)$('m-bad').textContent=`길이는 300~30,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='grp'&&t.id==='g-ceil'){const r=room(M.id);if(!r)return;const bad=t.value!==''&&(n<1500||n>6000);t.classList.remove('bad');t.value=r.ceil;if(bad)$('m-bad').textContent=`천장고는 1,500~6,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='room'){const r=room(M.id);if(!r)return;const lim=roomLim(r,t);if(!lim)return;const bad=t.value!==''&&(n<lim[0]||n>lim[1]);t.classList.remove('bad');
     if(t.dataset.mside)t.value=r[t.dataset.mside];else if(t.id==='m-ceil')t.value=r.ceil;else fillWall();
     if(bad)$('m-bad').textContent=`${lim[2]}은 ${fmt(lim[0])}~${fmt(lim[1])} 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`}
 });
 $('modal').addEventListener('focusin',e=>{
-  const t=e.target;if(M&&t.matches('#g-name,#g-ceil,[data-mside],#m-name,#m-ceil,#m-wlen,#m-wh,#m-wx,#m-wy,[data-ef],[data-sz]'))M.pend=JSON.stringify(S);
+  const t=e.target;if(M&&t.dataset.gp&&M.part!==t.dataset.gp){M.part=t.dataset.gp;for(const el of document.querySelectorAll('.gpart'))el.classList.toggle('on',!!el.querySelector(`[data-gp="${M.part}"]`));drawModal()}
+  if(M&&t.matches('[data-gp],#g-name,#g-ceil,[data-mside],#m-name,#m-ceil,#m-wlen,#m-wh,#m-wx,#m-wy,[data-ef],[data-sz]'))M.pend=JSON.stringify(S);
   if(t.dataset.mside){M.side=t.dataset.mside;drawModal()}
   if(t.dataset.ef&&t.tagName==='INPUT'){M.field=t.dataset.ef;drawModal();for(const i of document.querySelectorAll('input[data-ef]'))i.classList.toggle('on',i===t)}
 });
@@ -953,6 +969,9 @@ $('modal').addEventListener('input',e=>{
   if(M.pend){M.hist.push(M.pend);M.pend=null;mundoState()}
   if(M.kind==='grp'){const r=room(M.id),n=num(t.value);if(!r)return;
     if(t.id==='g-name'){for(const q of grpRooms(r))q.name=t.value;$('mtitle').textContent=t.value||'이름 없는 공간'}
+    else if(t.dataset.gp){const q=room(t.dataset.gp);$('m-bad').textContent='';t.classList.remove('bad');if(!q||t.value==='')return;
+      if(n>30000){t.classList.add('bad');$('m-bad').textContent='길이는 최대 30,000까지 넣을 수 있어요. 반영하지 않았어요.';return}if(n<300)return;
+      resize(q,t.dataset.gd==='w'?'top':'right',n);drawModal();$('g-area').textContent=`바닥 ${(grpArea(r)/1e6).toFixed(2)}㎡ · 문·창은 바깥쪽 벽에 넣을 수 있어요.`}
     else if(t.id==='g-ceil'){$('m-bad').textContent='';t.classList.remove('bad');if(t.value==='')return;if(n>6000){t.classList.add('bad');$('m-bad').textContent='천장고는 최대 6,000까지 넣을 수 있어요. 반영하지 않았어요.';return}if(n<1500)return;for(const q of grpRooms(r))q.ceil=n}
     renderLight();return}
   if(M.kind==='room'){const r=room(M.id),n=num(t.value),lim=roomLim(r,t);
@@ -978,6 +997,7 @@ $('modal').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.dataset.sz){e.preventDefault();const all=[...document.querySelectorAll('input[data-sz]')],k=all.indexOf(e.target);if(k<all.length-1){all[k+1].focus();all[k+1].select()}else{M.size=false;renderModal()}return}
   if(e.key==='Enter'&&e.target.dataset.mside){e.preventDefault();const rr=room(M.id),ord=rr&&rr.sep?SIDES:['top','right'],k=ord.indexOf(e.target.dataset.mside);
     if(k<ord.length-1){const nx=ord[k+1];M.side=nx;drawModal();const i=$('m-'+nx);i.focus();i.select()}else{const i=$('m-ceil');i.focus();i.select()}}
+  else if(e.key==='Enter'&&e.target.dataset.gp){e.preventDefault();const all=[...document.querySelectorAll('input[data-gp]')],k=all.indexOf(e.target);if(k<all.length-1){all[k+1].focus();all[k+1].select()}else document.querySelector('.mfoot [data-close]').focus()}
   else if(e.key==='Enter'&&e.target.id==='m-ceil'){e.preventDefault();document.querySelector('.mfoot [data-close]').focus()}
   else if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();e.target.blur()}
 });
