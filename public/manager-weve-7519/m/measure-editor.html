@@ -97,7 +97,7 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 .swing b{color:var(--ink)}
 .elevwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px}
 @media(max-width:560px){.elevwrap{grid-template-columns:1fr}.elevwrap .mini svg{height:150px}}
-.ctl-l{left:10px;right:auto}.ctl-t{top:8px;bottom:auto}.ctl #editmode[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}.chip.narrow{right:112px}
+.ctl-l{left:10px;right:auto}.ctl-t{top:8px;bottom:auto}.ctl #editmode[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}.chip.narrow{right:112px}.chip.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}td.q,.q{color:var(--bad)}.todogo{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1.5px solid var(--bad);border-radius:12px;background:var(--panel);color:var(--bad);font-size:15px}.todogo span{font-weight:600}.chip .hit{color:var(--acc)}
 .acthead .icon{flex:none}button.icon.danger{color:var(--bad)}
 .lifted{filter:drop-shadow(0 6px 10px rgba(20,18,15,.28));stroke:var(--acc)}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 6px 20px rgba(20,18,15,.25);font-size:15px}
@@ -180,6 +180,11 @@ const num=v=>Number(String(v).replace(/[^0-9.]/g,''));
 const r10=v=>Math.round(v/10)*10;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=p=>p+Math.random().toString(36).slice(2,8);
+// r.todo: sides of a new space whose length nobody has typed yet (it still holds the 3,000 it started with).
+const isTodo=(r,sd)=>!!(r&&r.todo&&(r.todo.includes(sd)||(!r.sep&&r.todo.includes(OPP[sd]))));
+function untodo(r,sd){if(!r.todo)return;r.todo=r.todo.filter(x=>x!==sd&&(r.sep||x!==OPP[sd]));if(!r.todo.length)delete r.todo}
+const todoN=r=>!r.todo||r.grp?0:r.sep?r.todo.length:(isTodo(r,'top')?1:0)+(isTodo(r,'right')?1:0);
+const fmtQ=(r,sd)=>fmt(r[sd])+(isTodo(r,sd)?'?':'');
 const R=(id,name,x,y,top,right,bottom,left,walls)=>({id,name,x,y,top,right,bottom,left,ceil:2300,sep:top!==bottom||left!==right,walls:walls||[]});
 const WT=100;// thickness of a wall drawn by hand inside a space
 const actSide=(r,sd)=>r&&!r.sep?(sd==='bottom'?'top':sd==='left'?'right':sd):sd;
@@ -187,7 +192,8 @@ const O=(room,side,t,off,w,h,sill)=>({id:uid('o'),room,side,t,off,w,h,sill});
 function normalize(v){
   if(!v||!Array.isArray(v.rooms)||!Array.isArray(v.ops))return null;
   v.rooms=v.rooms.filter(r=>r&&r.id);for(const r of v.rooms){for(const s of SIDES)if(!(r[s]>0))r[s]=3000;r.x=+r.x||0;r.y=+r.y||0;if(!(r.ceil>0))r.ceil=2300;
-    r.sep=!!r.sep||r.top!==r.bottom||r.left!==r.right;r.walls=Array.isArray(r.walls)?r.walls.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)):[];for(const l of r.walls)if(!(l.h>0))delete l.h;if(typeof r.grp!=='string'||!r.grp)delete r.grp}
+    r.sep=!!r.sep||r.top!==r.bottom||r.left!==r.right;r.walls=Array.isArray(r.walls)?r.walls.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)):[];for(const l of r.walls)if(!(l.h>0))delete l.h;if(typeof r.grp!=='string'||!r.grp)delete r.grp;
+    if(Array.isArray(r.todo)&&!r.grp){r.todo=[...new Set(r.todo.filter(x=>SIDES.includes(x)))];if(!r.todo.length)delete r.todo}else delete r.todo}
   v.ops=v.ops.filter(o=>o&&TYPE[o.t]&&SIDES.includes(o.side)&&v.rooms.some(r=>r.id===o.room));
   v.lines=Array.isArray(v.lines)?v.lines.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)).map(l=>({x1:l.x1,y1:l.y1,x2:l.x2,y2:l.y2})):[];
   v.lock=!!v.lock;v.site=typeof v.site==='string'?v.site:'';return v;
@@ -284,6 +290,21 @@ function pushWall(r,e,d){
     for(const w of r.walls){if(e.sd==='left'){w.x1-=d;w.x2-=d}else{w.y1-=d;w.y2-=d}}}
   return '';
 }
+// While a wall is dragged: the nearest line of a wall that is not moving with it (its inner or outer face lines up
+// with either face of another space's wall), if it is within a finger's reach. Returns the move to use and a guide.
+function alignWall(g,raw){
+  const B=JSON.parse(g.base),out=g.e.sd==='top'||g.e.sd==='left'?-1:1,v=g.e.sd==='left'||g.e.sd==='right',c0=g.e.c;
+  S=JSON.parse(g.base);const r0=room(g.rid);if(!r0)return null;pushWall(r0,g.e,Math.round(raw/10)*10||(raw<0?-10:10));
+  const now=new Map(S.rooms.map(q=>[q.id,q])),me=new Set(grpRooms(r0).map(q=>q.id));S=JSON.parse(g.base);
+  const tol=10/V.s;let best=null;
+  for(const q of B.rooms){if(me.has(q.id))continue;const n=now.get(q.id);if(!n||n.x!==q.x||n.y!==q.y)continue;
+    const lo=v?q.x:q.y,hi=lo+(v?W(q):H(q));
+    for(const t of [lo,hi,lo-T,hi+T])for(const [d,face] of [[t-c0,0],[t-out*T-c0,1]]){const k=Math.abs(d-raw);
+      if(k<=tol&&(!best||k<best.k))best={k,d:Math.round(d),t,q,face}}}
+  if(!best)return null;
+  const q=best.q,a0=Math.min(g.e.a0,v?q.y:q.x),a1=Math.max(g.e.a1,v?q.y+H(q):q.x+W(q));
+  return {d:best.d,t:best.t,v,a0,a1,name:q.name,key:q.id+':'+best.t};
+}
 const grpMain=r=>grpRooms(r).reduce((a,q)=>W(q)*H(q)>W(a)*H(a)?q:a);
 const isMain=r=>!r.grp||grpMain(r)===r;
 function partner(o){
@@ -377,7 +398,14 @@ function renderPlan(){
   renderChip();
 }
 // The house drawn in world units (mm). mini={room,focus} draws a quiet, non-interactive copy for the elevation pop-up.
-function planG(px,s,mini){
+// Labels already placed on this plan drawing (world boxes), so a length can step aside instead of covering another.
+let PL=[];
+function placeLab(hz,at,c,txt,size,lo,hi,px){
+  const tw=px(String(txt).length*size*0.6+8),th=px(size+4),box=a=>hz?[a-tw/2,c-th/2,a+tw/2,c+th/2]:[c-th/2,a-tw/2,c+th/2,a+tw/2];
+  const hit=q=>PL.some(b=>q[0]<b[2]&&q[2]>b[0]&&q[1]<b[3]&&q[3]>b[1]),fits=a=>a-tw/2>=lo-1&&a+tw/2<=hi+1;
+  for(const a of [at,...[0.5,0.3,0.7,0.15,0.85].map(k=>lo+(hi-lo)*k).filter(fits)]){const q=box(a);if(!hit(q)){PL.push(q);return a}}
+  PL.push(box(at));return at}
+function planG(px,s,mini){PL=[];
   const no=numbers();let g='';
   for(const r of S.rooms){
     const w=W(r),h=H(r);
@@ -408,7 +436,7 @@ function planG(px,s,mini){
       const tx=ex-hx,ty=ey-hy,cr=tx*n[1]-ty*n[0];
       q+=`<path d="M${hx} ${hy}L${lx} ${ly}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/><path d="M${ex} ${ey}A${ow} ${ow} 0 0 ${cr>0?1:0} ${lx} ${ly}" fill="none" stroke="${c}" stroke-width="${px(1.2)}" stroke-dasharray="${px(4)} ${px(3)}" pointer-events="none"/>`;
     }else{for(const a of [a0,a1])q+=hz?`<path d="M${a} ${b.y0-T*0.3}V${b.y1+T*0.3}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/>`:`<path d="M${b.x0-T*0.3} ${a}H${b.x1+T*0.3}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/>`}
-    const m=(a0+a1)/2,lx=hz?m:inner+b.inn[0]*px(10),ly=hz?inner+b.inn[1]*px(11):m;
+    const m=(a0+a1)/2,lo=on&&!ghost&&!mini?px(26):0,lx=hz?m:inner+b.inn[0]*(px(10)+lo),ly=hz?inner+b.inn[1]*(px(11)+lo):m;
     q+=`<text x="${lx}" y="${ly}"${hz?'':` transform="rotate(-90 ${lx} ${ly})"`} font-size="${px(12)}" font-weight="700" fill="${c}" text-anchor="middle" dominant-baseline="central" pointer-events="none" style="paint-order:stroke;stroke:var(--soft);stroke-width:${px(4)}">${ghost?TYPE[o.t]:no.get(o)} ${fmt(o.w)}</text>`;
     if(!ghost&&!mini){
       const e=px(12);q+=`<rect data-op="${o.id}" x="${hz?a0:b.x0-e}" y="${hz?b.y0-e:a0}" width="${hz?ow:T+2*e}" height="${hz?T+2*e:ow}" fill="transparent" style="cursor:grab"/>`;
@@ -432,7 +460,7 @@ function planG(px,s,mini){
     if(big)g+=`<text x="${cx}" y="${cy+px(9)}" font-size="${px(12)}" text-anchor="middle" dominant-baseline="central" fill="var(--mut)" pointer-events="none">${(area/1e6).toFixed(2)}㎡</text>`}
     if(r.grp){for(const sd of SIDES){const hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO,show=ext||on||(grpRooms(room(selR)).includes(r)&&Math.min(w,h)*s>230);
       for(const [a0,a1] of pieces(r,sd)){const [px0,py0]=sidePt(r,sd,a0,ext?T+px(14):-px(26)),[px1,py1]=sidePt(r,sd,a1,ext?T+px(14):-px(26)),c=hz?py0:px0;
-        if(show&&a1-a0>200)g+=dim(hz,hz?px0:py0,hz?px1:py1,c,hz?(px0+px1)/2:(py0+py1)/2,fmt(a1-a0),on?13:11,on?'var(--acc)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px);
+        if(show&&a1-a0>200)g+=dim(hz,hz?px0:py0,hz?px1:py1,c,placeLab(hz,hz?(px0+px1)/2:(py0+py1)/2,c,fmt(a1-a0),on?13:11,hz?px0:py0,hz?px1:py1,px),fmt(a1-a0),on?13:11,on?'var(--acc)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px);
         const inset=Math.min(px(14),(a1-a0)/4),[qx0,qy0]=sidePt(r,sd,a0+inset,T/2),[qx1,qy1]=sidePt(r,sd,a1-inset,T/2);
         g+=`<path data-room="${r.id}" data-side="${sd}" d="M${qx0} ${qy0}L${qx1} ${qy1}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`}}
       continue}
@@ -440,12 +468,14 @@ function planG(px,s,mini){
       const b=band(r,sd),hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO;
       const c=hz?(sd==='top'?(ext?b.y0-px(14):b.y1+px(26)):(ext?b.y1+px(14):b.y0-px(26))):(sd==='left'?(ext?b.x0-px(14):b.x1+px(26)):(ext?b.x1+px(14):b.x0-px(26)));
       const diff=Math.abs(hz?r.top-r.bottom:r.left-r.right)>=1,show=ext||r.id===selR||Math.min(w,h)*s>230;
-      if(show)g+=dim(hz,hz?r.x:r.y,hz?r.x+w:r.y+h,c,(hz?r.x:r.y)+freeSpot(r,sd,px(30)),fmt(r[sd])+(diff?' ≠':''),on?13:11,on?'var(--acc)':diff?'var(--bad)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px,diff?` data-room="${r.id}" style="cursor:pointer"`:'');
+      if(show)g+=dim(hz,hz?r.x:r.y,hz?r.x+w:r.y+h,c,placeLab(hz,(hz?r.x:r.y)+freeSpot(r,sd,px(30)),c,fmtQ(r,sd)+(diff?' ≠':''),on?13:11,hz?r.x:r.y,hz?r.x+w:r.y+h,px),fmtQ(r,sd)+(diff?' ≠':''),on?13:11,on?'var(--acc)':diff?'var(--bad)':isTodo(r,sd)?'var(--mut)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px,diff?` data-room="${r.id}" style="cursor:pointer"`:'');
       const inset=Math.min(px(14),sideLen(r,sd)/4),cc=hz?(b.y0+b.y1)/2:(b.x0+b.x1)/2;
       g+=hz?`<path data-room="${r.id}" data-side="${sd}" d="M${b.x0+inset} ${cc}H${b.x1-inset}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`:`<path data-room="${r.id}" data-side="${sd}" d="M${cc} ${b.y0+inset}V${b.y1-inset}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`;
     }
   }
   const pr=!mini&&view==='plan'&&!tool&&!AM&&!selO&&room(selR);
+  if(pr&&EM&&G&&G.mode==='wedge'&&G.guide){const q=G.guide,[x1,y1,x2,y2]=q.v?[q.t,q.a0-px(16),q.t,q.a1+px(16)]:[q.a0-px(16),q.t,q.a1+px(16),q.t];
+    g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--acc)" stroke-width="${px(2)}" stroke-dasharray="${px(6)} ${px(4)}" pointer-events="none"/>`}
   if(pr&&EM){wallEdges(pr).forEach((e,i)=>{const len=e.a1-e.a0;if(len*s<28)return;const hz=e.sd==='top'||e.sd==='bottom',out=e.sd==='top'||e.sd==='left'?-1:1,mid=(e.a0+e.a1)/2,c=e.c+out*T/2,
       on=G&&G.mode==='wedge'&&G.i===i,[cx,cy]=hz?[mid,c]:[c,mid],gw=px(on?36:30),gh=px(12),hw=px(64),hh=px(40);
       g+=`<g data-wedge="${i}" style="cursor:${hz?'ns-resize':'ew-resize'}" role="button" aria-label="${SK[e.sd]} 벽 옮기기"><rect x="${cx-(hz?hw:hh)/2}" y="${cy-(hz?hh:hw)/2}" width="${hz?hw:hh}" height="${hz?hh:hw}" fill="transparent"/>`
@@ -459,11 +489,13 @@ function planG(px,s,mini){
 function renderChip(){
   const el=$('chip'),no=numbers();let h='';
   if(AM)h=AMc?`<b>경계선</b> · 막힌 곳을 칠했어요. 아래 <b>[여기를 공간으로]</b>를 누르세요.`:`<b>경계선</b> · 빈 곳의 열린 쪽을 <b>끌어서 막으세요</b>. 다 막히면 칠해져요. 선을 누르면 지워져요.`;
-  else if(EM&&room(selR))h=`<b>${esc(room(selR).name)} 수정</b> · 벽의 손잡이를 끌면 그만큼 넓어지거나 좁아져요.`;
+  else if(EM&&room(selR)){const r=room(selR);h=G&&G.mode==='wedge'&&G.started
+      ?`${G.guide?`<b class="hit">${esc(G.guide.name)} 줄 맞음</b> · `:''}<b>${esc(r.name)}</b> ${r.grp?`${SK[G.e.sd]} 벽 ${fmt(G.len)}`:`${fmtW(r)}×${fmtH(r)}`}`
+      :`<b>${esc(r.name)} 수정</b> · 손잡이를 끄세요. 옆 벽 줄에 닿으면 붙어요.`}
   else if(tool)h=`<b>${TYPE[tool]} 만들기</b> · 넣을 벽을 누르거나, 누른 채 끌어 위치를 맞추고 손을 떼세요.${tool==='win'?'':' 점선은 두 방이 맞닿은 벽이에요.'}`;
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
-  el.hidden=!h||view!=='plan';el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);
+  el.hidden=!h||view!=='plan';el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
 }
 function fit(){
   const svg=$('plan'),cw=svg.clientWidth||600,ch=svg.clientHeight||400;
@@ -496,7 +528,7 @@ function rotateRoom(r){
   for(const o of S.ops)if(o.room===r.id){const L=sideLen(r,o.side),rev=o.side==='right'||o.side==='left';
     if(rev){o.off=Math.max(0,L-o.off-o.w);if(o.t==='door')o.hinge=o.hinge==='b'?'a':'b'}o.side=NEXT[o.side]}
   for(const l of r.walls){const x1=l.x1,y1=l.y1,x2=l.x2,y2=l.y2;l.x1=h-y1;l.y1=x1;l.x2=h-y2;l.y2=x2}
-  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;
+  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;if(r.todo)r.todo=r.todo.map(x=>NEXT[x]);
   delete r.growL;delete r.growT;
 }
 const flipSwing=(o,k)=>{if(k==='out')o.out=!o.out;else o.hinge=o.hinge==='b'?'a':'b'};
@@ -505,8 +537,9 @@ function wallName(r,sd){const ns=neighbours(r,sd);if(ns.length)return `${esc(ns[
 // ---------- CAD export: DXF R12, millimetres, y up, one layer per kind ----------
 function renderSum(){
   const tot=S.rooms.reduce((a,r)=>a+W(r)*H(r),0)/1e6;
-  const shown=S.rooms.filter(isMain),rows=shown.map(r=>r.grp?`<tr><td>${esc(r.name)}</td><td class="num">꺾인 공간 · 벽 ${outline(r).length}개</td><td class="num">${(grpArea(r)/1e6).toFixed(2)}㎡</td></tr>`:`<tr><td>${esc(r.name)}</td><td class="num">${fmtW(r)}×${fmtH(r)}</td><td class="num">${(W(r)*H(r)/1e6).toFixed(2)}㎡</td></tr>`).join('');
-  $('sum').innerHTML=`<p class="sumline" style="grid-column:1/-1">바닥 <b>${tot.toFixed(2)}㎡</b> · ${(tot/3.3058).toFixed(2)}평 · 공간 ${shown.length} · 문·창 ${S.ops.length}</p>
+  const shown=S.rooms.filter(isMain),rows=shown.map(r=>r.grp?`<tr><td>${esc(r.name)}</td><td class="num">꺾인 공간 · 벽 ${outline(r).length}개</td><td class="num">${(grpArea(r)/1e6).toFixed(2)}㎡</td></tr>`:`<tr><td>${esc(r.name)}</td><td class="num${todoN(r)?' q':''}">${fmtQ(r,'top')}×${fmtQ(r,'left')}</td><td class="num">${(W(r)*H(r)/1e6).toFixed(2)}㎡</td></tr>`).join('');
+  const tn=S.rooms.reduce((a,r)=>a+todoN(r),0);
+  $('sum').innerHTML=`${tn?`<button class="todogo" id="todogo" style="grid-column:1/-1"><b>아직 안 잰 길이 ${tn}곳</b><span>눌러서 재기 ›</span></button>`:''}<p class="sumline" style="grid-column:1/-1">바닥 <b>${tot.toFixed(2)}㎡</b> · ${(tot/3.3058).toFixed(2)}평 · 공간 ${shown.length} · 문·창 ${S.ops.length}</p>
   <div class="card" style="grid-column:1/-1"><table><thead><tr><th>공간</th><th class="num">가로×세로</th><th class="num">면적</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function renderSched(){
@@ -529,7 +562,7 @@ function renderTools(){
     else if(attachUI){const others=S.rooms.filter(q=>q!==r);head=`${esc(r.name)} 붙이기`;sub=S.lock?'위치 고정 중이라 붙일 수 없어요':'기준 공간을 고르고 붙일 쪽을 누르세요';
       acts=`<select id="p-ref" aria-label="기준 공간">${others.map(q=>`<option value="${q.id}">${esc(q.name||'이름 없는 방')}</option>`).join('')}</select><button data-attachback="1">뒤로</button>`+[['left','왼쪽에'],['top','위에'],['bottom','아래에'],['right','오른쪽에']].map(([k,l])=>`<button data-attach="${k}"${S.lock||!others.length?' disabled':''}>${l}</button>`).join('')}
     else if(r.grp){head=esc(r.name);sub=`꺾인 공간 · 벽 ${outline(r).length}개 · ${(grpArea(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`;acts=`<button class="main" data-edit-room="${r.id}">벽 길이·이름</button>`;del='id="p-del"'}
-    else{head=esc(r.name);sub=`${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
+    else{head=esc(r.name);sub=`${todoN(r)?`<b class="q">안 잰 길이 ${todoN(r)}곳</b> · `:''}${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
       acts=`<button class="main" data-edit-room="${r.id}">크기 입력</button><button data-attachopen="1">붙이기</button><button data-roomrot="1">돌리기</button><button data-roomdup="1">복제</button>`;del='id="p-del"'}
     const n=(acts.match(/<button|<select/g)||[]).length;
     el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${head}</b><span>${sub}</span></div>${del?`<button class="icon danger" ${del} aria-label="지우기" title="지우기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`:''}<button class="icon" id="p-close" aria-label="선택 풀기" title="선택 풀기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="acts${attachUI&&!o&&!selS?' attach':''}" style="grid-template-columns:${attachUI&&!o&&!selS?'':`1.25fr repeat(${n-1},1fr)`}">${acts}</div>`;return}
@@ -588,9 +621,11 @@ $('plan').addEventListener('pointermove',e=>{
   const p=pt(e),dx=p.x-G.p0.x,dy=p.y-G.p0.y,far=Math.hypot(dx,dy)>6;
   if(G.mode==='place'){ghostAt(p);renderPlan();return}
   if(G.mode==='wedge'){if(!G.started){if(!far)return;snap();G.started=true;G.base=JSON.stringify(S);G.ok=G.base}
-    const hz=G.e.sd==='top'||G.e.sd==='bottom',d=Math.round((hz?dy:dx)/V.s/10)*10;S=JSON.parse(G.base);const r=room(G.rid);
-    if(r&&!pushWall(r,G.e,d))G.ok=JSON.stringify(S);else S=JSON.parse(G.ok);
-    const rr=room(G.rid),e=rr&&wallEdges(rr)[G.i];G.len=e?e.a1-e.a0:0;renderPlan();return}
+    const hz=G.e.sd==='top'||G.e.sd==='bottom',raw=(hz?dy:dx)/V.s;let d=Math.round(raw/10)*10;
+    const al=alignWall(G,raw);if(al){d=al.d;if(!G.guide||G.guide.key!==al.key)navigator.vibrate?.(10)}G.guide=al;
+    S=JSON.parse(G.base);const r=room(G.rid);
+    if(r&&!pushWall(r,G.e,d))G.ok=JSON.stringify(S);else{S=JSON.parse(G.ok);G.guide=null}
+    const rr=room(G.rid),e=rr&&wallEdges(rr)[G.i];G.len=e?e.a1-e.a0:0;renderPlan();renderChip();renderTools();return}
   if(G.mode==='aline'){if(!G.on&&!far)return;G.on=true;G.b=lineSnap(toW(p),G.a);renderPlan();return}
   if(G.mode==='handle'){
     const o=G.o,r=room(o.room),b=band(r,o.side),L=sideLen(r,o.side),w=toW(p),a=(b.ax==='x'?w.x:w.y)-b.o;
@@ -616,7 +651,7 @@ const up=e=>{
     if(g.on&&g.b&&Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y)>=100){snap();const l={x1:g.a.x,y1:g.a.y,x2:g.b.x,y2:g.b.y};(S.lines||(S.lines=[])).push(l);AMc=closedBy(l);if(AMc)navigator.vibrate?.(15);renderAll()}
     else if(!g.on)areaTap(toW(g.p0));else renderPlan();
     return}
-  if(g.mode==='wedge'){if(g.started)renderAll();return}
+  if(g.mode==='wedge'){if(g.started)renderAll();else renderChip();return}
   if(g.mode==='plus'){const r=room(selR);if(r&&canAdd(r,g.sd))openAdd({room:r.id,side:g.sd,op:null});return}
   if(g.mode==='place'){
     if(g.ghost){snap();const o=O(g.ghost.room,g.ghost.side,g.ghost.t,g.ghost.off,g.ghost.w,g.ghost.h,g.ghost.sill);S.ops.push(o);selO=o.id;selR=o.room;selS=o.side;const t=tool;tool=null;renderAll();openElev(o.room,o.side,o.id)}
@@ -756,7 +791,7 @@ function renderModal(){
     sh.innerHTML=`${mhead(`${esc(r.name||'이름 없는 방')} 크기`)}
     <svg id="msvg" aria-label="방 크기 그림" class="${M.draw?'drawing':''}"></svg>
     ${M.draw||M.wsel!=null?part:''}
-    <div class="two">${(r.sep?SIDES:['top','right']).map(sd=>`<label>${r.sep?SK[sd]+' 변':sd==='top'?'가로 (위·아래)':'세로 (왼쪽·오른쪽)'}<input id="m-${sd}" data-mside="${sd}" inputmode="numeric" enterkeyhint="next" value="${r[sd]}" class="${sd===M.side?'on':''}" autocomplete="off"></label>`).join('')}</div>
+    <div class="two">${(r.sep?SIDES:['top','right']).map(sd=>`<label>${r.sep?SK[sd]+' 변':sd==='top'?'가로 (위·아래)':'세로 (왼쪽·오른쪽)'}<input id="m-${sd}" data-mside="${sd}" inputmode="numeric" enterkeyhint="next" value="${isTodo(r,sd)?'':r[sd]}" placeholder="${isTodo(r,sd)?'잰 길이':''}" class="${sd===M.side?'on':''}" autocomplete="off"></label>`).join('')}</div>
     <div class="two"><label>천장고<input id="m-ceil" inputmode="numeric" enterkeyhint="done" value="${r.ceil}" autocomplete="off"></label><label>공간 이름<input id="m-name" value="${esc(r.name)}" autocomplete="off"></label></div>
     <p class="hint">확인(엔터)을 누르면 다음 칸으로 넘어가요.</p>
     <label class="check"><input type="checkbox" id="m-sep" ${r.sep?'checked':''}> 네 변 길이가 달라요</label>
@@ -852,7 +887,7 @@ function drawModal(){
       const hz=isH(sd),on=actSide(r,sd)===M.side,c=sd==='top'?-fs*1.5:sd==='bottom'?h+fs*1.5:sd==='left'?-fs*1.5:w+fs*1.5,L=hz?w:h,px=n=>n*fs/14;
       const diff=Math.abs(hz?r.top-r.bottom:r.left-r.right)>=1;
       if(on){const b=sd==='top'?[0,-T,w,0]:sd==='bottom'?[0,h,w,h+T]:sd==='left'?[-T,0,0,h]:[w,0,w+T,h];g+=`<rect x="${b[0]}" y="${b[1]}" width="${b[2]-b[0]}" height="${b[3]-b[1]}" fill="var(--acc)"/>`}
-      g+=dim(hz,0,L,c,L/2,fmt(r[sd]),on?17:14,on?'var(--acc)':diff?'var(--bad)':'var(--dim)',on?800:600,'var(--panel)',px,` class="tap" data-ms="${sd}"`);
+      g+=dim(hz,0,L,c,L/2,fmtQ(r,sd),on?17:14,on?'var(--acc)':diff?'var(--bad)':isTodo(r,sd)?'var(--mut)':'var(--dim)',on?800:600,'var(--panel)',px,` class="tap" data-ms="${sd}"`);
       const hit=hz?`M0 ${(c+(sd==='top'?-T/2:h+T/2))/2}H${w}`:`M${(c+(sd==='left'?-T/2:w+T/2))/2} 0V${h}`;
       g+=`<path class="tap" data-ms="${sd}" d="${hit}" stroke="transparent" stroke-width="${fs*2.6}"/>`;
     }
@@ -877,7 +912,7 @@ function drawModal(){
   }
   drawMini();
   const r=room(M.room),L=sideLen(r,M.side),Hc=r.ceil,span=Math.max(L,Hc),sw=(svg.getBoundingClientRect().width||360),fs=Math.max(14*L/Math.max(sw-110,150),span*0.03),px=n=>n*fs/14,mir=M.side==='bottom'||M.side==='left';
-  svg.setAttribute('viewBox',`${-fs*2.6} ${-fs*1.2} ${L+fs*6.4} ${Hc+fs*5.4}`);
+  svg.setAttribute('viewBox',`${-fs*2.6} ${-fs*1.2} ${L+fs*7.4} ${Hc+fs*5.9}`);
   let g=`<rect x="0" y="0" width="${L}" height="${Hc}" fill="var(--soft)" stroke="var(--ink)" stroke-width="${px(2)}"/><path d="M${-fs} ${Hc}H${L+fs}" stroke="var(--ink)" stroke-width="${px(5)}"/>`;
   for(const [u,v2] of mateRanges(r,M.side)){const a=mir?L-v2:u,b=mir?L-u:v2;g+=`<rect x="${a}" y="${-px(1)}" width="${b-a}" height="${Hc}" fill="var(--panel)" stroke="var(--dim)" stroke-width="${px(1)}" stroke-dasharray="${px(4)} ${px(3)}"/><text x="${(a+b)/2}" y="${Hc/2}" font-size="${px(11)}" fill="var(--mut)" text-anchor="middle" dominant-baseline="central">벽 없음</text>`}
   const no=numbers();
@@ -899,11 +934,18 @@ function drawModal(){
     // Where the chosen opening can't grow past: the faces of the side walls of the space next door.
     for(const x of [v.sLo,v.sHi])if(x>0.5&&x<L-0.5)g+=`<path d="M${x} 0V${Hc}" stroke="var(--acc)" stroke-width="${px(1.5)}" stroke-dasharray="${px(5)} ${px(4)}" pointer-events="none"/>`;
     const hy=Hc+fs*1.3,vx=L+fs*1.4,bg='var(--panel)';
-    const seg=(hz,a0,a1,c,f,val)=>a1-a0>0.5?dim(hz,a0,a1,c,(a0+a1)/2,fmt(val),f===M.field?17:15,f===M.field?'var(--acc)':'var(--dim)',f===M.field?800:600,bg,px,` class="tap" data-ef="${f}"`):'';
-    g+=seg(true,0,v.left,hy,'left',v.left)+seg(true,v.left,v.left+v.w,hy,'w',v.w)+seg(true,v.left+v.w,L,hy,'right',v.right);
-    g+=seg(false,0,v.top,vx,'top',v.top)+seg(false,v.top,v.top+v.h,vx,'h',v.h)+seg(false,v.top+v.h,Hc,vx,'sill',v.sill);
+    // A number too wide for its stretch goes to a second row with a short leader, shifted so two of them never overlap.
+    const row=(hz,c,c2,list)=>{let q='',end=-Infinity;
+      for(const [a0,a1,f,val] of list){if(a1-a0<=0.5)continue;const on=f===M.field,sz=on?17:15,col=on?'var(--acc)':'var(--dim)',wt=on?800:600,txt=fmt(val),tw=px(txt.length*sz*0.62+10),mid=(a0+a1)/2;
+        if(a1-a0>=tw){q+=dim(hz,a0,a1,c,mid,txt,sz,col,wt,bg,px,` class="tap" data-ef="${f}"`);continue}
+        q+=dim(hz,a0,a1,c,mid,'',sz,col,wt,bg,px);const at=Math.max(mid,end+tw/2);end=at+tw/2;
+        const [x,y]=hz?[at,c2]:[c2,at],[lx0,ly0]=hz?[mid,c+px(5)]:[c+px(5),mid],[lx1,ly1]=hz?[at,c2-px(9)]:[c2-px(9),at];
+        q+=`<path d="M${lx0} ${ly0}L${lx1} ${ly1}" stroke="${col}" stroke-width="${px(1)}" pointer-events="none"/><text class="tap" data-ef="${f}" x="${x}" y="${y}"${hz?'':` transform="rotate(-90 ${x} ${y})"`} font-size="${px(sz)}" font-weight="${wt}" fill="${col}" text-anchor="middle" dominant-baseline="central" style="paint-order:stroke;stroke:${bg};stroke-width:${px(5)}">${txt}</text>`}
+      return q};
+    g+=row(true,hy,hy+fs*1.15,[[0,v.left,'left',v.left],[v.left,v.left+v.w,'w',v.w],[v.left+v.w,L,'right',v.right]]);
+    g+=row(false,vx,vx+fs*1.15,[[0,v.top,'top',v.top],[v.top,v.top+v.h,'h',v.h],[v.top+v.h,Hc,'sill',v.sill]]);
   }
-  g+=dim(true,0,L,Hc+fs*3,L/2,`벽 ${fmt(L)}`,12,'var(--mut)',600,'var(--panel)',px);
+  g+=dim(true,0,L,Hc+fs*3.5,L/2,`벽 ${fmt(L)}`,12,'var(--mut)',600,'var(--panel)',px);
   g+=dim(false,0,Hc,-fs*1.4,Hc/2,`천장 ${fmt(Hc)}`,12,'var(--mut)',600,'var(--panel)',px);
   svg.innerHTML=g;
 }
@@ -1041,7 +1083,7 @@ $('modal').addEventListener('focusout',e=>{
   if(M.kind==='grp'&&t.dataset.ge){const r=room(M.id),e=r&&outline(r)[+t.dataset.ge];if(!e)return;const bad=t.value!==''&&(n<300||n>30000);t.classList.remove('bad');t.value=e.a1-e.a0;if(bad)$('m-bad').textContent=`길이는 300~30,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='grp'&&t.id==='g-ceil'){const r=room(M.id);if(!r)return;const bad=t.value!==''&&(n<1500||n>6000);t.classList.remove('bad');t.value=r.ceil;if(bad)$('m-bad').textContent=`천장고는 1,500~6,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='room'){const r=room(M.id);if(!r)return;const lim=roomLim(r,t);if(!lim)return;const bad=t.value!==''&&(n<lim[0]||n>lim[1]);t.classList.remove('bad');
-    if(t.dataset.mside)t.value=r[t.dataset.mside];else if(t.id==='m-ceil')t.value=r.ceil;else fillWall();
+    if(t.dataset.mside)t.value=isTodo(r,t.dataset.mside)?'':r[t.dataset.mside];else if(t.id==='m-ceil')t.value=r.ceil;else fillWall();
     if(bad)$('m-bad').textContent=`${lim[2]}은 ${fmt(lim[0])}~${fmt(lim[1])} 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`}
 });
 $('modal').addEventListener('focusin',e=>{
@@ -1073,7 +1115,7 @@ $('modal').addEventListener('input',e=>{
     else if(t.id==='m-wlen'){const l=r.walls[M.wsel];if(l&&n>0){const L=Math.hypot(l.x2-l.x1,l.y2-l.y1)||1;l.x2=l.x1+(l.x2-l.x1)/L*n;l.y2=l.y1+(l.y2-l.y1)/L*n}}
     else if(t.id==='m-wh'){const l=r.walls[M.wsel];if(l&&n>=100){if(n>=r.ceil)delete l.h;else l.h=n}}
     else if((t.id==='m-wx'||t.id==='m-wy')&&t.value!==''){const l=r.walls[M.wsel];if(l){const k=t.id==='m-wx'?'x':'y',d=n-Math.min(l[k+'1'],l[k+'2']);l[k+'1']+=d;l[k+'2']+=d}}
-    else if(t.dataset.mside&&n>0)resize(r,t.dataset.mside,n);
+    else if(t.dataset.mside&&n>0){resize(r,t.dataset.mside,n);untodo(r,t.dataset.mside)}
     drawModal();renderLight();return}
   const ef=t.dataset.ef||t.dataset.sz;if(ef){const n=num(t.value),lim=elevLim(ef);if(t.value===''||!lim)return;
     if(n>lim[1]){t.classList.add('bad');$('ef-warn').textContent=`${EFN[ef]}은 최대 ${fmt(Math.max(0,lim[1]))}까지 넣을 수 있어요. 반영하지 않았어요.`;return}
@@ -1104,7 +1146,7 @@ function addRoom(name){
     if(sd==='right'){x=a.x+W(a)+T;y=a.y+st}else if(sd==='left'){x=a.x-T-3000;y=a.y+st;gl=true}
     else if(sd==='bottom'){y=a.y+H(a)+T;x=a.x+st}else{y=a.y-T-3000;x=a.x+st;gt=true}}
   else if(S.rooms.length){for(const r of S.rooms)x=Math.max(x,r.x+W(r)+T+1200)}
-  const r=R(uid('r'),name,x,y,3000,3000,3000,3000);if(gl)r.growL=true;if(gt)r.growT=true;S.rooms.push(r);
+  const r=R(uid('r'),name,x,y,3000,3000,3000,3000);r.todo=[...SIDES];if(gl)r.growL=true;if(gt)r.growT=true;S.rooms.push(r);
   M=null;selR=r.id;selS=null;selO=null;view='plan';fit();renderAll();openRoom(r.id,'top');
 }
 document.addEventListener('click',e=>{
@@ -1134,6 +1176,7 @@ document.addEventListener('click',e=>{
     case 'fit':if(view==='plan'){fit();renderPlan()}else if(T3)build3d(true);break;
     case 'lock':snap();S.lock=!S.lock;renderAll();break;
     case 'editmode':EM=!EM;renderAll();break;
+    case 'todogo':{const r=S.rooms.find(q=>todoN(q));if(r){const sd=SIDES.find(x=>isTodo(r,x)&&(r.sep||x==='top'||x==='right'));selR=r.id;selS=null;selO=null;EM=false;view='plan';renderAll();openRoom(r.id,sd)}break}
     case 'undo':if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
     case 'addspace':openAdd();break;
     case 'areaend':AM=false;AMc=null;renderAll();break;
@@ -1179,7 +1222,9 @@ function build3d(resetCam){
   for(const c of [...group.children]){group.remove(c);c.geometry&&c.geometry.dispose();c.material&&c.material.dispose()}
   const box=(sx,sy,sz,cx,cy,cz,mat,edges)=>{const geo=new THREE.BoxGeometry(sx*u,sy*u,sz*u),m=new THREE.Mesh(geo,mat);m.position.set(cx*u,cy*u,cz*u);group.add(m);
     if(edges){const l=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x9a9184}));l.position.copy(m.position);group.add(l)}};
-  const wallMat=()=>new THREE.MeshLambertMaterial({color:0xefe9df});
+  const wallMat=()=>new THREE.MeshLambertMaterial({color:0xefe9df}),done=new Set(),strips=[];
+  for(const q of S.rooms)for(const sd of SIDES)for(const [p0,p1] of pieces(q,sd)){const [ax,az]=sidePt(q,sd,p0,0),[bx,bz]=sidePt(q,sd,p1,T);
+    strips.push({x0:Math.min(ax,bx),x1:Math.max(ax,bx),z0:Math.min(az,bz),z1:Math.max(az,bz),H:q.ceil||2300})}
   for(const r of S.rooms){
     const w=W(r),h=H(r),Hc=r.ceil||2300;
     box(w,20,h,r.x+w/2,-10,r.y+h/2,new THREE.MeshLambertMaterial({color:0xcdb48e}),false);
@@ -1187,21 +1232,31 @@ function build3d(resetCam){
       const wh=l.h?Math.min(l.h,Hc):Hc,geo=new THREE.BoxGeometry((len+WT)*u,wh*u,WT*u),m=new THREE.Mesh(geo,wallMat());m.position.set((r.x+(l.x1+l.x2)/2)*u,wh/2*u,(r.y+(l.y1+l.y2)/2)*u);m.rotation.y=-Math.atan2(dy,dx);group.add(m);
       const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x9a9184}));e.position.copy(m.position);e.rotation.copy(m.rotation);group.add(e)}
     for(const sd of SIDES){
-      const hz=isH(sd),L=hz?w:h,ext=hz?h2:0,list=sideOps(r,sd);
+      const hz=isH(sd),list=sideOps(r,sd),mine=sd==='right'||sd==='bottom';
+      const nb=neighbours(r,sd).map(n=>({lo:n.t.lo,hi:n.t.hi,H:Math.max(Hc,n.b.ceil||2300)}));
       const place=(s0,s1,y0,y1,mat,depth,shift,edges)=>{if(s1-s0<=0.5||y1-y0<=0.5)return;const mid=(s0+s1)/2,len=s1-s0;
         if(sd==='top')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y-shift,mat,edges);
         if(sd==='bottom')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y+h+shift,mat,edges);
         if(sd==='left')box(depth,y1-y0,len,r.x-shift,(y0+y1)/2,r.y+mid,mat,edges);
         if(sd==='right')box(depth,y1-y0,len,r.x+w+shift,(y0+y1)/2,r.y+mid,mat,edges)};
-      for(const [p0,p1] of pieces(r,sd)){const q0=p0-reach(r,sd,p0,-1,ext),q1=p1+reach(r,sd,p1,1,ext);let cur=q0;
-      for(const {o,off,own} of list){if(off+o.w<=p0+0.5||off>=p1-0.5)continue;
-        const s0=Math.max(cur,Math.min(off,p1)),s1=Math.min(p1,s0+o.w),y0=Math.min(o.sill,Hc),y1=Math.min(Hc,o.sill+o.h);
-        place(cur,s0,0,Hc,wallMat(),h2,h2/2,true);place(s0,s1,0,y0,wallMat(),h2,h2/2,true);place(s0,s1,y1,Hc,wallMat(),h2,h2/2,true);
-        if(own&&o.t==='win')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x86b8de,transparent:true,opacity:0.45}),12,h2,false);
-        if(own&&o.t==='door')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x8f6f43,transparent:true,opacity:0.8}),40,h2,false);
-        cur=Math.max(cur,s1);
+      for(const [p0,p1] of pieces(r,sd)){
+        // corner squares at the ends of top/bottom walls, each drawn once and only where no other wall already stands
+        if(hz)for(const [e,dir] of [[p0,-1],[p1,1]]){if(!reach(r,sd,e,dir,T))continue;const [cx,cz]=sidePt(r,sd,e+dir*h2,h2),key=Math.round(cx/10)+','+Math.round(cz/10);
+          if(done.has(key)||strips.some(t=>cx>t.x0+1&&cx<t.x1-1&&cz>t.z0+1&&cz<t.z1-1))continue;done.add(key);
+          const Hk=Math.max(Hc,...strips.filter(t=>cx+h2>=t.x0-1&&cx-h2<=t.x1+1&&cz+h2>=t.z0-1&&cz-h2<=t.z1+1).map(t=>t.H));
+          box(T,Hk,T,cx,Hk/2,cz,wallMat(),true)}
+        // split into the stretch shared with a space next door (drawn once, from the left/top space) and the rest
+        const cuts=[...new Set([p0,p1,...nb.flatMap(n=>[n.lo,n.hi]).filter(v=>v>p0&&v<p1)])].sort((a,b)=>a-b);
+        for(let i=0;i+1<cuts.length;i++){const a=cuts[i],b=cuts[i+1],m=(a+b)/2,sh=nb.find(n=>m>n.lo&&m<n.hi);if(b-a<=0.5||(sh&&!mine))continue;
+          const Hs=sh?sh.H:Hc;let cur=a;
+          for(const {o,off} of list){if(off+o.w<=a+0.5||off>=b-0.5)continue;
+            const s0=Math.max(cur,off),s1=Math.min(b,off+o.w),y0=Math.min(o.sill,Hs),y1=Math.min(Hs,o.sill+o.h);if(s1<=s0)continue;
+            place(cur,s0,0,Hs,wallMat(),T,h2,true);place(s0,s1,0,y0,wallMat(),T,h2,true);place(s0,s1,y1,Hs,wallMat(),T,h2,true);
+            if(o.t==='win')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x86b8de,transparent:true,opacity:0.45}),12,h2,false);
+            if(o.t==='door')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x8f6f43,transparent:true,opacity:0.8}),40,h2,false);
+            cur=Math.max(cur,s1)}
+          place(cur,b,0,Hs,wallMat(),T,h2,true)}
       }
-      place(cur,q1,0,Hc,wallMat(),h2,h2/2,true);}
     }
   }
   if(resetCam&&S.rooms.length){
