@@ -9,6 +9,7 @@ import {
   orderedDbPicks,
   pickProcessLabel,
   refreshDbPickMaterial,
+  refreshDbPicks,
   toggleDbPick,
   toggleDbPicks,
 } from '../app/lib/estimate-db-picks.ts';
@@ -81,4 +82,16 @@ test('refreshDbPickMaterial uses the item as the DB has it now, else as it was p
   assert.equal(refreshDbPickMaterial(picked, [{ _id: 'm2', unitPrice: 9 }]).unitPrice, 1000);
   const noId = makeDbPick({ category: '철거', process: '철거', name: '폐기물 처리', unitPrice: 250000 }, 'full');
   assert.equal(refreshDbPickMaterial(noId, [{ category: '철거', process: '철거', name: '폐기물 처리', unitPrice: 1 }]).unitPrice, 250000);
+});
+
+test('refreshDbPicks shows each pick as the DB has it now, keeping its key, DB and 공통 항목', () => {
+  const picked = [makeDbPick({ _id: 'm1', process: '목공', name: '몰딩 교체', unitPrice: 18000 }, 'estimate'), makeDbPick({ _id: 'm2', process: '전기', name: '콘센트 교체', unitPrice: 15000 }, 'full', '거실')];
+  const now = [{ _id: 'm1', process: '마감', name: '몰딩 교체', unitPrice: 20000 }];
+  const refreshed = refreshDbPicks(picked, now);
+  assert.equal(refreshed[0].material.unitPrice, 20000);
+  assert.equal(groupDbPicks(refreshed)[0].label, '마감');
+  assert.equal(refreshed[0].key, picked[0].key);
+  assert.equal(refreshed[0].library, 'estimate');
+  assert.equal(refreshed[1], picked[1]);
+  assert.equal(refreshed[1].commonOption, '거실');
 });

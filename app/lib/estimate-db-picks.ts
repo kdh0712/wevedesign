@@ -82,3 +82,11 @@ export function refreshDbPickMaterial<M extends PickableMaterial>(pick: DbPick<M
   const id = pick.material._id;
   return (id && materials.find((item) => item._id === id)) || pick.material;
 }
+
+// Every pick as the DB has it now (its 단가 and 공종 after a 'DB 수정'), so the list shows what will go in.
+export function refreshDbPicks<M extends PickableMaterial>(picks: DbPick<M>[], materials: M[]): DbPick<M>[] {
+  return picks.map((pick) => {
+    const material = refreshDbPickMaterial(pick, materials);
+    return material === pick.material ? pick : { ...pick, material };
+  });
+}

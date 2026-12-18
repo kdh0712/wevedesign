@@ -27,6 +27,7 @@ import {
   orderedDbPicks,
   pickProcessLabel,
   refreshDbPickMaterial,
+  refreshDbPicks,
   toggleDbPick,
   toggleDbPicks,
   type DbPick,
@@ -6617,6 +6618,8 @@ function MaterialPickerModal({
   // 'DB에서 추가': items are ticked into picks (kept across steps, searches and DBs) and go in together.
   const multiple = Boolean(state.multiple);
   const [picks, setPicks] = useState<DbPick<Material>[]>([]);
+  // As the DB has them now: the list, the counts and what goes in follow a 'DB 수정' made after ticking.
+  const currentPicks = refreshDbPicks(picks, materials);
   const pickedKeys = new Set(picks.map((pick) => pick.key));
   const togglePick = (material: Material, commonOption = '') => setPicks((current) => toggleDbPick(current, makeDbPick(material, library, commonOption)));
   const hasCommonOptions = (material: Material) => isCommonMaterialName(material.name) && Boolean(material.commonOptions?.length);
@@ -6824,7 +6827,7 @@ function MaterialPickerModal({
           {!commonChoice && state.step === 'category' && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {categoryGroups.map((group) => {
-                const pickedCount = picks.filter((pick) => categoryOf(pick.material) === group.label).length;
+                const pickedCount = currentPicks.filter((pick) => categoryOf(pick.material) === group.label).length;
                 return (
                   <button key={group.label} type="button" onClick={() => onChooseCategory(group.label)} className={`relative rounded-lg border bg-[#f7fafb] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#38a9bd] hover:shadow-md ${pickedCount ? 'border-[#38a9bd]' : 'border-[#d5dde2]'}`}>
                     {pickedCount > 0 && <span className="absolute right-3 top-3 rounded-full bg-[#38a9bd] px-2 py-0.5 text-xs font-bold text-white">{pickedCount}개 담음</span>}
@@ -6843,7 +6846,7 @@ function MaterialPickerModal({
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {processGroups.map((group) => {
-                  const pickedCount = picks.filter((pick) => categoryOf(pick.material) === state.category && pickProcessLabel(pick.material) === group.label).length;
+                  const pickedCount = currentPicks.filter((pick) => categoryOf(pick.material) === state.category && pickProcessLabel(pick.material) === group.label).length;
                   return (
                     <button key={group.label} type="button" onClick={() => onChooseProcess(group.label)} className={`relative rounded-lg border bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#38a9bd] hover:shadow-md ${pickedCount ? 'border-[#38a9bd]' : 'border-[#d5dde2]'}`}>
                       {pickedCount > 0 && <span className="absolute right-3 top-3 rounded-full bg-[#38a9bd] px-2 py-0.5 text-xs font-bold text-white">{pickedCount}개 담음</span>}
@@ -6944,10 +6947,12 @@ function MaterialPickerModal({
       </section>
       {multiple && (
         <PickedItemsPanel
-          picks={picks}
+          picks={currentPicks}
           onRemove={(key) => setPicks((current) => current.filter((pick) => pick.key !== key))}
-          onClear={() => setPicks([])}
-          onApply={() => onApplyPicks(picks)}
+          onClear={() => {
+            if (window.confirm(`담은 항목 ${picks.length}개를 모두 비울까요?`)) setPicks([]);
+          }}
+          onApply={() => onApplyPicks(currentPicks)}
           className="max-h-[70vh] w-full max-w-5xl lg:max-h-none lg:w-80 lg:max-w-none lg:shrink-0"
         />
       )}
