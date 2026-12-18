@@ -239,30 +239,49 @@ export function CommonMaterialSummary({ category, material }: { category: string
 }
 
 // The picker's view for a '공통' item with saved 공통 항목: tick one to use it as the 품명, or several to enter them together.
+// With picked ('DB에서 추가' ticking several items) each tick goes straight into the picker's list, and 직접 입력 adds or
+// removes the item itself.
 export function CommonOptionPicker({
   material,
   category,
   onBack,
   onDirect,
   onSubmit,
+  picked,
+  onTogglePicked,
+  onSetPicked,
+  directPicked = false,
 }: {
   material: CommonMaterial;
   category: string;
   onBack: () => void;
   onDirect: () => void;
   onSubmit: (options: string[]) => void;
+  picked?: string[];
+  onTogglePicked?: (option: string) => void;
+  onSetPicked?: (options: string[]) => void;
+  directPicked?: boolean;
 }) {
   const options = material.commonOptions || [];
-  const [selected, setSelected] = useState<string[]>([]);
+  const multiple = picked !== undefined;
+  const [ownSelected, setOwnSelected] = useState<string[]>([]);
+  const selected = multiple ? picked.filter((option) => options.includes(option)) : ownSelected;
   const allSelected = options.length > 0 && selected.length === options.length;
-  const toggle = (option: string) =>
-    setSelected((current) => (current.includes(option) ? current.filter((item) => item !== option) : [...current, option]));
+  const toggle = (option: string) => {
+    if (multiple) onTogglePicked?.(option);
+    else setOwnSelected((current) => (current.includes(option) ? current.filter((item) => item !== option) : [...current, option]));
+  };
+  const setSelected = (next: string[]) => (multiple ? onSetPicked?.(next) : setOwnSelected(next));
 
   return (
     <div>
       <CommonMaterialSummary category={category} material={material} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-[#60717d]">하나를 고르면 품명으로 바로 들어가고, 여러 개를 고르면 수량과 단가를 한 번에 입력하는 창이 열립니다.</p>
+        <p className="text-sm text-[#60717d]">
+          {multiple
+            ? '체크한 공통 항목이 하나씩 품명이 되어 오른쪽 목록에 담깁니다.'
+            : '하나를 고르면 품명으로 바로 들어가고, 여러 개를 고르면 수량과 단가를 한 번에 입력하는 창이 열립니다.'}
+        </p>
         <button
           type="button"
           onClick={() => setSelected(allSelected ? [] : [...options])}
@@ -289,25 +308,28 @@ export function CommonOptionPicker({
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf2f5] pt-4">
         <button type="button" onClick={onBack} className="rounded-md border border-[#d5dde2] bg-white px-3 py-2 text-sm font-semibold text-[#4d5d66] hover:bg-[#f7fafb]">
-          다른 품목 고르기
+          {multiple ? '품명 목록으로' : '다른 품목 고르기'}
         </button>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={onDirect}
-            title="품명을 비워 두고 견적서에서 직접 입력합니다."
-            className="rounded-md border border-[#171512] bg-white px-4 py-2 text-sm font-semibold text-[#171512]"
+            aria-pressed={multiple ? directPicked : undefined}
+            title={multiple ? '이 공통 품목을 품명 빈칸으로 담거나 뺍니다. 품명은 넣은 뒤 견적서에서 입력합니다.' : '품명을 비워 두고 견적서에서 직접 입력합니다.'}
+            className={`rounded-md border border-[#171512] px-4 py-2 text-sm font-semibold ${directPicked ? 'bg-[#171512] text-white' : 'bg-white text-[#171512]'}`}
           >
-            직접 입력
+            {multiple && directPicked ? '직접 입력 담음 ✓' : '직접 입력'}
           </button>
-          <button
-            type="button"
-            disabled={!selected.length}
-            onClick={() => onSubmit(options.filter((option) => selected.includes(option)))}
-            className="rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            선택 완료{selected.length ? ` (${selected.length})` : ''}
-          </button>
+          {!multiple && (
+            <button
+              type="button"
+              disabled={!selected.length}
+              onClick={() => onSubmit(options.filter((option) => selected.includes(option)))}
+              className="rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              선택 완료{selected.length ? ` (${selected.length})` : ''}
+            </button>
+          )}
         </div>
       </div>
     </div>

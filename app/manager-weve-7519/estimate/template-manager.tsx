@@ -42,7 +42,8 @@ type TemplateManagerProps = {
   sites: Array<{ _id: string; title?: string }>;
   spaceOptions: string[];
   categoryOptions: string[];
-  pickFromDb: (onPicked: (lines: TemplateLine[]) => void) => void;
+  // multiple: tick several items and add them together ('DB에서 추가'); without it one pick replaces a line.
+  pickFromDb: (onPicked: (lines: TemplateLine[]) => void, options?: { multiple?: boolean }) => void;
   newLineId: () => string;
   onClose: () => void;
 };
@@ -273,8 +274,8 @@ export function TemplateManager({ api, post, materials, sites, spaceOptions, cat
   const updateLines = (change: (lines: TemplateLine[]) => TemplateLine[]) => setDraft((current) => (current ? { ...current, lines: change(current.lines) } : current));
   const updateLine = (id: string, patch: Partial<TemplateLine>) => updateLines((lines) => lines.map((line) => (line.id === id ? { ...line, ...patch } : line)));
   // Lines picked in the DB picker join the 공사 of their DB 카테고리 (a new 공사 goes to the end).
-  const addFromDb = () => pickFromDb((picked) => updateLines((lines) => appendTemplateLines(lines, picked)));
-  const addFromDbToGroup = (label: string) => pickFromDb((picked) => updateLines((lines) => insertIntoTemplateGroup(lines, label, picked)));
+  const addFromDb = () => pickFromDb((picked) => updateLines((lines) => appendTemplateLines(lines, picked)), { multiple: true });
+  const addFromDbToGroup = (label: string) => pickFromDb((picked) => updateLines((lines) => insertIntoTemplateGroup(lines, label, picked)), { multiple: true });
 
   const chooseCopySite = (siteId: string) => {
     setCopyPanel({ siteId, estimates: [], estimateId: '' });

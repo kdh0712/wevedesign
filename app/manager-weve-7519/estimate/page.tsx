@@ -19,6 +19,18 @@ import {
 } from '../../lib/estimate-common-options';
 import { isUnnamedPricedLine, linkedWorkLineCount, unlinkWorkLinesFromLine, unnamedPricedAmount, unnamedPricedLineCount } from '../../lib/estimate-save-safety';
 import { canMergeDetailLine, mergedDetailLineIds, toggleDetailOneLine } from '../../lib/estimate-detail-one-line';
+import {
+  dbPickKey,
+  dbPickSelectionState,
+  makeDbPick,
+  materialPickKey,
+  orderedDbPicks,
+  pickProcessLabel,
+  refreshDbPickMaterial,
+  toggleDbPick,
+  toggleDbPicks,
+  type DbPick,
+} from '../../lib/estimate-db-picks';
 import { detailDocumentLines, hasDetailDisplay, type DetailDisplay } from '../../lib/estimate-detail-display';
 import { applyPriceEdit, isPriceEditCommon, priceEditMaterialSave } from '../../lib/estimate-price-edit';
 import { applySiteQuickEdit, type QuickEditCustomer, type QuickEditSite, type SiteQuickEditPlan } from '../../lib/site-quick-edit';
@@ -77,6 +89,7 @@ import { SiteMeasureCard } from './site-measure-card';
 import { ReceiptPanel, type ReceiptLineDraft } from './receipt-panel';
 import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
+import { PickedItemsPanel } from './picked-items-panel';
 import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
 import { ServiceItemsPanel } from './service-items-panel';
@@ -364,6 +377,8 @@ type MaterialCacheRecord = {
 
 type MaterialPickerState = {
   lineId: string;
+  // 'DB에서 추가': tick several items and add them together (estimate-db-picks).
+  multiple?: boolean;
   step: 'category' | 'process' | 'material';
   category: string;
   process: string;
@@ -1968,11 +1983,21 @@ export default function EstimateWorkspacePage() {
     });
   };
 
-  // The template editor's 'DB에서 추가': the picked lines are handed to onPicked.
-  const openTemplateMaterialPicker = (onPicked: (lines: EstimateLine[]) => void) => {
+  // 'DB에서 추가' and the template editor: the picked lines are handed to onPicked. multiple lets several items be ticked first.
+  const openTemplateMaterialPicker = (onPicked: (lines: EstimateLine[]) => void, options?: { multiple?: boolean }) => {
     rememberPickerOpener();
     templatePickRef.current = onPicked;
-    setMaterialPicker({ lineId: TEMPLATE_PICKER_ID, step: 'category', category: '', process: '', search: '' });
+    setMaterialPicker({ lineId: TEMPLATE_PICKER_ID, step: 'category', category: '', process: '', search: '', multiple: Boolean(options?.multiple) });
+  };
+
+  // The ticked items, 공종 by 공종, each made into a line as a single pick of it would be, from the DB as it is now.
+  const applyPickerPicks = (picks: DbPick<Material>[]) => {
+    const picked = orderedDbPicks(picks).map((pick) => {
+      const next = applyMaterialToLine(emptyLine(), refreshDbPickMaterial(pick, materials), pick.library);
+      return pick.commonOption ? { ...next, name: pick.commonOption } : next;
+    });
+    templatePickRef.current?.(picked);
+    setMaterialPicker(null);
   };
 
   // 카테고리 follows 공정; a line from the estimate DB carries the estimate category in 분류, so it is not used here.
@@ -3252,7 +3277,7 @@ export default function EstimateWorkspacePage() {
                 <h2 className="mr-2 text-xl font-semibold">견적서</h2>
                 <button
                   type="button"
-                  onClick={() => openTemplateMaterialPicker((picked) => setLines((current) => arrangeEstimateLines(appendTemplateLines(current, withTemplateSpace(picked, lineSpaceFilter)))))}
+                  onClick={() => openTemplateMaterialPicker((picked) => setLines((current) => arrangeEstimateLines(appendTemplateLines(current, withTemplateSpace(picked, lineSpaceFilter)))), { multiple: true })}
                   className="rounded-md bg-[#171512] px-3 py-2 text-sm font-semibold text-white"
                 >
                   ＋ DB에서 추가
@@ -3384,7 +3409,7 @@ export default function EstimateWorkspacePage() {
                       </>
                     ),
                   }}
-                  onAddFromDb={(group) => openTemplateMaterialPicker((picked) => setLines((current) => arrangeEstimateLines(insertIntoTemplateGroup(current, group, withTemplateSpace(picked, lineSpaceFilter)))))}
+                  onAddFromDb={(group) => openTemplateMaterialPicker((picked) => setLines((current) => arrangeEstimateLines(insertIntoTemplateGroup(current, group, withTemplateSpace(picked, lineSpaceFilter)))), { multiple: true })}
                   selectedLineId={selectedLineId}
                   onSelectLine={setSelectedLineId}
                   spaceFilter={lineSpaceFilter}
@@ -5028,6 +5053,7 @@ export default function EstimateWorkspacePage() {
           onChooseMaterial={choosePickerMaterial}
           onChooseCommonOptions={choosePickerCommonOptions}
           onSaveMaterial={saveMaterial}
+          onApplyPicks={applyPickerPicks}
           saveError={error}
           onClose={() => setMaterialPicker(null)}
         />
@@ -6548,6 +6574,7 @@ function MaterialPickerModal({
   onChooseMaterial,
   onChooseCommonOptions,
   onSaveMaterial,
+  onApplyPicks,
   saveError,
   onClose,
 }: {
@@ -6563,6 +6590,8 @@ function MaterialPickerModal({
   onChooseMaterial: (material: Material) => void;
   onChooseCommonOptions: (material: Material, options: string[]) => void;
   onSaveMaterial: (material: Material) => Promise<boolean>;
+  // 'DB에서 추가' (state.multiple): the ticked items, handed over together.
+  onApplyPicks: (picks: DbPick<Material>[]) => void;
   // The page's error message: after [서버 DB 저장] it shows in this window, which covers the page's own message.
   saveError: string;
   onClose: () => void;
@@ -6585,9 +6614,31 @@ function MaterialPickerModal({
   }, [editingPickerKey, isPickerEditOpen]);
   // A '공통' item with saved 공통 항목 opens the option view first instead of going straight into the estimate.
   const [commonChoice, setCommonChoice] = useState<Material | null>(null);
+  // 'DB에서 추가': items are ticked into picks (kept across steps, searches and DBs) and go in together.
+  const multiple = Boolean(state.multiple);
+  const [picks, setPicks] = useState<DbPick<Material>[]>([]);
+  const pickedKeys = new Set(picks.map((pick) => pick.key));
+  const togglePick = (material: Material, commonOption = '') => setPicks((current) => toggleDbPick(current, makeDbPick(material, library, commonOption)));
+  const hasCommonOptions = (material: Material) => isCommonMaterialName(material.name) && Boolean(material.commonOptions?.length);
+  // The ticked 공통 항목 of a '공통' item.
+  const commonPicksOf = (material: Material) =>
+    picks.filter((pick) => pick.commonOption && materialPickKey(pick.material) === materialPickKey(material)).map((pick) => pick.commonOption);
+  // 전체 선택 / 전체 해제 in its 공통 항목 view: next is every option or none.
+  const setCommonPicks = (material: Material, next: string[]) =>
+    setPicks((current) => {
+      const optionKeys = new Set((material.commonOptions || []).map((option) => dbPickKey(material, option)));
+      const kept = current.filter((pick) => !optionKeys.has(pick.key) || next.includes(pick.commonOption));
+      const keptKeys = new Set(kept.map((pick) => pick.key));
+      return [...kept, ...next.filter((option) => !keptKeys.has(dbPickKey(material, option))).map((option) => makeDbPick(material, library, option))];
+    });
   const pickMaterial = (material: Material) => {
-    if (isCommonMaterialName(material.name) && material.commonOptions?.length) setCommonChoice(material);
+    if (hasCommonOptions(material)) setCommonChoice(material);
+    else if (multiple) togglePick(material);
     else onChooseMaterial(material);
+  };
+  const closePicker = () => {
+    if (multiple && picks.length && !window.confirm(`담은 항목 ${picks.length}개를 견적서에 넣지 않고 닫을까요?`)) return;
+    onClose();
   };
   const keyword = state.search.trim().toLowerCase();
   // In the estimate DB the first step groups by estimate category; processes and items stay those of the linked material.
@@ -6609,6 +6660,10 @@ function MaterialPickerModal({
       return category === state.category && process === state.process && (!keyword || haystack.includes(keyword));
     })
     .slice(0, 160);
+  // '이 목록 모두 선택': the items shown, less '공통' items whose 공통 항목 are picked one by one.
+  const listCandidates = multiple ? materialResults.filter((material) => !hasCommonOptions(material)).map((material) => makeDbPick(material, library)) : [];
+  const listSelection = dbPickSelectionState(picks, listCandidates);
+  const listPickedCount = listCandidates.filter((pick) => pickedKeys.has(pick.key)).length;
   const pickerCategoryOptions = Array.from(new Set(materials.map((item) => item.category || '미분류'))).sort((a, b) => a.localeCompare(b, 'ko-KR'));
   const pickerProcessOptions = Array.from(
     new Set(
@@ -6683,8 +6738,9 @@ function MaterialPickerModal({
   const savedWarning = saveResult === 'saved' && !editingPickerMaterial && saveError ? saveError : '';
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#171512]/45 px-4 py-6 backdrop-blur-sm">
-      <section className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#d5dde2] bg-white shadow-2xl">
+    <div className={`no-print fixed inset-0 z-50 flex justify-center bg-[#171512]/45 px-4 py-6 backdrop-blur-sm ${multiple ? 'items-start overflow-auto lg:items-center' : 'items-center'}`}>
+      <div className={multiple ? 'flex w-full max-w-[85rem] flex-col items-center gap-3 lg:h-[88vh] lg:flex-row lg:items-stretch' : 'contents'}>
+      <section className={`flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#d5dde2] bg-white shadow-2xl ${multiple ? 'lg:max-h-none lg:min-w-0 lg:flex-1' : ''}`}>
         <datalist id="picker-material-categories">
           {pickerCategoryOptions.map((category) => (
             <option key={category} value={category} />
@@ -6702,7 +6758,9 @@ function MaterialPickerModal({
             <p className="mt-1 text-sm text-[#60717d]">
               {commonChoice
                 ? '이 공통 품목에 저장된 항목 중에서 견적서에 넣을 품명을 고릅니다.'
-                : '분류를 고르면 공종으로, 공종을 고르면 해당 품명 목록으로 자동 이동합니다.'}
+                : multiple
+                  ? '품목을 눌러 체크하세요. 다른 공종으로 가서 더 골라도 담은 항목은 그대로 남습니다.'
+                  : '분류를 고르면 공종으로, 공종을 고르면 해당 품명 목록으로 자동 이동합니다.'}
             </p>
           </div>
           <div className="flex items-start gap-3">
@@ -6716,7 +6774,7 @@ function MaterialPickerModal({
               }}
               className="w-64"
             />
-            <button type="button" onClick={onClose} className="rounded-full border border-[#d5dde2] p-2 text-[#60717d] hover:bg-[#f7fafb]">
+            <button type="button" onClick={closePicker} aria-label="닫기" className="rounded-full border border-[#d5dde2] p-2 text-[#60717d] hover:bg-[#f7fafb]">
               <X size={18} />
             </button>
           </div>
@@ -6750,19 +6808,31 @@ function MaterialPickerModal({
               material={commonChoice}
               category={categoryOf(commonChoice) || commonChoice.category || ''}
               onBack={() => setCommonChoice(null)}
-              onDirect={() => onChooseMaterial(commonChoice)}
+              onDirect={() => (multiple ? togglePick(commonChoice) : onChooseMaterial(commonChoice))}
               onSubmit={(options) => onChooseCommonOptions(commonChoice, options)}
+              {...(multiple
+                ? {
+                    picked: commonPicksOf(commonChoice),
+                    onTogglePicked: (option: string) => togglePick(commonChoice, option),
+                    onSetPicked: (next: string[]) => setCommonPicks(commonChoice, next),
+                    directPicked: pickedKeys.has(dbPickKey(commonChoice)),
+                  }
+                : {})}
             />
           )}
 
           {!commonChoice && state.step === 'category' && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {categoryGroups.map((group) => (
-                <button key={group.label} type="button" onClick={() => onChooseCategory(group.label)} className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#38a9bd] hover:shadow-md">
-                  <span className="block text-lg font-semibold">{group.label}</span>
-                  <span className="mt-2 inline-flex rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#60717d]">{group.count}개 품목</span>
-                </button>
-              ))}
+              {categoryGroups.map((group) => {
+                const pickedCount = picks.filter((pick) => categoryOf(pick.material) === group.label).length;
+                return (
+                  <button key={group.label} type="button" onClick={() => onChooseCategory(group.label)} className={`relative rounded-lg border bg-[#f7fafb] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#38a9bd] hover:shadow-md ${pickedCount ? 'border-[#38a9bd]' : 'border-[#d5dde2]'}`}>
+                    {pickedCount > 0 && <span className="absolute right-3 top-3 rounded-full bg-[#38a9bd] px-2 py-0.5 text-xs font-bold text-white">{pickedCount}개 담음</span>}
+                    <span className="block text-lg font-semibold">{group.label}</span>
+                    <span className="mt-2 inline-flex rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#60717d]">{group.count}개 품목</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -6772,41 +6842,69 @@ function MaterialPickerModal({
                 선택 분류 <b className="text-[#171512]">{state.category}</b>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {processGroups.map((group) => (
-                  <button key={group.label} type="button" onClick={() => onChooseProcess(group.label)} className="rounded-lg border border-[#d5dde2] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#38a9bd] hover:shadow-md">
-                    <span className="block text-lg font-semibold">{group.label}</span>
-                    <span className="mt-2 inline-flex rounded-full bg-[#edf8fb] px-2.5 py-1 text-xs font-bold text-[#267d8c]">{group.count}개 품목</span>
-                  </button>
-                ))}
+                {processGroups.map((group) => {
+                  const pickedCount = picks.filter((pick) => categoryOf(pick.material) === state.category && pickProcessLabel(pick.material) === group.label).length;
+                  return (
+                    <button key={group.label} type="button" onClick={() => onChooseProcess(group.label)} className={`relative rounded-lg border bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#38a9bd] hover:shadow-md ${pickedCount ? 'border-[#38a9bd]' : 'border-[#d5dde2]'}`}>
+                      {pickedCount > 0 && <span className="absolute right-3 top-3 rounded-full bg-[#38a9bd] px-2 py-0.5 text-xs font-bold text-white">{pickedCount}개 담음</span>}
+                      <span className="block text-lg font-semibold">{group.label}</span>
+                      <span className="mt-2 inline-flex rounded-full bg-[#edf8fb] px-2.5 py-1 text-xs font-bold text-[#267d8c]">{group.count}개 품목</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {!commonChoice && state.step === 'material' && (
             <div>
-              <div className="mb-4 flex flex-wrap gap-2 rounded-lg bg-[#f7fafb] px-4 py-3 text-sm text-[#60717d]">
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[#f7fafb] px-4 py-3 text-sm text-[#60717d]">
                 <span>분류 <b className="text-[#171512]">{state.category}</b></span>
                 <span>·</span>
                 <span>공종 <b className="text-[#171512]">{state.process}</b></span>
+                {listCandidates.length > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={listSelection === 'all'}
+                    onClick={() => setPicks((current) => toggleDbPicks(current, listCandidates))}
+                    className="ml-auto inline-flex items-center gap-2 font-semibold text-[#171512]"
+                  >
+                    <PickBox state={listSelection} />
+                    이 목록 모두 선택 ({listPickedCount}/{listCandidates.length})
+                  </button>
+                )}
               </div>
               {editingPickerMaterial && !isEditingInResults && <div className="mb-4">{pickerEditForm}</div>}
               <div className="grid gap-2">
                 {materialResults.map((material) => {
                   const materialKey = pickerMaterialKey(material);
                   const isEditing = isEditingInResults && materialKey === editingPickerKey;
+                  // A '공통' item with 공통 항목 opens its options; its box shows whether any of them (or the item) is ticked.
+                  const pickCount = !multiple ? 0 : hasCommonOptions(material) ? commonPicksOf(material).length + (pickedKeys.has(dbPickKey(material)) ? 1 : 0) : pickedKeys.has(dbPickKey(material)) ? 1 : 0;
                   return (
                     <Fragment key={materialKey}>
                       <article
-                        className={`grid gap-2 rounded-lg border p-4 text-left transition hover:border-[#38a9bd] hover:bg-[#edf8fb] md:grid-cols-[1.2fr_1fr_90px_130px] ${isEditing ? 'border-[#38a9bd] bg-[#edf8fb]' : 'border-[#d5dde2] bg-white'}`}
+                        className={`grid gap-2 rounded-lg border p-4 text-left transition hover:border-[#38a9bd] hover:bg-[#edf8fb] md:grid-cols-[1.2fr_1fr_90px_130px] ${isEditing || pickCount ? 'border-[#38a9bd] bg-[#edf8fb]' : 'border-[#d5dde2] bg-white'}`}
                       >
-                        <button type="button" onClick={() => pickMaterial(material)} className="min-w-0 text-left md:col-span-3">
+                        <button
+                          type="button"
+                          onClick={() => pickMaterial(material)}
+                          aria-pressed={multiple && !hasCommonOptions(material) ? pickCount > 0 : undefined}
+                          className={`min-w-0 text-left md:col-span-3 ${multiple ? 'flex items-start gap-3' : ''}`}
+                        >
+                          {multiple && <PickBox state={!pickCount ? 'none' : hasCommonOptions(material) ? 'some' : 'all'} />}
+                          <span className="block min-w-0 flex-1">
                           <b className="block truncate">
                             {material.name || '품명 없음'}
                             {isCommonMaterialName(material.name) && material.commonOptions?.length ? (
                               <span className="ml-2 rounded-full bg-[#fff3c7] px-2 py-0.5 text-xs font-bold text-[#8b6420]">공통 항목 {material.commonOptions.length}개</span>
                             ) : null}
+                            {multiple && hasCommonOptions(material) && pickCount > 0 && (
+                              <span className="ml-2 rounded-full bg-[#38a9bd] px-2 py-0.5 text-xs font-bold text-white">{pickCount}개 담음</span>
+                            )}
                           </b>
                           <small className="mt-1 block text-[#60717d]">{[material.category, material.process, material.spec, material.unit].filter(Boolean).join(' · ') || material.note || material.sourceSheet || ''}</small>
+                          </span>
                         </button>
                         <div className="flex items-center justify-between gap-2 md:justify-end">
                           <MaterialPriceText material={material} className="font-semibold" />
@@ -6844,13 +6942,35 @@ function MaterialPickerModal({
           )}
         </div>
       </section>
+      {multiple && (
+        <PickedItemsPanel
+          picks={picks}
+          onRemove={(key) => setPicks((current) => current.filter((pick) => pick.key !== key))}
+          onClear={() => setPicks([])}
+          onApply={() => onApplyPicks(picks)}
+          className="max-h-[70vh] w-full max-w-5xl lg:max-h-none lg:w-80 lg:max-w-none lg:shrink-0"
+        />
+      )}
+      </div>
     </div>
+  );
+}
+
+// The 'DB에서 추가' picker's tick box: ✓ all, − some, empty none.
+function PickBox({ state }: { state: 'all' | 'some' | 'none' }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded border-2 text-[12px] font-bold leading-none text-white ${state === 'none' ? 'border-[#9aa8b1] bg-white' : 'border-[#38a9bd] bg-[#38a9bd]'}`}
+    >
+      {state === 'all' ? '✓' : state === 'some' ? '−' : ''}
+    </span>
   );
 }
 
 // A 품명 선택 list item's key; the DB edit box follows it even while its fields are being changed.
 function pickerMaterialKey(material: Material) {
-  return material._id || `${material.category}-${material.process}-${material.name}-${material.spec}`;
+  return materialPickKey(material);
 }
 
 type BulkMoveGroup = { label: string; items: Material[] };
