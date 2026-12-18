@@ -183,3 +183,14 @@ test('sides still to be measured are kept, unknown ones dropped', () => {
   assert.equal('todo' in parsed.plan.rooms[0], false, 'nothing left to measure leaves no list');
   assert.equal('todo' in parsed.plan.rooms[1], false);
 });
+
+test('a ceiling and opening numbers still to be measured are kept', () => {
+  const plan = house();
+  plan.rooms[2].todo = ['ceil', 'top', 'x'];
+  plan.ops[0].todo = ['w', 'sill', 'bogus'];
+  const parsed = parseMeasurePlan(plan);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.plan.rooms[2].todo, ['top', 'ceil']);
+  assert.deepEqual(parsed.plan.ops[0].todo, ['w', 'sill']);
+  assert.equal('todo' in parsed.plan.ops[1], false);
+});

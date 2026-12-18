@@ -97,7 +97,7 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 .swing b{color:var(--ink)}
 .elevwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px}
 @media(max-width:560px){.elevwrap{grid-template-columns:1fr}.elevwrap .mini svg{height:150px}}
-.ctl-l{left:10px;right:auto}.ctl-t{top:8px;bottom:auto}.ctl #editmode[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}.chip.narrow{right:112px}.chip.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}td.q,.q{color:var(--bad)}.todogo{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1.5px solid var(--bad);border-radius:12px;background:var(--panel);color:var(--bad);font-size:15px}.todogo span{font-weight:600}.chip .hit{color:var(--acc)}
+.ctl-l{left:10px;right:auto}.ctl-t{top:8px;bottom:auto}.ctl #editmode[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#14120f)}.chip.narrow{right:112px}.chip:has(#toolstop){display:flex;align-items:center;gap:8px;pointer-events:auto}.chip .grow{flex:1}.chip #toolstop{min-height:36px;padding:0 14px;font-weight:700;flex:none}.chip.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}td.q,.q{color:var(--bad)}input.q{color:var(--mut)}.todogo small{font-weight:600}.todogo{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1.5px solid var(--bad);border-radius:12px;background:var(--panel);color:var(--bad);font-size:15px}.todogo span{font-weight:600}.chip .hit{color:var(--acc)}
 .acthead .icon{flex:none}button.icon.danger{color:var(--bad)}
 .lifted{filter:drop-shadow(0 6px 10px rgba(20,18,15,.28));stroke:var(--acc)}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 6px 20px rgba(20,18,15,.25);font-size:15px}
@@ -183,18 +183,25 @@ const uid=p=>p+Math.random().toString(36).slice(2,8);
 // r.todo: sides of a new space whose length nobody has typed yet (it still holds the 3,000 it started with).
 const isTodo=(r,sd)=>!!(r&&r.todo&&(r.todo.includes(sd)||(!r.sep&&r.todo.includes(OPP[sd]))));
 function untodo(r,sd){if(!r.todo)return;r.todo=r.todo.filter(x=>x!==sd&&(r.sep||x!==OPP[sd]));if(!r.todo.length)delete r.todo}
-const todoN=r=>!r.todo||r.grp?0:r.sep?r.todo.length:(isTodo(r,'top')?1:0)+(isTodo(r,'right')?1:0);
+const todoN=r=>!r.todo||r.grp?0:r.sep?r.todo.filter(x=>x!=='ceil').length:(isTodo(r,'top')?1:0)+(isTodo(r,'right')?1:0);
+const ceilTodo=r=>!!(r&&r.todo&&r.todo.includes('ceil'));
+// o.todo: which of an opening's numbers still hold the first value ('off' position, 'w', 'h', 'sill').
+const OPK={left:'off',right:'off',w:'w',h:'h',top:'h',sill:'sill'};
+const opTodo=(o,f)=>!!(o&&o.todo&&o.todo.includes(OPK[f]||f));
+function opUntodo(o,...fs){if(!o||!o.todo)return;const ks=fs.map(f=>OPK[f]||f);o.todo=o.todo.filter(x=>!ks.includes(x));if(!o.todo.length)delete o.todo}
+function todoAll(){let w=0,c=0,o=0;for(const r of S.rooms){w+=todoN(r);if(!r.grp&&ceilTodo(r))c++}for(const q of S.ops)if(q.todo)o++;return {w,c,o,n:w+c+o}}
 const fmtQ=(r,sd)=>fmt(r[sd])+(isTodo(r,sd)?'?':'');
 const R=(id,name,x,y,top,right,bottom,left,walls)=>({id,name,x,y,top,right,bottom,left,ceil:2300,sep:top!==bottom||left!==right,walls:walls||[]});
 const WT=100;// thickness of a wall drawn by hand inside a space
 const actSide=(r,sd)=>r&&!r.sep?(sd==='bottom'?'top':sd==='left'?'right':sd):sd;
-const O=(room,side,t,off,w,h,sill)=>({id:uid('o'),room,side,t,off,w,h,sill});
+const O=(room,side,t,off,w,h,sill)=>({id:uid('o'),room,side,t,off,w,h,sill,todo:t==='win'?['off','w','h','sill']:['off','w','h']});
 function normalize(v){
   if(!v||!Array.isArray(v.rooms)||!Array.isArray(v.ops))return null;
   v.rooms=v.rooms.filter(r=>r&&r.id);for(const r of v.rooms){for(const s of SIDES)if(!(r[s]>0))r[s]=3000;r.x=+r.x||0;r.y=+r.y||0;if(!(r.ceil>0))r.ceil=2300;
     r.sep=!!r.sep||r.top!==r.bottom||r.left!==r.right;r.walls=Array.isArray(r.walls)?r.walls.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)):[];for(const l of r.walls)if(!(l.h>0))delete l.h;if(typeof r.grp!=='string'||!r.grp)delete r.grp;
-    if(Array.isArray(r.todo)&&!r.grp){r.todo=[...new Set(r.todo.filter(x=>SIDES.includes(x)))];if(!r.todo.length)delete r.todo}else delete r.todo}
+    if(Array.isArray(r.todo)&&!r.grp){r.todo=[...new Set(r.todo.filter(x=>SIDES.includes(x)||x==='ceil'))];if(!r.todo.length)delete r.todo}else delete r.todo}
   v.ops=v.ops.filter(o=>o&&TYPE[o.t]&&SIDES.includes(o.side)&&v.rooms.some(r=>r.id===o.room));
+  for(const o of v.ops){if(Array.isArray(o.todo)){o.todo=[...new Set(o.todo.filter(x=>['off','w','h','sill'].includes(x)))];if(!o.todo.length)delete o.todo}else delete o.todo}
   v.lines=Array.isArray(v.lines)?v.lines.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)).map(l=>({x1:l.x1,y1:l.y1,x2:l.x2,y2:l.y2})):[];
   v.lock=!!v.lock;v.site=typeof v.site==='string'?v.site:'';return v;
 }
@@ -437,7 +444,7 @@ function planG(px,s,mini){PL=[];
       q+=`<path d="M${hx} ${hy}L${lx} ${ly}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/><path d="M${ex} ${ey}A${ow} ${ow} 0 0 ${cr>0?1:0} ${lx} ${ly}" fill="none" stroke="${c}" stroke-width="${px(1.2)}" stroke-dasharray="${px(4)} ${px(3)}" pointer-events="none"/>`;
     }else{for(const a of [a0,a1])q+=hz?`<path d="M${a} ${b.y0-T*0.3}V${b.y1+T*0.3}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/>`:`<path d="M${b.x0-T*0.3} ${a}H${b.x1+T*0.3}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/>`}
     const m=(a0+a1)/2,lo=on&&!ghost&&!mini?px(26):0,lx=hz?m:inner+b.inn[0]*(px(10)+lo),ly=hz?inner+b.inn[1]*(px(11)+lo):m;
-    q+=`<text x="${lx}" y="${ly}"${hz?'':` transform="rotate(-90 ${lx} ${ly})"`} font-size="${px(12)}" font-weight="700" fill="${c}" text-anchor="middle" dominant-baseline="central" pointer-events="none" style="paint-order:stroke;stroke:var(--soft);stroke-width:${px(4)}">${ghost?TYPE[o.t]:no.get(o)} ${fmt(o.w)}</text>`;
+    q+=`<text x="${lx}" y="${ly}"${hz?'':` transform="rotate(-90 ${lx} ${ly})"`} font-size="${px(12)}" font-weight="700" fill="${c}" text-anchor="middle" dominant-baseline="central" pointer-events="none" style="paint-order:stroke;stroke:var(--soft);stroke-width:${px(4)}">${ghost?TYPE[o.t]:no.get(o)} ${fmt(o.w)}${!ghost&&opTodo(o,'w')?'?':''}</text>`;
     if(!ghost&&!mini){
       const e=px(12);q+=`<rect data-op="${o.id}" x="${hz?a0:b.x0-e}" y="${hz?b.y0-e:a0}" width="${hz?ow:T+2*e}" height="${hz?T+2*e:ow}" fill="transparent" style="cursor:grab"/>`;
       if(on){const cc=hz?(b.y0+b.y1)/2:(b.x0+b.x1)/2;for(const [end,a] of [['a',a0],['b',a1]])q+=`<circle cx="${hz?a:cc}" cy="${hz?cc:a}" r="${px(12)}" fill="var(--panel)" stroke="${c}" stroke-width="${px(3)}" pointer-events="none"/><circle data-handle="${o.id}" data-end="${end}" cx="${hz?a:cc}" cy="${hz?cc:a}" r="${px(24)}" fill="transparent" style="cursor:ew-resize"/>`}
@@ -480,7 +487,7 @@ function planG(px,s,mini){PL=[];
       on=G&&G.mode==='wedge'&&G.i===i,[cx,cy]=hz?[mid,c]:[c,mid],gw=px(on?36:30),gh=px(12),hw=px(64),hh=px(40);
       g+=`<g data-wedge="${i}" style="cursor:${hz?'ns-resize':'ew-resize'}" role="button" aria-label="${SK[e.sd]} 벽 옮기기"><rect x="${cx-(hz?hw:hh)/2}" y="${cy-(hz?hh:hw)/2}" width="${hz?hw:hh}" height="${hz?hh:hw}" fill="transparent"/>`
         +`<rect x="${cx-(hz?gw:gh)/2}" y="${cy-(hz?gh:gw)/2}" width="${hz?gw:gh}" height="${hz?gh:gw}" rx="${px(6)}" fill="var(--acc)" stroke="var(--panel)" stroke-width="${px(2)}"/></g>`})}
-  if(pr&&!EM&&!S.lock&&!(G&&(G.mode==='lift'||G.mode==='drag'))){const m=pr.grp?grpMain(pr):pr;if(Math.min(W(m),H(m))*s>120){const cx=m.x+W(m)/2,cy=m.y+H(m)/2+px(40),k=px(7);
+  if(pr&&EM&&!S.lock&&!(G&&(G.mode==='lift'||G.mode==='drag'))){const m=pr.grp?grpMain(pr):pr;if(Math.min(W(m),H(m))*s>120){const cx=m.x+W(m)/2,cy=m.y+H(m)/2+px(40),k=px(7);
     g+=`<g data-move="${m.id}" style="cursor:grab" role="button" aria-label="${esc(m.name)} 옮기기"><circle cx="${cx}" cy="${cy}" r="${px(24)}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${px(15)}" fill="var(--panel)" stroke="var(--acc)" stroke-width="${px(1.6)}"/><path d="M${cx-k} ${cy}H${cx+k}M${cx} ${cy-k}V${cy+k}M${cx-k+px(3)} ${cy-px(3)}L${cx-k} ${cy}L${cx-k+px(3)} ${cy+px(3)}M${cx+k-px(3)} ${cy-px(3)}L${cx+k} ${cy}L${cx+k-px(3)} ${cy+px(3)}M${cx-px(3)} ${cy-k+px(3)}L${cx} ${cy-k}L${cx+px(3)} ${cy-k+px(3)}M${cx-px(3)} ${cy+k-px(3)}L${cx} ${cy+k}L${cx+px(3)} ${cy+k-px(3)}" stroke="var(--acc)" stroke-width="${px(1.6)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`}}
   if(pr&&!EM)for(const sd of SIDES){if(!canAdd(pr,sd))continue;const hz=sd==='top'||sd==='bottom',d=T/2,cx=hz?pr.x+W(pr)/2:sd==='left'?pr.x-d:pr.x+W(pr)+d,cy=hz?(sd==='top'?pr.y-d:pr.y+H(pr)+d):pr.y+H(pr)/2,rr=px(13);
     g+=`<g data-plus="${sd}" style="cursor:pointer" role="button" aria-label="${DIRK[sd]}에 공간 추가"><circle cx="${cx}" cy="${cy}" r="${px(24)}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${rr}" fill="var(--acc)" stroke="var(--panel)" stroke-width="${px(2)}"/><path d="M${cx-px(7)} ${cy}H${cx+px(7)}M${cx} ${cy-px(7)}V${cy+px(7)}" stroke="var(--panel)" stroke-width="${px(2.6)}" stroke-linecap="round"/></g>`}
@@ -489,10 +496,10 @@ function planG(px,s,mini){PL=[];
 function renderChip(){
   const el=$('chip'),no=numbers();let h='';
   if(AM)h=AMc?`<b>경계선</b> · 막힌 곳을 칠했어요. 아래 <b>[여기를 공간으로]</b>를 누르세요.`:`<b>경계선</b> · 빈 곳의 열린 쪽을 <b>끌어서 막으세요</b>. 다 막히면 칠해져요. 선을 누르면 지워져요.`;
-  else if(EM&&room(selR)){const r=room(selR);h=G&&G.mode==='wedge'&&G.started
+  else if(EM&&room(selR)){const r=room(selR);h=G&&G.mode==='lift'?`<b>${esc(r.name)}</b> 옮기는 중`:G&&G.mode==='wedge'&&G.started
       ?`${G.guide?`<b class="hit">${esc(G.guide.name)} 줄 맞음</b> · `:''}<b>${esc(r.name)}</b> ${r.grp?`${SK[G.e.sd]} 벽 ${fmt(G.len)}`:`${fmtW(r)}×${fmtH(r)}`}`
-      :`<b>${esc(r.name)} 수정</b> · 손잡이를 끄세요. 옆 벽 줄에 닿으면 붙어요.`}
-  else if(tool)h=`<b>${TYPE[tool]} 만들기</b> · 넣을 벽을 누르거나, 누른 채 끌어 위치를 맞추고 손을 떼세요.${tool==='win'?'':' 점선은 두 방이 맞닿은 벽이에요.'}`;
+      :`<b>${esc(r.name)} 수정</b> · 벽 손잡이는 크기, ✥는 위치. 옆 벽 줄에 붙어요.`}
+  else if(tool)h=`<span class="grow"><b>+ ${TYPE[tool]}</b> · 넣을 벽을 누르세요${tool==='win'?'':' (점선: 방 사이 벽)'}</span><button id="toolstop">그만</button>`;
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
   el.hidden=!h||view!=='plan';el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
@@ -528,7 +535,7 @@ function rotateRoom(r){
   for(const o of S.ops)if(o.room===r.id){const L=sideLen(r,o.side),rev=o.side==='right'||o.side==='left';
     if(rev){o.off=Math.max(0,L-o.off-o.w);if(o.t==='door')o.hinge=o.hinge==='b'?'a':'b'}o.side=NEXT[o.side]}
   for(const l of r.walls){const x1=l.x1,y1=l.y1,x2=l.x2,y2=l.y2;l.x1=h-y1;l.y1=x1;l.x2=h-y2;l.y2=x2}
-  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;if(r.todo)r.todo=r.todo.map(x=>NEXT[x]);
+  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;if(r.todo)r.todo=r.todo.map(x=>NEXT[x]||x);
   delete r.growL;delete r.growT;
 }
 const flipSwing=(o,k)=>{if(k==='out')o.out=!o.out;else o.hinge=o.hinge==='b'?'a':'b'};
@@ -538,8 +545,8 @@ function wallName(r,sd){const ns=neighbours(r,sd);if(ns.length)return `${esc(ns[
 function renderSum(){
   const tot=S.rooms.reduce((a,r)=>a+W(r)*H(r),0)/1e6;
   const shown=S.rooms.filter(isMain),rows=shown.map(r=>r.grp?`<tr><td>${esc(r.name)}</td><td class="num">꺾인 공간 · 벽 ${outline(r).length}개</td><td class="num">${(grpArea(r)/1e6).toFixed(2)}㎡</td></tr>`:`<tr><td>${esc(r.name)}</td><td class="num${todoN(r)?' q':''}">${fmtQ(r,'top')}×${fmtQ(r,'left')}</td><td class="num">${(W(r)*H(r)/1e6).toFixed(2)}㎡</td></tr>`).join('');
-  const tn=S.rooms.reduce((a,r)=>a+todoN(r),0);
-  $('sum').innerHTML=`${tn?`<button class="todogo" id="todogo" style="grid-column:1/-1"><b>아직 안 잰 길이 ${tn}곳</b><span>눌러서 재기 ›</span></button>`:''}<p class="sumline" style="grid-column:1/-1">바닥 <b>${tot.toFixed(2)}㎡</b> · ${(tot/3.3058).toFixed(2)}평 · 공간 ${shown.length} · 문·창 ${S.ops.length}</p>
+  const ta=todoAll(),tn=ta.n,tparts=[ta.w&&`벽 ${ta.w}`,ta.c&&`천장 ${ta.c}`,ta.o&&`문·창 ${ta.o}`].filter(Boolean).join(' · ');
+  $('sum').innerHTML=`${tn?`<button class="todogo" id="todogo" style="grid-column:1/-1"><b>아직 안 잰 곳 ${tn}곳 <small>(${tparts})</small></b><span>눌러서 재기 ›</span></button>`:''}<p class="sumline" style="grid-column:1/-1">바닥 <b>${tot.toFixed(2)}㎡</b> · ${(tot/3.3058).toFixed(2)}평 · 공간 ${shown.length} · 문·창 ${S.ops.length}</p>
   <div class="card" style="grid-column:1/-1"><table><thead><tr><th>공간</th><th class="num">가로×세로</th><th class="num">면적</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function renderSched(){
@@ -554,7 +561,7 @@ function renderTools(){
   if(AM){attachUI=false;if(AMc&&!(S.lines||[]).some(l=>JSON.stringify(l)===AMc.key))AMc=null;
     el.className=AMc?'tools two':'tools';el.innerHTML=AMc?'<button class="main" id="areafill">여기를 공간으로</button><button id="areaend">끝내기</button>':'<button class="main" id="areaend" style="grid-column:1/-1">경계선 긋기 끝내기</button>';return}
   if(!tool&&view==='plan'&&(o||r)){let head,sub,acts,del='';
-    if(o){const rr=room(o.room),p=partner(o);head=`${no.get(o)} ${TYPE[o.t]}`;sub=`${fmt(o.w)}×${fmt(o.h)} · ${esc(rr.name)} ${wallName(rr,o.side)}`+(o.t==='door'?` · ${o.out?(p?esc(p.name):'바깥'):esc(rr.name)} 쪽으로 열림`:'');
+    if(o){const rr=room(o.room),p=partner(o);head=`${no.get(o)} ${TYPE[o.t]}`;sub=`${o.todo?'<b class="q">안 잰 값 있음</b> · ':''}${fmt(o.w)}×${fmt(o.h)} · ${esc(rr.name)} ${wallName(rr,o.side)}`+(o.t==='door'?` · ${o.out?(p?esc(p.name):'바깥'):esc(rr.name)} 쪽으로 열림`:'');
       acts=`<button class="main" data-elev="${o.id}">입면 보기</button>`+(o.t==='door'?'<button data-swing="out">열리는 쪽</button><button data-swing="hinge">경첩 쪽</button>':`<button data-opsize="${o.id}">크기</button><button data-opdup="${o.id}">복제</button>`)+(o.t!=='win'&&!p?'<button data-beyond="op">옆방 추가</button>':'');
       del=`data-od="${o.id}"`}
     else if(selS){head=`${esc(r.name)} · ${wallName(r,selS)}`;const ops=sideOps(r,selS);sub=`${fmt(r[selS])}mm`+(ops.length?' · '+ops.map(x=>no.get(x.o)).join(', '):'');
@@ -562,7 +569,7 @@ function renderTools(){
     else if(attachUI){const others=S.rooms.filter(q=>q!==r);head=`${esc(r.name)} 붙이기`;sub=S.lock?'위치 고정 중이라 붙일 수 없어요':'기준 공간을 고르고 붙일 쪽을 누르세요';
       acts=`<select id="p-ref" aria-label="기준 공간">${others.map(q=>`<option value="${q.id}">${esc(q.name||'이름 없는 방')}</option>`).join('')}</select><button data-attachback="1">뒤로</button>`+[['left','왼쪽에'],['top','위에'],['bottom','아래에'],['right','오른쪽에']].map(([k,l])=>`<button data-attach="${k}"${S.lock||!others.length?' disabled':''}>${l}</button>`).join('')}
     else if(r.grp){head=esc(r.name);sub=`꺾인 공간 · 벽 ${outline(r).length}개 · ${(grpArea(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`;acts=`<button class="main" data-edit-room="${r.id}">벽 길이·이름</button>`;del='id="p-del"'}
-    else{head=esc(r.name);sub=`${todoN(r)?`<b class="q">안 잰 길이 ${todoN(r)}곳</b> · `:''}${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
+    else{head=esc(r.name);sub=`${todoN(r)||ceilTodo(r)?`<b class="q">안 잰 곳 ${todoN(r)+(ceilTodo(r)?1:0)}</b> · `:''}${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
       acts=`<button class="main" data-edit-room="${r.id}">크기 입력</button><button data-attachopen="1">붙이기</button><button data-roomrot="1">돌리기</button><button data-roomdup="1">복제</button>`;del='id="p-del"'}
     const n=(acts.match(/<button|<select/g)||[]).length;
     el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${head}</b><span>${sub}</span></div>${del?`<button class="icon danger" ${del} aria-label="지우기" title="지우기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`:''}<button class="icon" id="p-close" aria-label="선택 풀기" title="선택 풀기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="acts${attachUI&&!o&&!selS?' attach':''}" style="grid-template-columns:${attachUI&&!o&&!selS?'':`1.25fr repeat(${n-1},1fr)`}">${acts}</div>`;return}
@@ -571,7 +578,7 @@ function renderTools(){
 }
 const LOCK_ON='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',LOCK_OFF='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
 const COACH='weve-measure-coach-v1';
-const TIPS=['공간·벽·문을 <b>누르면</b> 아래에 할 일이 나와요.','공간을 고르면 벽에 <b>＋</b>가 생겨요. 누르면 그 벽에 붙은 옆 공간을 만들어요.','그냥 끌면 <b>화면</b>이 움직여요. 공간은 가운데 <b>✥</b>를 끌어 옮겨요.','꺾인 곳은 <b>[경계선]</b>으로 막으면 바로 칠해져요.'];
+const TIPS=['공간·벽·문을 <b>누르면</b> 아래에 할 일이 나와요.','공간을 고르면 벽에 <b>＋</b>가 생겨요. 누르면 그 벽에 붙은 옆 공간을 만들어요.','끌면 <b>화면</b>만 움직여요. 공간을 옮기거나 벽을 끌려면 오른쪽 위 <b>[수정]</b>을 켜세요.','꺾인 곳은 <b>[경계선]</b>으로 막으면 바로 칠해져요.'];
 let tipAt=0;
 function drawCoach(){$('ctip').innerHTML=TIPS[tipAt];$('cnum').textContent=`${tipAt+1}/${TIPS.length}`;$('coachok').textContent=tipAt<TIPS.length-1?'다음':'알겠어요'}
 function showCoach(on){if(on){tipAt=0;drawCoach()}$('coach').hidden=!on}
@@ -612,7 +619,7 @@ $('plan').addEventListener('pointerdown',e=>{
     if(!S.lock)g.lp=setTimeout(()=>{if(G===g&&g.mode==='press-op'){g.mode='lift-op';snap();navigator.vibrate?.(15);selO=o.id;renderPlan()}},320);return}
   const r=el&&el.dataset.room&&room(el.dataset.room);
   const g={mode:'press',p0:p,el,r,o0:r?{x:r.x,y:r.y}:null,m0:r?mates(r).map(q=>({q,x:q.x,y:q.y})):[],v0:{...V}};G=g;
-  if(r&&!S.lock)g.lp=setTimeout(()=>{if(G===g&&g.mode==='press'){g.mode='lift';snap();navigator.vibrate?.(15);selR=r.id;selS=null;selO=null;renderPlan()}},320);
+  if(r&&!S.lock&&EM&&grpRooms(room(selR)).includes(r))g.lp=setTimeout(()=>{if(G===g&&g.mode==='press'){g.mode='lift';snap();navigator.vibrate?.(15);selR=r.id;selS=null;selO=null;renderPlan()}},320);
 });
 $('plan').addEventListener('pointermove',e=>{
   if(!P.has(e.pointerId)||!G)return;P.set(e.pointerId,pt(e));
@@ -757,17 +764,22 @@ function renderModal(){
     <div class="help-sheet" style="display:grid;gap:10px">
     <p class="hint">공간을 붙여 평면을 만들고, 문·창의 위치와 크기를 적어요. 고친 내용은 바로 저장되고 사무실 견적 화면에서도 보여요.</p>
     <ol class="steps">
-      <li><b>+ 공간</b>으로 공간을 만들고 이름과 가로·세로를 넣어요.</li>
-      <li>벽이나 문을 누르고 <b>옆방 추가</b>를 누르면 그 벽에 붙은 공간이 생겨요. 옮기려면 공간을 <b>길게 누른 뒤</b> 끌어요.</li>
-      <li>공간·벽·문을 누르면 아래에 할 일이 나와요. 두 번 누르면 바로 크기(공간)나 입면(벽·문)이 열려요.</li>
-      <li><b>+ 문</b>·<b>+ 통로</b>·<b>+ 창</b>을 누르고 넣을 벽을 누르거나 끌어 놓아요.</li></ol>
+      <li><b>+ 공간</b>으로 첫 공간을 만들고 이름을 고른 뒤, 잰 가로·세로·천장고를 넣어요.</li>
+      <li>공간을 누르면 벽마다 <b>＋</b>가 생겨요. 누르면 그 벽에 붙은 옆 공간이 생겨요.</li>
+      <li><b>+ 문</b>·<b>+ 통로</b>·<b>+ 창</b>을 누르고 넣을 벽을 눌러요. 입면이 열리면 위치·폭·높이를 넣어요. 그만두려면 위 안내의 <b>[그만]</b>.</li>
+      <li>꺾인 곳은 <b>[경계선]</b>으로 빈 곳을 막으면 칠해지고, <b>[여기를 공간으로]</b>로 공간이 돼요.</li>
+      <li>평면 아래 <b>[아직 안 잰 곳]</b>을 누르면 남은 벽·천장고·문·창으로 차례로 데려가요. 떠나기 전에 0곳인지 보세요.</li></ol>
+    <h3>고치기</h3>
+    <ul>
+      <li>공간을 고르고 오른쪽 위 <b>[수정]</b>을 켜면 벽 손잡이를 끌어 크기를, 가운데 <b>✥</b>를 끌어 위치를 바꿔요. 옆 벽 줄에 닿으면 점선이 나오며 붙어요.</li>
+      <li>숫자로 고치려면 공간을 두 번 누르거나 <b>[크기 입력]</b>, 문·창은 <b>[입면 보기]</b>.</li>
+      <li>잘못했으면 <b>↶ 되돌리기</b>, 팝업에서는 <b>취소</b>.</li>
+    </ul>
     <h3>화면 다루기</h3>
     <ul>
-      <li>평면: 한 손가락으로 끌면 화면이 움직여요. 확대는 − + 버튼이나 두 손가락으로 해요.</li>
-      <li>공간·문·창은 0.3초쯤 길게 누르면 들려서 옮길 수 있어요. <b>고정</b>을 켜면 길게 눌러도 옮겨지지 않아요.</li>
+      <li>평면: 한 손가락으로 끌면 화면이 움직여요. 확대는 − + 버튼이나 두 손가락으로 해요. [수정]을 켜지 않으면 공간이 옮겨지지 않아요.</li>
       <li>3D: 한 손가락으로 돌리고, 두 손가락으로 확대·이동해요. 천장은 빼고 보여 줘요.</li>
-      <li>바깥 치수는 늘 보이고, 안쪽 치수는 공간을 누르거나 확대하면 보여요.</li>
-      <li>팝업에서 실수했으면 ↶ 되돌리기나 취소를 누르세요.</li>
+      <li>'3,000?'처럼 물음표가 붙은 숫자는 아직 넣지 않은 처음 값이에요.</li>
     </ul>
     <button data-coach="1">처음 안내 다시 보기</button></div>`;return}
   if(M.kind==='add'){
@@ -792,9 +804,9 @@ function renderModal(){
     <svg id="msvg" aria-label="방 크기 그림" class="${M.draw?'drawing':''}"></svg>
     ${M.draw||M.wsel!=null?part:''}
     <div class="two">${(r.sep?SIDES:['top','right']).map(sd=>`<label>${r.sep?SK[sd]+' 변':sd==='top'?'가로 (위·아래)':'세로 (왼쪽·오른쪽)'}<input id="m-${sd}" data-mside="${sd}" inputmode="numeric" enterkeyhint="next" value="${isTodo(r,sd)?'':r[sd]}" placeholder="${isTodo(r,sd)?'잰 길이':''}" class="${sd===M.side?'on':''}" autocomplete="off"></label>`).join('')}</div>
-    <div class="two"><label>천장고<input id="m-ceil" inputmode="numeric" enterkeyhint="done" value="${r.ceil}" autocomplete="off"></label><label>공간 이름<input id="m-name" value="${esc(r.name)}" autocomplete="off"></label></div>
-    <p class="hint">확인(엔터)을 누르면 다음 칸으로 넘어가요.</p>
     <label class="check"><input type="checkbox" id="m-sep" ${r.sep?'checked':''}> 네 변 길이가 달라요</label>
+    <div class="two"><label>천장고<input id="m-ceil" inputmode="numeric" enterkeyhint="done" value="${ceilTodo(r)?'':r.ceil}" placeholder="${ceilTodo(r)?'잰 높이':''}" autocomplete="off"></label><label>공간 이름<input id="m-name" value="${esc(r.name)}" autocomplete="off"></label></div>
+    <p class="hint">확인(엔터)을 누르면 다음 칸으로 넘어가요.</p>
     <div class="row rotrow"><button data-mrot="1"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>90° 돌리기</button><span class="hint">문·창도 함께 돌아가요</span></div>
     ${M.draw||M.wsel!=null?'':part}
     <p class="warn" id="m-bad" aria-live="polite"></p>
@@ -861,7 +873,7 @@ function pullEdge(v,g,dx,dy){
   if(g.edge==='b'){const topY=g.sill+g.h;o.sill=clamp(r10(g.sill-dy),0,topY-100);o.h=topY-o.sill}
   if(g.edge==='l'||g.edge==='r'){o.w=w;o.off=(mir?L-left-w:left)-ent.shift}
 }
-function fillElev(){const v=elevVals();if(!v)return;for(const k of ['w','h','sill']){const i=$('sz-'+k);if(i&&i!==document.activeElement)i.value=Math.round(v[k])}const wn=$('ef-warn');if(wn)wn.textContent=v.top<0?`천장보다 ${fmt(-v.top)}mm 높아요. 높이나 바닥에서 거리를 줄여 주세요.`:v.right<0||v.left<0?'벽 길이를 넘어가요. 폭이나 위치를 줄여 주세요.':'';for(const f of ['left','w','right','sill','h','top']){const i=$('ef-'+f);if(i&&i!==document.activeElement)i.value=Math.round(v[f])}}
+function fillElev(){const v=elevVals();if(!v)return;for(const k of ['w','h','sill']){const i=$('sz-'+k);if(i&&i!==document.activeElement)i.value=Math.round(v[k])}const wn=$('ef-warn');if(wn)wn.textContent=v.top<0?`천장보다 ${fmt(-v.top)}mm 높아요. 높이나 바닥에서 거리를 줄여 주세요.`:v.right<0||v.left<0?'벽 길이를 넘어가요. 폭이나 위치를 줄여 주세요.':'';for(const f of ['left','w','right','sill','h','top']){const i=$('ef-'+f);if(!i)continue;i.classList.toggle('q',opTodo(v.o,f));if(i!==document.activeElement)i.value=Math.round(v[f])}}
 function drawModal(){
   const svg=$('msvg');if(!svg||!M)return;
   if(M.kind==='grp'){const r=room(M.id);if(!r)return;const parts=grpRooms(r);
@@ -936,7 +948,7 @@ function drawModal(){
     const hy=Hc+fs*1.3,vx=L+fs*1.4,bg='var(--panel)';
     // A number too wide for its stretch goes to a second row with a short leader, shifted so two of them never overlap.
     const row=(hz,c,c2,list)=>{let q='',end=-Infinity;
-      for(const [a0,a1,f,val] of list){if(a1-a0<=0.5)continue;const on=f===M.field,sz=on?17:15,col=on?'var(--acc)':'var(--dim)',wt=on?800:600,txt=fmt(val),tw=px(txt.length*sz*0.62+10),mid=(a0+a1)/2;
+      for(const [a0,a1,f,val] of list){if(a1-a0<=0.5)continue;const on=f===M.field,sz=on?17:15,col=on?'var(--acc)':opTodo(v.o,f)?'var(--mut)':'var(--dim)',wt=on?800:600,txt=fmt(val)+(opTodo(v.o,f)?'?':''),tw=px(txt.length*sz*0.62+10),mid=(a0+a1)/2;
         if(a1-a0>=tw){q+=dim(hz,a0,a1,c,mid,txt,sz,col,wt,bg,px,` class="tap" data-ef="${f}"`);continue}
         q+=dim(hz,a0,a1,c,mid,'',sz,col,wt,bg,px);const at=Math.max(mid,end+tw/2);end=at+tw/2;
         const [x,y]=hz?[at,c2]:[c2,at],[lx0,ly0]=hz?[mid,c+px(5)]:[c+px(5),mid],[lx1,ly1]=hz?[at,c2-px(9)]:[c2-px(9),at];
@@ -1055,7 +1067,7 @@ $('modal').addEventListener('click',e=>{
   if(d.coach){closeModal(false);view='plan';renderAll();showCoach(true);return}
   if(d.pre){const [pw,ph]=d.pre.split(',').map(Number),v=elevVals();if(!v)return;
     if(pw>v.sHi-v.sLo+0.5){$('ef-warn').textContent=v.sHi-v.sLo<v.L-0.5?`이 구간(${fmt(v.sHi-v.sLo)})보다 넓어서 넣을 수 없어요. 옆 벽이 보이지 않게 이 구간 안에서만 넓혀요.`:`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
-    msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);M.size=false;renderModal();renderLight();return}
+    msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);opUntodo(o,'w','h');M.size=false;renderModal();renderLight();return}
   if(d.eadd){const r=room(M.room),f=DEF[d.eadd],L=sideLen(r,M.side),w=Math.min(f.w,L);msnap();const c=O(r.id,M.side,d.eadd,0,w,f.h,f.sill);c.off=clamp(r10(freeSpot(r,M.side,w/2)-w/2),0,Math.max(0,L-w));fitSpan(c);S.ops.push(c);M.op=c.id;M.size=false;renderModal();renderLight();return}
   if(d.areago){closeModal(false);AM=true;AMc=null;tool=null;selR=null;selS=null;selO=null;view='plan';renderAll();return}
   if(d.wdraw){M.draw=!M.draw;M.wsel=null;renderModal();return}
@@ -1083,7 +1095,7 @@ $('modal').addEventListener('focusout',e=>{
   if(M.kind==='grp'&&t.dataset.ge){const r=room(M.id),e=r&&outline(r)[+t.dataset.ge];if(!e)return;const bad=t.value!==''&&(n<300||n>30000);t.classList.remove('bad');t.value=e.a1-e.a0;if(bad)$('m-bad').textContent=`길이는 300~30,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='grp'&&t.id==='g-ceil'){const r=room(M.id);if(!r)return;const bad=t.value!==''&&(n<1500||n>6000);t.classList.remove('bad');t.value=r.ceil;if(bad)$('m-bad').textContent=`천장고는 1,500~6,000 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`;return}
   if(M.kind==='room'){const r=room(M.id);if(!r)return;const lim=roomLim(r,t);if(!lim)return;const bad=t.value!==''&&(n<lim[0]||n>lim[1]);t.classList.remove('bad');
-    if(t.dataset.mside)t.value=isTodo(r,t.dataset.mside)?'':r[t.dataset.mside];else if(t.id==='m-ceil')t.value=r.ceil;else fillWall();
+    if(t.dataset.mside)t.value=isTodo(r,t.dataset.mside)?'':r[t.dataset.mside];else if(t.id==='m-ceil')t.value=ceilTodo(r)?'':r.ceil;else fillWall();
     if(bad)$('m-bad').textContent=`${lim[2]}은 ${fmt(lim[0])}~${fmt(lim[1])} 사이로 넣어 주세요. ${fmt(n)}은 반영하지 않았어요.`}
 });
 $('modal').addEventListener('focusin',e=>{
@@ -1110,7 +1122,7 @@ $('modal').addEventListener('input',e=>{
       if(n>lim[1]){t.classList.add('bad');$('m-bad').textContent=`${lim[2]}은 최대 ${fmt(lim[1])}까지 넣을 수 있어요. 반영하지 않았어요.`;return}
       if(n<lim[0])return}
     if(t.id==='m-name'){r.name=t.value;$('mtitle').textContent=(t.value||'이름 없는 방')+' 크기'}
-    else if(t.id==='m-ceil'){if(n>0)r.ceil=n}
+    else if(t.id==='m-ceil'){if(n>0){r.ceil=n;if(r.todo){r.todo=r.todo.filter(x=>x!=='ceil');if(!r.todo.length)delete r.todo}}}
     else if(t.id==='m-sep'){msnap();r.sep=t.checked;if(!r.sep){resize(r,'top',r.top);resize(r,'right',r.right)}M.side=actSide(r,M.side);renderModal();renderLight();return}
     else if(t.id==='m-wlen'){const l=r.walls[M.wsel];if(l&&n>0){const L=Math.hypot(l.x2-l.x1,l.y2-l.y1)||1;l.x2=l.x1+(l.x2-l.x1)/L*n;l.y2=l.y1+(l.y2-l.y1)/L*n}}
     else if(t.id==='m-wh'){const l=r.walls[M.wsel];if(l&&n>=100){if(n>=r.ceil)delete l.h;else l.h=n}}
@@ -1119,7 +1131,7 @@ $('modal').addEventListener('input',e=>{
     drawModal();renderLight();return}
   const ef=t.dataset.ef||t.dataset.sz;if(ef){const n=num(t.value),lim=elevLim(ef);if(t.value===''||!lim)return;
     if(n>lim[1]){t.classList.add('bad');$('ef-warn').textContent=`${EFN[ef]}은 최대 ${fmt(Math.max(0,lim[1]))}까지 넣을 수 있어요. 반영하지 않았어요.`;return}
-    t.classList.remove('bad');if(n<lim[0])return;setElev(ef,n);drawModal();fillElev();renderLight()}
+    t.classList.remove('bad');if(n<lim[0])return;setElev(ef,n);opUntodo(opById(M.op),ef);drawModal();fillElev();renderLight()}
 });
 $('modal').addEventListener('keydown',e=>{
   if(e.key==='Escape')return closeModal(false);
@@ -1146,7 +1158,7 @@ function addRoom(name){
     if(sd==='right'){x=a.x+W(a)+T;y=a.y+st}else if(sd==='left'){x=a.x-T-3000;y=a.y+st;gl=true}
     else if(sd==='bottom'){y=a.y+H(a)+T;x=a.x+st}else{y=a.y-T-3000;x=a.x+st;gt=true}}
   else if(S.rooms.length){for(const r of S.rooms)x=Math.max(x,r.x+W(r)+T+1200)}
-  const r=R(uid('r'),name,x,y,3000,3000,3000,3000);r.todo=[...SIDES];if(gl)r.growL=true;if(gt)r.growT=true;S.rooms.push(r);
+  const r=R(uid('r'),name,x,y,3000,3000,3000,3000);r.todo=[...SIDES,'ceil'];if(gl)r.growL=true;if(gt)r.growT=true;S.rooms.push(r);
   M=null;selR=r.id;selS=null;selO=null;view='plan';fit();renderAll();openRoom(r.id,'top');
 }
 document.addEventListener('click',e=>{
@@ -1176,7 +1188,10 @@ document.addEventListener('click',e=>{
     case 'fit':if(view==='plan'){fit();renderPlan()}else if(T3)build3d(true);break;
     case 'lock':snap();S.lock=!S.lock;renderAll();break;
     case 'editmode':EM=!EM;renderAll();break;
-    case 'todogo':{const r=S.rooms.find(q=>todoN(q));if(r){const sd=SIDES.find(x=>isTodo(r,x)&&(r.sep||x==='top'||x==='right'));selR=r.id;selS=null;selO=null;EM=false;view='plan';renderAll();openRoom(r.id,sd)}break}
+    case 'toolstop':tool=null;renderAll();break;
+    case 'todogo':{const r=S.rooms.find(q=>todoN(q))||S.rooms.find(q=>!q.grp&&ceilTodo(q));
+      if(r){const sd=SIDES.find(x=>isTodo(r,x)&&(r.sep||x==='top'||x==='right'));selR=r.id;selS=null;selO=null;EM=false;view='plan';renderAll();openRoom(r.id,sd);if(!sd)setTimeout(()=>{const i=$('m-ceil');if(i)i.focus()},0);break}
+      const o=S.ops.find(q=>q.todo);if(o){selO=o.id;selR=o.room;selS=o.side;EM=false;view='plan';renderAll();openElev(o.room,o.side,o.id);M.field=o.todo[0]==='off'?'left':o.todo[0];renderModal()}break}
     case 'undo':if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
     case 'addspace':openAdd();break;
     case 'areaend':AM=false;AMc=null;renderAll();break;
