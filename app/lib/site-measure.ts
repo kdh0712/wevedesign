@@ -33,8 +33,10 @@ export type MeasureRoom = {
   growL?: boolean; // grows to the left when resized (it was added on the left of a wall)
   growT?: boolean;
   grp?: string; // one of the rectangles of a space filled from a closed-off area; they touch with no wall between
-  todo?: MeasureSide[]; // sides of a new space whose length has not been typed in yet
+  todo?: (MeasureSide | 'ceil')[]; // sides (and the ceiling) of a new space still holding their first value
 };
+const OPENING_TODO = ['off', 'w', 'h', 'sill'] as const;
+export type MeasureOpeningTodo = (typeof OPENING_TODO)[number];
 export type MeasureOpening = {
   id: string;
   room: string;
@@ -46,6 +48,7 @@ export type MeasureOpening = {
   sill: number;
   out?: boolean; // a door that swings to the far side of its wall
   hinge?: 'b'; // hinged at the far end
+  todo?: MeasureOpeningTodo[]; // numbers still holding the value the opening was placed with
 };
 export type MeasureLine = { x1: number; y1: number; x2: number; y2: number };
 export type MeasurePlan = { rooms: MeasureRoom[]; ops: MeasureOpening[]; lock: boolean; lines?: MeasureLine[] };
@@ -118,7 +121,7 @@ export function parseMeasurePlan(input: unknown): Parsed {
     if (value.growT === true) room.growT = true;
     if (typeof value.grp === 'string' && ID.test(value.grp)) room.grp = value.grp;
     if (Array.isArray(value.todo) && !room.grp) {
-      const todo = MEASURE_SIDES.filter((sd) => (value.todo as unknown[]).includes(sd));
+      const todo = [...MEASURE_SIDES, 'ceil' as const].filter((sd) => (value.todo as unknown[]).includes(sd));
       if (todo.length) room.todo = todo;
     }
     ids.add(room.id);
@@ -138,6 +141,10 @@ export function parseMeasurePlan(input: unknown): Parsed {
     const op: MeasureOpening = { id: value.id, room, side: side as MeasureSide, t, off, w, h, sill };
     if (value.out === true) op.out = true;
     if (value.hinge === 'b') op.hinge = 'b';
+    if (Array.isArray(value.todo)) {
+      const todo = OPENING_TODO.filter((k) => (value.todo as unknown[]).includes(k));
+      if (todo.length) op.todo = todo;
+    }
     opIds.add(op.id);
     ops.push(op);
   }
