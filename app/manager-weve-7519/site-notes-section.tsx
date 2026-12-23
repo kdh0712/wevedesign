@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { SITE_NOTE_MAX, shortSeoulDate, sortSiteNotes, type SiteNote, type SiteNoteKind } from '../lib/site-notes';
-import type { SiteNotesApi } from './site-notes-api';
+import { SITE_NOTE_MAX, shortSeoulDate, sortSiteNotes, type SiteNote, type SiteNoteKind, type SiteNotePerson } from '../lib/site-notes';
+import { onSiteNotesChanged, type SiteNotesApi, type SiteNotesList } from './site-notes-api';
 
 // 할 일 and 현장 기록 for one site (spec 2026-10-21 §2), the same block on the PC site screen and the phone site detail.
 // Staff only: never shown on the customer progress page.
@@ -15,14 +15,18 @@ export function SiteNotesSection({
   siteId,
   api,
   viewer,
-  onOpenTodoCountChange,
+  onNotesChange,
 }: {
   siteId: string;
   api: SiteNotesApi;
   viewer: { loginId: string; role: string };
-  onOpenTodoCountChange?: (siteId: string, count: number) => void;
+  // me: the person looking, as a 할 일 names its 담당자.
+  onNotesChange?: (siteId: string, notes: SiteNote[], me: string) => void;
 }) {
   const [notes, setNotes] = useState<SiteNote[] | null>(null);
+  const [people, setPeople] = useState<SiteNotePerson[]>([]);
+  const [me, setMe] = useState('');
+  const [todoAssignee, setTodoAssignee] = useState('');
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
@@ -40,19 +44,30 @@ export function SiteNotesSection({
     let alive = true;
     setNotes(null);
     setLoadError('');
+    setTodoAssignee('');
+    const show = (list: SiteNotesList) => {
+      if (!alive) return;
+      setMe(list.me);
+      setPeople(list.people);
+      setNotes(list.notes);
+    };
+    // Sent here from the 대화방 beside or over this screen: read again without emptying it. What fails comes with the next visit.
+    const stop = onSiteNotesChanged((id) => {
+      if (id === siteId) apiRef.current.list(siteId).then(show).catch(() => undefined);
+    });
     apiRef.current
       .list(siteId)
-      .then((list) => alive && setNotes(list))
+      .then(show)
       .catch((loadFailure) => alive && setLoadError(errorOf(loadFailure, '할 일과 기록을 불러오지 못했어요.')));
     return () => {
       alive = false;
+      stop();
     };
   }, [siteId, attempt]);
 
-  const openCount = (notes || []).filter((note) => note.kind === 'todo' && !note.done).length;
   useEffect(() => {
-    if (notes) onOpenTodoCountChange?.(siteId, openCount);
-  }, [notes, openCount, siteId, onOpenTodoCountChange]);
+    if (notes) onNotesChange?.(siteId, notes, me);
+  }, [notes, siteId, me, onNotesChange]);
 
   const replace = (saved: SiteNote) => setNotes((current) => sortSiteNotes((current || []).map((note) => (note.id === saved.id ? saved : note))));
 
@@ -63,10 +78,12 @@ export function SiteNotesSection({
     setSaving(kind);
     setError('');
     try {
-      const saved = await api.add(siteId, kind, text);
+      const saved = await api.add(siteId, kind, text, kind === 'todo' ? todoAssignee : '');
       setNotes((current) => sortSiteNotes([saved, ...(current || [])]));
-      if (kind === 'todo') setTodoDraft('');
-      else setNoteDraft('');
+      if (kind === 'todo') {
+        setTodoDraft('');
+        setTodoAssignee('');
+      } else setNoteDraft('');
     } catch (saveError) {
       // The text stays in the box for another try.
       setError(errorOf(saveError, '저장하지 못했어요.'));
@@ -85,6 +102,17 @@ export function SiteNotesSection({
     } catch (saveError) {
       replace(note);
       setError(errorOf(saveError, '체크하지 못했어요.'));
+    }
+  };
+
+  const assign = async (note: SiteNote, assignee: string) => {
+    setError('');
+    replace({ ...note, assignee, assigneeName: people.find((person) => person.id === assignee)?.name });
+    try {
+      replace(await api.assign(note.id, assignee));
+    } catch (saveError) {
+      replace(note);
+      setError(errorOf(saveError, '담당자를 바꾸지 못했어요.'));
     }
   };
 
@@ -119,7 +147,19 @@ export function SiteNotesSection({
   const records = notes.filter((note) => note.kind === 'note');
   const shownRecords = showAllNotes ? records : records.slice(0, NOTES_SHOWN);
 
-  const meta = (note: SiteNote) => [note.createdByName, shortSeoulDate(note.createdAt)].filter(Boolean).join(' · ');
+  const meta = (note: SiteNote) =>
+    [note.createdByName, shortSeoulDate(note.createdAt), note.fromName && `대화에서 (${note.fromName})`].filter(Boolean).join(' · ');
+  // stored: a 담당자 who has not been seen lately is not among the people, but stays shown.
+  const assigneeSelect = (label: string, value: string, onChange: (person: string) => void, look: string, stored?: SiteNotePerson) => (
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={`rounded-xl border border-[#d8d1c5] bg-white text-[#171512] outline-none focus:border-[#8f6f43] ${look}`}>
+      <option value="">담당자 없음</option>
+      {[...(stored && !people.some((person) => person.id === stored.id) ? [stored] : []), ...people].map((person) => (
+        <option key={person.id} value={person.id}>
+          {person.id === me ? `나 (${person.name})` : person.name}
+        </option>
+      ))}
+    </select>
+  );
   const deleteButton = (note: SiteNote) =>
     canDelete(note) && (
       <button type="button" onClick={() => void remove(note)} className="shrink-0 px-1 text-xs text-[#8b8276] underline-offset-2 active:underline">
@@ -141,7 +181,17 @@ export function SiteNotesSection({
         <span className="block text-xs text-[#8b8276]">
           {meta(note)}
           {note.done && note.doneByName ? ` · 끝냄 ${note.doneByName} ${shortSeoulDate(note.doneAt || '')}` : ''}
+          {note.done && note.assigneeName ? ` · 담당 ${note.assigneeName}` : ''}
         </span>
+        {!note.done &&
+          (people.length > 0 || note.assignee) &&
+          assigneeSelect(
+            `담당자: ${note.text}`,
+            note.assignee || '',
+            (person) => void assign(note, person),
+            `mt-1 h-9 max-w-full px-2 text-sm! ${note.assignee === me && me ? 'font-bold!' : ''}`,
+            note.assignee ? { id: note.assignee, name: note.assigneeName || '직원' } : undefined,
+          )}
       </span>
       {deleteButton(note)}
     </li>
@@ -168,7 +218,7 @@ export function SiteNotesSection({
           </>
         )}
         <form
-          className="mt-2 flex gap-2"
+          className="mt-2 flex flex-wrap gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             void add('todo');
@@ -188,6 +238,8 @@ export function SiteNotesSection({
           >
             {saving === 'todo' ? '추가 중…' : '추가'}
           </button>
+          {/* Asked for only once there is something to do. */}
+          {todoDraft.trim() && people.length > 0 && assigneeSelect('담당자', todoAssignee, setTodoAssignee, 'h-11 w-full px-3 text-base!')}
         </form>
       </section>
 

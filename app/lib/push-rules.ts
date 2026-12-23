@@ -33,18 +33,31 @@ export type PushMessage = { title: string; body: string; url: string; tag: strin
 export const TEST_PUSH_MESSAGE: PushMessage = { title: 'WEVE Staff', body: '알림이 잘 와요.', url: CONSULTATIONS_URL, tag: 'test' };
 export const testPushMessage = (topic: PushTopic): PushMessage => (topic === 'chat' ? { ...TEST_PUSH_MESSAGE, url: `${APP_URL}?tab=chat` } : TEST_PUSH_MESSAGE);
 
+const shortened = (text: string) => {
+  const letters = [...text];
+  return letters.length > CHAT_BODY_MAX ? `${letters.slice(0, CHAT_BODY_MAX).join('')}…` : text;
+};
+
 // Shows the talk itself, on the lock screen too: the 대표 decided so (2026-12-23), as KakaoTalk does. It differs on purpose
 // from the 새 상담 alert below.
 export function chatPushMessage(input: { roomId: string; roomTitle: string; byName: string; text: string; photoCount: number }): PushMessage {
-  const letters = [...(input.text || newestLine('', input.photoCount))];
   return {
     title: `${input.roomTitle} · ${input.byName}`,
-    body: letters.length > CHAT_BODY_MAX ? `${letters.slice(0, CHAT_BODY_MAX).join('')}…` : letters.join(''),
+    body: shortened(input.text || newestLine('', input.photoCount)),
     url: `${APP_URL}?chat=${encodeURIComponent(input.roomId)}`,
     tag: `chat-${input.roomId}`,
     renotify: true,
   };
 }
+
+// To the 담당자 of a 할 일, through their 대화 alerts.
+export const todoPushMessage = (input: { noteId: string; siteTitle: string; byName: string; text: string }): PushMessage => ({
+  title: `할 일 · ${input.siteTitle}`,
+  body: shortened(`${input.byName}: ${input.text}`),
+  url: `${APP_URL}?tab=today`,
+  tag: `todo-${input.noteId}`,
+  renotify: true,
+});
 
 // Lock screens show this, so it never carries the customer's name, phone or message: only where, what and how big.
 // Only consultations received in the last 24 hours count, so a backlog imported at once never alerts about old ones.

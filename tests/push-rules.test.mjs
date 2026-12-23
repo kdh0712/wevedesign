@@ -13,6 +13,7 @@ import {
   pushSubscriptionId,
   subscriptionTopics,
   testPushMessage,
+  todoPushMessage,
 } from '../app/lib/push-rules.ts';
 
 const now = Date.UTC(2026, 9, 21, 3);
@@ -173,4 +174,10 @@ test('a 대화 alert: the room and the writer, then the message, cut short', () 
 test('each kind of test alert opens its own tab', () => {
   assert.deepEqual(testPushMessage('consultations'), TEST_PUSH_MESSAGE);
   assert.equal(testPushMessage('chat').url, '/manager-weve-7519/m?tab=chat');
+});
+
+test('a 할 일 alert: the site, who gave it and what, and it opens 오늘', () => {
+  const alert = todoPushMessage({ noteId: 'sn-1', siteTitle: '평촌 34평', byName: '김실장', text: `타일 ${'가'.repeat(200)}` });
+  assert.deepEqual([alert.title, alert.url, alert.tag, alert.renotify], ['할 일 · 평촌 34평', '/manager-weve-7519/m?tab=today', 'todo-sn-1', true]);
+  assert.equal(alert.body, `김실장: 타일 ${'가'.repeat(112)}…`);
 });

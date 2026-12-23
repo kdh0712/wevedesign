@@ -1,23 +1,105 @@
 'use client';
 
 import { AlertTriangle, CalendarDays, ChevronRight, MessageCircle } from 'lucide-react';
-import { koreanDateLabel, timeAgo, type MobileOverview, type MobileSite } from '../../lib/mobile-overview';
+import { useState } from 'react';
+import { koreanDateLabel, timeAgo, type MobileOverview, type MobileSite, type MobileTodo } from '../../lib/mobile-overview';
 import { Card, EmptyText, InstallGuide, Pill, ProgressBar, SectionTitle } from './mobile-ui';
 
 const todayWork = (site: MobileSite) =>
   (site.schedule?.tasks || []).filter((task) => task.state === 'active' || task.state === 'delayed').map((task) => task.name);
+
+const TODOS_SHOWN = 5;
+
+// The 할 일 given to this person, of every site. A ticked one stays until the next load, so a wrong tick can be taken back.
+function MyTodos({
+  todos,
+  userName,
+  canOpen,
+  onOpenSite,
+  onDone,
+}: {
+  todos: MobileTodo[];
+  userName: string;
+  canOpen: (siteId: string) => boolean;
+  onOpenSite: (siteId: string) => void;
+  onDone: (id: string, done: boolean) => Promise<void>;
+}) {
+  const [error, setError] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const open = todos.filter((todo) => !todo.done).length;
+
+  const tick = async (todo: MobileTodo) => {
+    setError('');
+    try {
+      await onDone(todo.id, !todo.done);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '체크하지 못했어요.');
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-[#eadfcd] bg-white px-4 py-3">
+      <h2 className="font-bold text-[#171512]">내 할 일 {open > 0 ? open : ''}</h2>
+      {error && (
+        <p className="mt-1 text-sm text-[#8a1f17]" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="divide-y divide-[#f1ebe0]">
+        {(showAll ? todos : todos.slice(0, TODOS_SHOWN)).map((todo) => {
+          const words = (
+            <>
+              <span className={`block whitespace-pre-wrap [overflow-wrap:anywhere] text-sm ${todo.done ? 'text-[#8b8276] line-through' : 'text-[#171512]'}`}>{todo.text}</span>
+              <span className="block text-xs text-[#625d54]">
+                {todo.siteTitle}
+                {todo.byName && todo.byName !== userName ? ` · ${todo.byName}` : ''}
+              </span>
+            </>
+          );
+          return (
+            <li key={todo.id} className="flex items-start">
+              <label className="-ml-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                <input
+                  type="checkbox"
+                  checked={Boolean(todo.done)}
+                  onChange={() => void tick(todo)}
+                  aria-label={`${todo.text} ${todo.done ? '안 한 일로 되돌리기' : '끝낸 일로 체크'}`}
+                  className="h-5 w-5 accent-[#171512]"
+                />
+              </label>
+              {canOpen(todo.siteId) ? (
+                <button type="button" onClick={() => onOpenSite(todo.siteId)} className="min-w-0 flex-1 py-2.5 text-left">
+                  {words}
+                </button>
+              ) : (
+                <div className="min-w-0 flex-1 py-2.5">{words}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {todos.length > TODOS_SHOWN && (
+        <button type="button" onClick={() => setShowAll((shown) => !shown)} className="h-10 text-xs! font-semibold! text-[#8f6f43]">
+          {showAll ? '접기' : `더 보기 (${todos.length - TODOS_SHOWN}개)`}
+        </button>
+      )}
+    </section>
+  );
+}
 
 export function TodayTab({
   overview,
   userName,
   nowMs,
   onOpenSite,
+  onTodoDone,
   onOpenConsultations,
 }: {
   overview: MobileOverview;
   userName: string;
   nowMs: number;
   onOpenSite: (siteId: string) => void;
+  onTodoDone: (id: string, done: boolean) => Promise<void>;
   onOpenConsultations?: () => void;
 }) {
   const byId = new Map(overview.sites.map((site) => [site.id, site]));
@@ -58,6 +140,8 @@ export function TodayTab({
           <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
+
+      {overview.myTodos.length > 0 && <MyTodos todos={overview.myTodos} userName={userName} canOpen={(id) => byId.has(id)} onOpenSite={onOpenSite} onDone={onTodoDone} />}
 
       {delayed.length > 0 && (
         <div className="rounded-2xl border border-[#f3c9a6] bg-[#fff4ea] px-4 py-3 text-[#7c2d12]">

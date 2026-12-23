@@ -6,8 +6,10 @@ import {
   pollDelay,
   type ChatMessageView,
   type ChatPerson,
+  type ChatPin,
   type ChatRoomView,
 } from '../../lib/site-chat.ts';
+import type { SiteNoteKind } from '../../lib/site-notes.ts';
 import type { StoredProgressPhoto } from '../../lib/site-progress.ts';
 
 // 현장 대화방 in the browser, without React (spec docs/superpowers/specs/2026-12-23-site-chat-design.md, 'Sending' and 'Getting
@@ -21,12 +23,16 @@ export type OpenedRoom = {
   title: string;
   muted: boolean;
   rev: number;
+  pin: ChatPin | null;
   people: ChatPerson[];
   messages: ChatMessageView[];
   more: boolean;
 };
-export type SyncAnswer = { changed: boolean; rev: number; messages: ChatMessageView[]; people: ChatPerson[]; gone?: boolean; reset?: boolean };
+export type SyncAnswer = { changed: boolean; rev: number; messages: ChatMessageView[]; people: ChatPerson[]; pin?: ChatPin | null; gone?: boolean; reset?: boolean };
 export type SummaryAnswer = { me: string; total: number; version: number; rooms: ChatRoomView[] };
+
+// A message as a 할 일 or 현장 기록 of its site. assignee: '' for nobody.
+export type KeepInput = { kind: SiteNoteKind; text: string; assignee: string };
 
 export type ChatApi = {
   summary(): Promise<SummaryAnswer>;
@@ -37,6 +43,9 @@ export type ChatApi = {
   send(room: string, input: { id: string; text: string; photos: StoredProgressPhoto[] }): Promise<ChatMessageView>;
   remove(room: string, id: string): Promise<void>;
   mute(room: string, muted: boolean): Promise<void>;
+  keep(room: string, id: string, input: KeepInput): Promise<ChatMessageView>;
+  pin(room: string, id: string): Promise<ChatPin | null>;
+  unpin(room: string, id: string): Promise<ChatPin | null>;
   uploadPhoto(room: string, photo: PickedPhoto): Promise<StoredProgressPhoto>;
 };
 
@@ -52,6 +61,7 @@ export type RoomState = {
   title: string;
   me: string;
   muted: boolean;
+  pin: ChatPin | null;
   people: ChatPerson[];
   messages: ChatMessageView[];
   more: boolean;
@@ -150,6 +160,7 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
       title: '',
       me: '',
       muted: false,
+      pin: null,
       people: [],
       messages: [],
       more: false,
@@ -222,6 +233,7 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
             title: rest.title,
             me: rest.me,
             muted: rest.muted,
+            pin: rest.pin,
             people: rest.people,
             more: rest.more,
             messages: [],
@@ -274,7 +286,7 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
       // The line above what is new, for the messages that came while the room was closed.
       if (cameBack) set({ firstUnread: unreadStart(getState().messages, getState().me) });
       cameBack = false;
-      if (answer.changed || getState().offline) set({ offline: false, ...(answer.changed ? { people: answer.people } : {}) });
+      if (answer.changed || getState().offline) set({ offline: false, ...(answer.changed ? { people: answer.people, pin: answer.pin ?? null } : {}) });
     }
 
     // One request at a time; a wish that comes meanwhile (a read mark) runs right after.
@@ -406,6 +418,17 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
         await api.remove(id, messageId);
         set({ messages: getState().messages.map((message) => (message.id === messageId ? { ...message, text: '', photos: [], deleted: true } : message)) });
         showInList();
+      },
+
+      async keep(messageId: string, input: KeepInput) {
+        take([await api.keep(id, messageId, input)]);
+      },
+      async pin(messageId: string) {
+        set({ pin: await api.pin(id, messageId) });
+      },
+      async unpin() {
+        const { pin } = getState();
+        if (pin) set({ pin: await api.unpin(id, pin.id) });
       },
 
       async setMuted(muted: boolean) {

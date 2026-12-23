@@ -52,7 +52,8 @@ self.addEventListener('notificationclick', (event) => {
       .then(([open]) => {
         if (!open) return self.clients.openWindow(url);
         const tab = new URL(url).searchParams.get('tab');
-        open.postMessage(room ? { type: 'weve-open-chat', room } : { type: tab === 'chat' ? 'weve-open-chat-list' : 'weve-open-consultations' });
+        const tabMessage = { chat: 'weve-open-chat-list', today: 'weve-open-today' }[tab] || 'weve-open-consultations';
+        open.postMessage(room ? { type: 'weve-open-chat', room } : { type: tabMessage });
         return open.focus();
       })
       .catch(() => self.clients.openWindow(url)),

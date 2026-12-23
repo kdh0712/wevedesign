@@ -13,6 +13,7 @@ import {
   type MobileSite,
   type SiteCategoryChoice,
 } from '../../lib/mobile-overview';
+import type { SiteNote } from '../../lib/site-notes';
 import type { ProgressUpdateView } from '../../lib/site-progress';
 import { errorText, formatReportDay, memoPreview } from '../progress-manager';
 import { SiteMeasureEditor } from '../site-measure-editor';
@@ -28,7 +29,7 @@ const shortDate = (date: string) => date.slice(5).replace('-', '/');
 type NotesProps = {
   notesApi: SiteNotesApi;
   viewer: { loginId: string; role: string };
-  onOpenTodoCountChange: (siteId: string, count: number) => void;
+  onNotesChange: (siteId: string, notes: SiteNote[], me: string) => void;
 };
 
 // The site's 대화 room, as its button in the detail shows it.
@@ -209,7 +210,7 @@ function SiteDetail({
   onOpenChat,
   notesApi,
   viewer,
-  onOpenTodoCountChange,
+  onNotesChange,
 }: {
   site: MobileSite;
   onBack: () => void;
@@ -322,7 +323,7 @@ function SiteDetail({
         <EmptyText>견적에 공정표가 없어요.</EmptyText>
       )}
 
-      <SiteNotesSection siteId={site.id} api={notesApi} viewer={viewer} onOpenTodoCountChange={onOpenTodoCountChange} />
+      <SiteNotesSection siteId={site.id} api={notesApi} viewer={viewer} onNotesChange={onNotesChange} />
 
       <SectionTitle>최근 보고</SectionTitle>
       {reportError ? (

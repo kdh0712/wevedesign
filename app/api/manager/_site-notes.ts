@@ -7,6 +7,7 @@ import {
   type SiteNote,
   type SiteNoteAuthor,
   type SiteNoteKind,
+  type SiteNotePerson,
 } from '../../lib/site-notes';
 import {
   deleteFirestoreDocument,
@@ -17,6 +18,8 @@ import {
 
 // 현장 기록·할 일 in Firestore (rules in app/lib/site-notes.ts). Read and written with the server service account only;
 // the Firestore security rules keep every browser out of this collection, as with managerDevices.
+
+export const newSiteNoteId = () => `sn-${randomBytes(12).toString('hex')}`;
 
 export async function listSiteNotes(siteId: string): Promise<SiteNote[]> {
   const records = await queryFirestoreCollectionByField<Record<string, unknown>>(SITE_NOTES_COLLECTION, 'siteId', siteId);
@@ -29,11 +32,11 @@ export async function getSiteNoteRecord(id: string): Promise<Record<string, unkn
 
 // exists:false: a (practically impossible) id collision fails instead of replacing another note.
 export async function createSiteNote(
-  input: { siteId: string; kind: SiteNoteKind; text: string },
+  input: { siteId: string; kind: SiteNoteKind; text: string; assignee?: SiteNotePerson | null },
   author: SiteNoteAuthor,
   nowIso: string,
 ): Promise<SiteNote> {
-  const id = `sn-${randomBytes(12).toString('hex')}`;
+  const id = newSiteNoteId();
   const record = newSiteNoteRecord({ id, ...input }, author, nowIso);
   const saved = await patchFirestoreFields<Record<string, unknown>>(SITE_NOTES_COLLECTION, id, record, { precondition: { exists: false } });
   const view = toSiteNoteView(saved);

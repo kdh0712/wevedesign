@@ -1,4 +1,4 @@
-import type { ChatMessageView } from '../../lib/site-chat';
+import type { ChatMessageView, ChatPin } from '../../lib/site-chat';
 import { jpegFileName, resizeImageFile } from '../../lib/resize-image';
 import type { StoredProgressPhoto } from '../../lib/site-progress';
 import type { ChatApi, ChatEnv, OpenedRoom, PickedPhoto, SummaryAnswer, SyncAnswer } from './chat-client';
@@ -22,6 +22,9 @@ export function createChatApi(request: ChatRequest): ChatApi {
     sync: async (room, rev, read) => (await post({ action: 'sync', room, rev, read })) as unknown as SyncAnswer,
     send: async (room, input) => (await post({ action: 'send', room, ...input })).message as ChatMessageView,
     remove: async (room, id) => void (await post({ action: 'delete', room, id })),
+    keep: async (room, id, input) => (await post({ action: 'keep', room, id, ...input })).message as ChatMessageView,
+    pin: async (room, id) => (await post({ action: 'pin', room, id })).pin as ChatPin | null,
+    unpin: async (room, id) => (await post({ action: 'unpin', room, id })).pin as ChatPin | null,
     mute: async (room, muted) => void (await post({ action: 'mute', room, muted })),
     // Shrunk just before it goes up: a phone photo is larger than one request may be.
     uploadPhoto: async (room, photo) => {

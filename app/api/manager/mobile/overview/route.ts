@@ -8,11 +8,12 @@ import {
   tomorrowTasks,
   type MobileOverview,
 } from '../../../../lib/mobile-overview';
-import { countOpenTodos } from '../../../../lib/site-notes';
+import { countOpenTodos, myOpenTodos } from '../../../../lib/site-notes';
 import { todayInSeoul } from '../../../../lib/site-progress';
 import { MOBILE_STORE_MISSING } from '../../_mobile-devices';
 import { isProgressStoreReady } from '../../_progress-store';
 import { requireManager } from '../../_session';
+import { chatViewer } from '../../_site-chat';
 import { listOpenTodoRecords } from '../../_site-notes';
 import { listFirestoreCollection, officeFirestoreCollections } from '../../firestore';
 
@@ -51,6 +52,8 @@ export async function GET(request: Request) {
 
     const sites = buildMobileSites({ sites: siteRecords, estimates, today, showVendors });
     const activeSiteIds = pickActiveSiteIds(sites);
+    // Also of finished sites, which the phone does not list: an A/S 할 일 must not go unseen.
+    const liveSites = siteRecords.filter((site) => !site.deletedAt).map((site) => ({ id: String(site._id), title: String(site.title || '이름 없는 현장') }));
     const overview: MobileOverview = {
       today,
       sites,
@@ -58,6 +61,7 @@ export async function GET(request: Request) {
       tomorrow: tomorrowTasks(sites, activeSiteIds, nextDay(today)),
       ...(consultations ? { consultations: listedConsultations(consultations, nowMs) } : {}),
       openTodoCounts: countOpenTodos(openTodos),
+      myTodos: myOpenTodos(openTodos, chatViewer(session).person, liveSites),
       canViewEstimates: hasAnyPermission(session, ['estimates']),
     };
     return NextResponse.json(overview, { headers: { 'Cache-Control': 'no-store' } });

@@ -2,6 +2,7 @@
 // shared by /api/manager/site-chat, the staff app, the PC console and Node tests; relative .ts imports only. Staff only: no
 // customer page or customer API ever shows any of it.
 import { isOfficeRecordId } from './mobile-overview.ts';
+import { parseSiteNoteAction, type SiteNoteKind } from './site-notes.ts';
 import type { ProgressPhotoView, StoredProgressPhoto } from './site-progress.ts';
 
 export const ALL_ROOM = 'all';
@@ -44,6 +45,9 @@ export type ChatAction =
   | { ok: true; action: 'sync'; room: string; rev: number; read: number }
   | { ok: true; action: 'delete'; room: string; id: string }
   | { ok: true; action: 'mute'; room: string; muted: boolean }
+  | { ok: true; action: 'pin'; room: string; id: string }
+  | { ok: true; action: 'unpin'; room: string; id: string }
+  | { ok: true; action: 'keep'; room: string; id: string; kind: SiteNoteKind; text: string; assignee: string }
   | { ok: false; error: string };
 
 // Rebuilt from the known fields. One with a url (a signed URL it was shown) or from another folder was not uploaded here.
@@ -54,11 +58,15 @@ function parsePhoto(value: unknown): StoredProgressPhoto | null {
   return { id: item.id, pathname: item.pathname, width: item.width, height: item.height };
 }
 
+const CHAT_ACTIONS = ['send', 'sync', 'delete', 'mute', 'pin', 'unpin', 'keep'] as const;
+export const ALL_ROOM_KEEPS_NOTHING = '전체 방의 메시지는 현장이 정해져 있지 않아 할 일이나 기록으로 보낼 수 없어요.';
+
 export function parseChatAction(body: unknown): ChatAction {
   const fail = (error: string): ChatAction => ({ ok: false, error });
   const input = record(body);
-  const { action, room, id } = input;
-  if (action !== 'send' && action !== 'sync' && action !== 'delete' && action !== 'mute') return fail('알 수 없는 요청입니다.');
+  const { room, id } = input;
+  const action = CHAT_ACTIONS.find((item) => item === input.action);
+  if (!action) return fail('알 수 없는 요청입니다.');
   if (!isChatRoomId(room)) return fail('대화방을 골라 주세요.');
 
   if (action === 'sync') {
@@ -70,7 +78,14 @@ export function parseChatAction(body: unknown): ChatAction {
     return typeof input.muted === 'boolean' ? { ok: true, action, room, muted: input.muted } : fail('알 수 없는 요청입니다.');
   }
   if (!isChatMessageId(id)) return fail('메시지를 골라 주세요.');
-  if (action === 'delete') return { ok: true, action, room, id };
+  if (action === 'delete' || action === 'pin' || action === 'unpin') return { ok: true, action, room, id };
+  if (action === 'keep') {
+    if (room === ALL_ROOM) return fail(ALL_ROOM_KEEPS_NOTHING);
+    // The rules of a 할 일 written on the site screen.
+    const note = parseSiteNoteAction({ action: 'add', siteId: room, kind: input.kind, text: input.text, assignee: input.assignee });
+    if (!note.ok) return note;
+    return note.action === 'add' ? { ok: true, action, room, id, kind: note.kind, text: note.text, assignee: note.assignee ?? '' } : fail('알 수 없는 요청입니다.');
+  }
 
   const text = str(input.text).trim();
   if (text.length > CHAT_TEXT_MAX) return fail(`메시지는 ${CHAT_TEXT_MAX.toLocaleString('ko-KR')}자까지 쓸 수 있어요.`);
@@ -94,6 +109,9 @@ export type ChatMessage<Photo = StoredProgressPhoto> = {
   by: string;
   byName: string;
   deleted: boolean;
+  // Sent to the site's 할 일 or 현장 기록.
+  todo?: true;
+  note?: true;
 };
 export type ChatMessageView = ChatMessage<ProgressPhotoView>;
 
@@ -109,7 +127,17 @@ export function toChatMessage(stored: Record<string, unknown>): ChatMessage | nu
     by: str(stored.createdBy),
     byName: str(stored.createdByName) || '직원',
     deleted,
+    ...(!deleted && stored.todoId ? { todo: true as const } : {}),
+    ...(!deleted && stored.noteId ? { note: true as const } : {}),
   };
+}
+
+// The one message kept above a room's talk.
+export type ChatPin = { id: string; text: string; photos: number; byName: string; pinnedByName: string };
+
+export function toChatPin(stored: unknown): ChatPin | null {
+  const { id, text, photos, byName, pinnedByName } = record(stored);
+  return isChatMessageId(id) ? { id, text: str(text), photos: count(photos), byName: str(byName), pinnedByName: str(pinnedByName) } : null;
 }
 
 // A later answer about the same message (a deletion) replaces the earlier one.

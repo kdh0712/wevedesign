@@ -1,6 +1,6 @@
 import webpush from 'web-push';
 import { hasAnyPermission } from '../../lib/manager-permissions';
-import { PUSH_TOPIC_PERMISSION, chatPushMessage, consultationPushMessage, type PushMessage } from '../../lib/push-rules';
+import { PUSH_TOPIC_PERMISSION, chatPushMessage, consultationPushMessage, todoPushMessage, type PushMessage } from '../../lib/push-rules';
 import type { PushTopic } from '../../lib/push-topics';
 import { reloadManagerUser } from './_login';
 import { deviceIsActive, pushRecipientDecision, type MobileDeviceRecord } from './_mobile-device-rules';
@@ -119,5 +119,16 @@ export async function notifyChatMessage(input: { roomId: string; roomTitle: stri
     await alertEveryone('chat', chatPushMessage(input), (device) => devicePerson(device) === input.by || muted.has(devicePerson(device)));
   } catch (error) {
     console.error('Chat alerts failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+// A 할 일 was given to someone: to their phones with 대화 alerts on, also with that room turned off. Nobody is told what they gave
+// themselves.
+export async function notifyTodoAssigned(input: { noteId: string; siteTitle: string; by: string; byName: string; assignee: string; text: string }): Promise<void> {
+  if (!input.assignee || input.assignee === input.by) return;
+  try {
+    await alertEveryone('chat', todoPushMessage(input), (device) => devicePerson(device) !== input.assignee);
+  } catch (error) {
+    console.error('Todo alert failed:', error instanceof Error ? error.message : error);
   }
 }
