@@ -13,10 +13,11 @@ import { deleteChatPhotos, isProgressPhotoStoreConfigured, signChatPhotos, uploa
 import { PHOTO_STORE_MISSING_MESSAGE, PHOTO_STORE_PERMISSION_MESSAGE, isStoragePermissionError, storageErrorSummary } from '../_progress-photos';
 import { checkPhotoUpload, parsePhotoSize } from '../_progress-request';
 import { isProgressStoreReady } from '../_progress-store';
-import { notifyChatMessage } from '../_push';
+import { notifyChatMessage, notifyTodoAssigned } from '../_push';
 import { requireManager } from '../_session';
 import { chatStore, chatViewer } from '../_site-chat';
 import { ChatError, ROOM_CLOSED } from '../_site-chat-core';
+import { newSiteNoteId } from '../_site-notes';
 import { getFirestoreDocument, officeFirestoreCollections } from '../firestore';
 
 export const runtime = 'nodejs';
@@ -25,6 +26,7 @@ export const runtime = 'nodejs';
 // every room. Who writes and who reads always comes from the signed session. Message text is never logged.
 const LOAD_FAILED = '대화를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
 const SAVE_FAILED = '보내지 못했어요. 다시 시도해 주세요.';
+const CHANGE_FAILED = '저장하지 못했어요. 다시 시도해 주세요.';
 const PHOTO_SAVE_FAILED = '사진을 보내지 못했어요. 다시 시도해 주세요.';
 const ROOM_NOT_FOUND = '현장을 찾을 수 없어요. 휴지통에 있거나 삭제된 현장이에요.';
 
@@ -110,6 +112,17 @@ export async function POST(request: Request) {
       await chatStore.mute(viewer, parsed.room, parsed.muted);
       return json({ ok: true });
     }
+    if (parsed.action === 'pin') return json({ pin: await chatStore.pin(viewer, parsed.room, parsed.id) });
+    if (parsed.action === 'unpin') return json({ pin: await chatStore.unpin(parsed.room, parsed.id) });
+    if (parsed.action === 'keep') {
+      const site = await siteOf(parsed.room);
+      if (!site || site.trashed) return fail(ROOM_NOT_FOUND, 409);
+      const { id, kind, text, assignee } = parsed;
+      const { loginId, name, role } = access.session;
+      const kept = await chatStore.keep(viewer, parsed.room, { id, noteId: newSiteNoteId(), kind, text, assignee, author: { loginId, name, role } });
+      after(() => notifyTodoAssigned({ noteId: kept.note.id, siteTitle: site.title, by: viewer.person, byName: viewer.name, assignee, text }));
+      return json({ message: (await withPhotos([kept.message]))[0] });
+    }
     if (parsed.action === 'delete') {
       const { photos } = await chatStore.remove(viewer, parsed.room, parsed.id);
       // The message is erased first; a photo that cannot be deleted is only logged.
@@ -130,7 +143,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof ChatError) return fail(error.message, error.status);
     console.error(`Site chat ${parsed.action} failed:`, error instanceof Error ? error.message : error);
-    return fail(SAVE_FAILED, 500);
+    return fail(parsed.action === 'send' ? SAVE_FAILED : CHANGE_FAILED, 500);
   }
 }
 

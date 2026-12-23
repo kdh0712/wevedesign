@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   ALL_ROOM,
+  ALL_ROOM_KEEPS_NOTHING,
   CHAT_PAGE,
   DELETED_LINE,
   activePeople,
@@ -11,10 +12,21 @@ import {
   newPersonReads,
   newestLine,
   toChatMessage,
+  toChatPin,
   type ChatMessage,
   type ChatPerson,
+  type ChatPin,
   type ChatRoomView,
 } from '../../lib/site-chat.ts';
+import {
+  SITE_NOTES_COLLECTION,
+  newSiteNoteRecord,
+  toSiteNoteView,
+  type SiteNote,
+  type SiteNoteAuthor,
+  type SiteNoteKind,
+  type SiteNotePerson,
+} from '../../lib/site-notes.ts';
 import type { StoredProgressPhoto } from '../../lib/site-progress.ts';
 import { isFirestoreConflictError, retryOnContention, type FirestoreDocumentWrite, type FirestoreOrderedQuery } from './_firestore-rest.ts';
 
@@ -22,8 +34,9 @@ import { isFirestoreConflictError, retryOnContention, type FirestoreDocumentWrit
 // interface so the Node tests run it on an in-memory one. The real one is in _site-chat.ts.
 //
 //   siteChatIndex/rooms                rooms.<room>: { no, title, hidden, lastAt, lastText, lastByName }, version
-//   siteChatRooms/<room>               no (last message), rev (every change), hidden
-//   siteChatRooms/<room>/messages/<id> no, rev, text, photos, createdAt, createdBy, createdByName, deletedAt, deletedBy
+//   siteChatRooms/<room>               no (last message), rev (every change), hidden, pin
+//   siteChatRooms/<room>/messages/<id> no, rev, text, photos, createdAt, createdBy, createdByName, deletedAt, deletedBy,
+//                                      todoId, noteId (the siteNotes documents made from it)
 //   siteChatPeople/<person>            name, lastSeenAt, reads.<room>, muted.<room>
 
 type Row = Record<string, unknown>;
@@ -54,6 +67,7 @@ export class ChatError extends Error {
 }
 
 export const ROOM_CLOSED = '휴지통에 있거나 삭제된 현장이라 메시지를 보낼 수 없어요.';
+const SITE_CLOSED = '휴지통에 있거나 삭제된 현장이에요.';
 const MESSAGE_NOT_FOUND = '메시지를 찾을 수 없어요.';
 
 const SYNC_LIMIT = 100;
@@ -122,6 +136,12 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
 
   const peopleOf = async (room: string): Promise<ChatPerson[]> => activePeople(await db.list(PEOPLE), room, nowMs());
 
+  // Who a 할 일 can be given to.
+  const people = async (): Promise<SiteNotePerson[]> =>
+    (await peopleOf(ALL_ROOM)).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const named = (person: string, stored: Row | null): SiteNotePerson | null => (stored ? { id: person, name: String(stored.name || '직원') } : null);
+  const personNamed = async (person: string) => named(person, (await db.get([personPath(person)]))[0]);
+
   async function olderMessages(room: string, before: number): Promise<{ messages: ChatMessage[]; more: boolean }> {
     const messages = views(await db.query(messagesPath(room), { orderBy: 'no', below: before, desc: true, limit: CHAT_PAGE })).sort(byNo);
     return { messages, more: messages.length > 0 && messages[0].no > 1 };
@@ -139,6 +159,7 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
       room,
       muted: (me.muted as Row | undefined)?.[room] === true,
       rev: count(stored?.rev),
+      pin: toChatPin(stored?.pin),
       people,
       ...newest,
     };
@@ -159,7 +180,7 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
     if (upTo > 0) await markRead(viewer, room, upTo);
     if (current === rev && upTo === 0) return { changed: false, rev, messages: [], people: [] };
     const [rows, people] = await Promise.all([db.query(messagesPath(room), { orderBy: 'rev', above: rev, limit: SYNC_LIMIT }), peopleOf(room)]);
-    return { changed: true, rev: current, messages: views(rows).sort(byNo), people, ...(rows.length >= SYNC_LIMIT ? { reset: true } : {}) };
+    return { changed: true, rev: current, messages: views(rows).sort(byNo), people, pin: toChatPin(stored?.pin), ...(rows.length >= SYNC_LIMIT ? { reset: true } : {}) };
   }
 
   async function markRead(viewer: ChatViewer, room: string, upTo: number) {
@@ -242,7 +263,7 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
             set: [[['text'], ''], [['photos'], []], [['deletedAt'], nowIso()], [['deletedBy'], viewer.name], [['rev'], rev]],
             exists: true,
           },
-          { path: roomPath(room), set: [[['rev'], rev]] },
+          { path: roomPath(room), set: [[['rev'], rev], ...(toChatPin(roomRow?.pin)?.id === id ? ([[['pin'], undefined]] as Array<[string[], unknown]>) : [])] },
           {
             path: INDEX,
             set: [
@@ -253,6 +274,75 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
         ],
         result: { photos: current.photos.map((photo) => photo.pathname) },
       };
+    });
+  }
+
+  // Shown to everyone in the room, also where it has been left alone for a while.
+  const changedRoom = (room: string, [roomRow, index]: Array<Row | null>, set: Array<[string[], unknown]> = []): FirestoreDocumentWrite[] => [
+    { path: roomPath(room), set: [[['rev'], count(roomRow?.rev) + 1], ...set], exists: true },
+    { path: INDEX, set: [[['version'], count(index?.version) + 1]] },
+  ];
+
+  // A copy of the message as a 할 일 or 기록 of the site, and the mark on the message, saved together: two people sending it at once
+  // leave one.
+  async function keep(
+    viewer: ChatViewer,
+    room: string,
+    input: { id: string; noteId: string; kind: SiteNoteKind; text: string; assignee: string; author: SiteNoteAuthor },
+  ): Promise<{ message: ChatMessage; note: SiteNote }> {
+    if (room === ALL_ROOM) throw new ChatError(ALL_ROOM_KEEPS_NOTHING, 400);
+    const { id, noteId, kind, text, author } = input;
+    const mark = kind === 'todo' ? 'todoId' : 'noteId';
+    // Set when this very call wrote it.
+    let written: { message: ChatMessage; note: SiteNote } | null = null;
+    const saving = db.transaction<{ message: ChatMessage; note: SiteNote }>(async (get) => {
+      written = null;
+      const [stored, roomRow, index, person] = await get([messagePath(room, id), roomPath(room), INDEX, personPath(input.assignee || viewer.person)]);
+      const current = stored ? toChatMessage(stored) : null;
+      if (!stored || !current || current.deleted) throw new ChatError(MESSAGE_NOT_FOUND, 404);
+      if (roomRow?.hidden === true) throw new ChatError(SITE_CLOSED, 409);
+      if (stored[mark]) throw new ChatError(kind === 'todo' ? '이미 할 일로 보낸 메시지예요.' : '이미 현장 기록에 남긴 메시지예요.', 409);
+      const assignee = input.assignee ? named(input.assignee, person) : null;
+      if (input.assignee && !assignee) throw new ChatError('담당자를 찾지 못했어요. 다시 골라 주세요.', 400);
+
+      const { _id, ...record } = newSiteNoteRecord({ id: noteId, siteId: room, kind, text, assignee, fromName: current.byName }, author, nowIso());
+      const result = { message: toChatMessage({ ...stored, [mark]: noteId }) as ChatMessage, note: toSiteNoteView({ _id, ...record }) as SiteNote };
+      written = result;
+      return {
+        writes: [
+          { path: [SITE_NOTES_COLLECTION, noteId], set: Object.entries(record).map(([key, value]) => [[key], value]), exists: false },
+          { path: messagePath(room, id), set: [[[mark], noteId], [['rev'], count(roomRow?.rev) + 1]], exists: true },
+          ...changedRoom(room, [roomRow, index]),
+        ],
+        result,
+      };
+    });
+    return saving.catch(async (error) => {
+      if (!written || error instanceof ChatError || isFirestoreConflictError(error)) throw error;
+      // As in send: saved, and only the answer got lost. Its 담당자 would never hear of it.
+      const [stored] = await db.get([messagePath(room, id)]).catch(() => [null]);
+      if (stored?.[mark] !== noteId) throw error;
+      return written;
+    });
+  }
+
+  async function pin(viewer: ChatViewer, room: string, id: string): Promise<ChatPin> {
+    return db.transaction(async (get) => {
+      const [stored, roomRow, index] = await get([messagePath(room, id), roomPath(room), INDEX]);
+      const current = stored ? toChatMessage(stored) : null;
+      if (!current || current.deleted) throw new ChatError(MESSAGE_NOT_FOUND, 404);
+      if (roomRow?.hidden === true) throw new ChatError(SITE_CLOSED, 409);
+      const pinned: ChatPin = { id, text: current.text, photos: current.photos.length, byName: current.byName, pinnedByName: viewer.name };
+      return { writes: changedRoom(room, [roomRow, index], [[['pin'], pinned]]), result: pinned };
+    });
+  }
+
+  // Answers what is pinned now: another message may have taken its place, and that one stays.
+  async function unpin(room: string, id: string): Promise<ChatPin | null> {
+    return db.transaction<ChatPin | null>(async (get) => {
+      const [roomRow, index] = await get([roomPath(room), INDEX]);
+      const pinned = toChatPin(roomRow?.pin);
+      return pinned?.id === id ? { writes: changedRoom(room, [roomRow, index], [[['pin'], undefined]]), result: null } : { writes: [], result: pinned };
     });
   }
 
@@ -308,5 +398,5 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
     return new Set(people.filter((person) => (person.muted as Row | undefined)?.[room] === true).map((person) => String(person._id)));
   }
 
-  return { totals, summary, openRoom, olderMessages, message, sync, send, remove, mute, setSiteState, deleteRoom, mutedPeople };
+  return { totals, summary, openRoom, olderMessages, message, sync, send, remove, keep, pin, unpin, mute, people, personNamed, setSiteState, deleteRoom, mutedPeople };
 }

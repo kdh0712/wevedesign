@@ -171,3 +171,16 @@ test('only the writer or an admin deletes', () => {
   assert.equal(canDeleteMessage({ by: 'pA' }, { person: 'pB', role: 'staff' }), false);
   assert.equal(canDeleteMessage({ by: 'pA' }, { person: 'pB', role: 'admin' }), true);
 });
+
+test('keep, pin and unpin', () => {
+  const id = `cm-${'1'.repeat(24)}`;
+  const assignee = `p${'a'.repeat(24)}`;
+  const keep = (extra) => parseChatAction({ action: 'keep', room: 's1', id, kind: 'todo', text: ' 타일 주문 ', ...extra });
+  assert.deepEqual(keep({ assignee }), { ok: true, action: 'keep', room: 's1', id, kind: 'todo', text: '타일 주문', assignee });
+  assert.equal(keep({}).assignee, '');
+  assert.deepEqual([keep({ text: ' ' }).ok, keep({ text: 'x'.repeat(1001) }).ok, keep({ kind: 'memo' }).ok, keep({ id: 'cm-1' }).ok, keep({ assignee: 'x' }).ok], [false, false, false, false, false]);
+  assert.equal(keep({ room: 'all' }).ok, false, '전체 방 belongs to no site');
+  assert.deepEqual(parseChatAction({ action: 'pin', room: 'all', id }), { ok: true, action: 'pin', room: 'all', id });
+  assert.deepEqual(parseChatAction({ action: 'unpin', room: 's1', id }), { ok: true, action: 'unpin', room: 's1', id });
+  assert.equal(parseChatAction({ action: 'pin', room: 's1' }).ok, false);
+});

@@ -2,17 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SITE_NOTE_MAX,
+  assigneeFields,
   canDeleteSiteNote,
   countOpenTodos,
   deletedFields,
   doneFields,
+  isPersonId,
   isSiteNoteId,
+  myOpenTodos,
   newSiteNoteRecord,
   parseSiteNoteAction,
   shortSeoulDate,
   siteAcceptsNotes,
   sortSiteNotes,
   toSiteNoteView,
+  withNewTicks,
+  withSiteTodos,
+  withTodoDone,
 } from '../app/lib/site-notes.ts';
 
 const author = { loginId: 'staff1', name: '김직원', role: 'staff' };
@@ -122,4 +128,65 @@ test('open todos are counted per site', () => {
 test('shortSeoulDate', () => {
   assert.equal(shortSeoulDate('2026-10-20T16:30:00.000Z'), '10/21');
   assert.equal(shortSeoulDate('nope'), '');
+});
+
+const person = `p${'a'.repeat(24)}`;
+
+test('a 할 일 may name its 담당자, a 기록 may not', () => {
+  assert.equal(isPersonId(person), true);
+  assert.equal(isPersonId('pKim'), false);
+  const add = (extra) => parseSiteNoteAction({ action: 'add', siteId: 's1', kind: 'todo', text: '글', ...extra });
+  assert.equal(add({ assignee: person }).assignee, person);
+  assert.ok(!('assignee' in add({ assignee: '' })));
+  assert.equal(add({ assignee: 'x' }).ok, false);
+  assert.equal(add({ assignee: person, kind: 'note' }).ok, false);
+  assert.deepEqual(parseSiteNoteAction({ action: 'assign', id, assignee: person }), { ok: true, action: 'assign', id, assignee: person });
+  assert.deepEqual(parseSiteNoteAction({ action: 'assign', id, assignee: '' }), { ok: true, action: 'assign', id, assignee: '' });
+  assert.equal(parseSiteNoteAction({ action: 'assign', id }).ok, false);
+});
+
+test('the 담당자 and whose message it was are kept and shown; taken away again they are gone', () => {
+  const record = newSiteNoteRecord({ id, siteId: 's1', kind: 'todo', text: '타일', assignee: { id: person, name: '박과장' }, fromName: '김실장' }, author, now);
+  const view = toSiteNoteView(record);
+  assert.deepEqual([view.assignee, view.assigneeName, view.fromName], [person, '박과장', '김실장']);
+  assert.deepEqual(assigneeFields(null), { assignee: '', assigneeName: '' });
+  const nobody = toSiteNoteView({ ...record, ...assigneeFields(null) });
+  assert.ok(!('assignee' in nobody) && !('assigneeName' in nobody));
+});
+
+const openTodo = (n, siteId, assignee, createdAt = `2026-12-0${n}`) => ({
+  ...newSiteNoteRecord({ id: `sn-${String(n).repeat(24)}`, siteId, kind: 'todo', text: `일 ${n}`, ...(assignee ? { assignee: { id: assignee, name: '나' } } : {}) }, author, createdAt),
+});
+const sites = [{ id: 's1', title: '평촌' }, { id: 's2', title: '분당' }];
+
+test('내 할 일: mine only, newest first, of sites still listed', () => {
+  const records = [openTodo(1, 's1', person), openTodo(2, 's1', `p${'b'.repeat(24)}`), openTodo(3, 's2', person), openTodo(4, 'gone', person), openTodo(5, 's1')];
+  assert.deepEqual(myOpenTodos(records, person, sites), [
+    { id: `sn-${'3'.repeat(24)}`, siteId: 's2', siteTitle: '분당', text: '일 3', createdAt: '2026-12-03', byName: '김직원' },
+    { id: `sn-${'1'.repeat(24)}`, siteId: 's1', siteTitle: '평촌', text: '일 1', createdAt: '2026-12-01', byName: '김직원' },
+  ]);
+});
+
+test('오늘 follows what was changed on a site, and a tick on 오늘', () => {
+  const views = (...records) => records.map(toSiteNoteView);
+  const overview = { sites, openTodoCounts: { s1: 1, s2: 1 }, myTodos: myOpenTodos([openTodo(1, 's1', person), openTodo(3, 's2', person)], person, sites) };
+  const next = withSiteTodos(overview, 's1', views(openTodo(4, 's1', person), openTodo(5, 's1')), person);
+  assert.deepEqual([next.openTodoCounts, next.myTodos.map((todo) => todo.text)], [{ s1: 2, s2: 1 }, ['일 4', '일 3']]);
+  assert.deepEqual(withSiteTodos(next, 's1', [], person).openTodoCounts, { s2: 1 });
+
+  const mine = `sn-${'3'.repeat(24)}`;
+  const ticked = withTodoDone(overview, mine, true);
+  assert.deepEqual([ticked.openTodoCounts, ticked.myTodos.map((todo) => Boolean(todo.done))], [{ s1: 1 }, [true, false]]);
+  const back = withTodoDone(ticked, mine, false);
+  assert.deepEqual([back.openTodoCounts, back.myTodos.map((todo) => Boolean(todo.done))], [{ s1: 1, s2: 1 }, [false, false]]);
+  assert.equal(withTodoDone(ticked, mine, true), ticked, 'told twice');
+});
+
+test('an overview asked for before a tick was saved does not undo the tick', () => {
+  const [first, second] = [`sn-${'1'.repeat(24)}`, `sn-${'3'.repeat(24)}`];
+  const answer = { sites, openTodoCounts: { s1: 1, s2: 1 }, myTodos: myOpenTodos([openTodo(1, 's1', person), openTodo(3, 's2', person)], person, sites) };
+  const shown = (ticks) => withNewTicks(answer, new Map(ticks), 1000).myTodos.filter((todo) => todo.done).map((todo) => todo.id);
+  assert.deepEqual(shown([[first, { done: true }]]), [first], 'still being saved');
+  assert.deepEqual(shown([[first, { done: true, savedAt: 1000 }], [second, { done: true, savedAt: 999 }]]), [first], 'the answer knows what was saved before');
+  assert.deepEqual(shown([[first, { done: false, savedAt: 2000 }]]), []);
 });

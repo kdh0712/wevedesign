@@ -48,6 +48,9 @@ export type MobileConsultation = {
 
 export type MobileTomorrowTask = { siteId: string; siteTitle: string; taskId: string; taskName: string; vendorName?: string };
 
+// One open 할 일 given to whoever asks. done: ticked on 오늘 just now; the next load leaves it out.
+export type MobileTodo = { id: string; siteId: string; siteTitle: string; text: string; createdAt: string; byName: string; fromName?: string; done?: boolean };
+
 export type MobileOverview = {
   today: string;
   sites: MobileSite[];
@@ -56,6 +59,9 @@ export type MobileOverview = {
   consultations?: MobileConsultation[];
   // Open 할 일 per site id (sites with none are left out).
   openTodoCounts: Record<string, number>;
+  myTodos: MobileTodo[];
+  // The 할 일 could not be read: the counts and 내 할 일 are empty for that reason only.
+  todosFailed?: true;
   // The phone shows the 견적 button only with the estimates permission; the estimate API checks it again.
   canViewEstimates: boolean;
 };

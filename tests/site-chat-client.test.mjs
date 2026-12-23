@@ -46,6 +46,7 @@ function setup({ messages = 3, myRead = 3 } = {}) {
     fail: null,
     loseAnswer: false,
     gone: false,
+    pin: null,
     reset: false,
     version: 1,
   };
@@ -71,7 +72,7 @@ function setup({ messages = 3, myRead = 3 } = {}) {
     open: async (room) => {
       server.calls.push(`open:${room}`);
       guard();
-      return { me: 'pMe', room, title: '평촌', muted: false, rev: server.rev, people: people(), messages: server.messages.map((item) => item.message).slice(-50), more: newest() > 50 };
+      return { me: 'pMe', room, title: '평촌', muted: false, rev: server.rev, people: people(), pin: server.pin, messages: server.messages.map((item) => item.message).slice(-50), more: newest() > 50 };
     },
     older: async (room, before) => {
       server.calls.push(`older:${before}`);
@@ -92,7 +93,7 @@ function setup({ messages = 3, myRead = 3 } = {}) {
         return { reset: true, changed: true, rev: server.rev, messages: [], people: people() };
       }
       if (read) server.reads.pMe = Math.max(server.reads.pMe, read);
-      return { changed: server.rev !== rev || read > 0, rev: server.rev, messages: server.messages.filter((item) => item.rev > rev).map((item) => item.message), people: people() };
+      return { changed: server.rev !== rev || read > 0, rev: server.rev, messages: server.messages.filter((item) => item.rev > rev).map((item) => item.message), people: people(), pin: server.pin };
     },
     send: async (room, input) => {
       server.calls.push(`send:${input.text}`);
@@ -116,6 +117,25 @@ function setup({ messages = 3, myRead = 3 } = {}) {
     mute: async (room, muted) => {
       server.calls.push(`mute:${muted}`);
       guard();
+    },
+    keep: async (room, id, input) => {
+      server.calls.push(`keep:${input.kind}:${input.text}:${input.assignee}`);
+      guard();
+      const item = server.messages.find((entry) => entry.message.id === id);
+      server.rev += 1;
+      Object.assign(item, { rev: server.rev, message: { ...item.message, [input.kind]: true } });
+      return item.message;
+    },
+    pin: async (room, id) => {
+      server.calls.push('pin');
+      guard();
+      server.rev += 1;
+      return (server.pin = { id, text: '글', photos: 0, byName: 'pOther', pinnedByName: 'pMe' });
+    },
+    unpin: async () => {
+      guard();
+      server.rev += 1;
+      return (server.pin = null);
     },
     uploadPhoto: async (room, photo) => {
       server.calls.push(`upload:${photo.key}`);
@@ -539,4 +559,57 @@ test('a phone alert makes the open room read at once, and never opens a room by 
   client.alertArrived('s2');
   await flush();
   assert.deepEqual([...new Set(server.calls)], ['summary']);
+});
+
+test('a change to an old message not loaded yet leaves no gap in the talk', async () => {
+  const { client, server, advance } = setup({ messages: 120, myRead: 120 });
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  const mark = (no) => {
+    server.rev += 1;
+    server.messages[no - 1] = { rev: server.rev, message: { ...server.messages[no - 1].message, todo: true } };
+  };
+  mark(10);
+  mark(100);
+  await advance(5000);
+  assert.deepEqual([room.getState().messages[0].no, room.getState().messages.find((message) => message.no === 100).todo], [71, true]);
+  await room.loadOlder();
+  await room.loadOlder();
+  assert.deepEqual(room.getState().messages.map((message) => message.no), Array.from({ length: 120 }, (_, index) => index + 1));
+  assert.equal(room.getState().messages[9].todo, true);
+  mark(1);
+  await advance(5000);
+  assert.equal(room.getState().messages[0].todo, true);
+});
+
+test('a message sent to 할 일 carries its mark at once; a refusal reaches the caller', async () => {
+  const { client, server } = setup();
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  const { id } = room.getState().messages[1];
+  await room.keep(id, { kind: 'todo', text: '타일 주문', assignee: 'pOther' });
+  assert.deepEqual(room.getState().messages.map((message) => Boolean(message.todo)), [false, true, false]);
+  assert.ok(server.calls.includes('keep:todo:타일 주문:pOther'));
+  server.fail = new Error('이미 할 일로 보낸 메시지예요.');
+  await assert.rejects(room.keep(id, { kind: 'todo', text: '타일', assignee: '' }), /이미/);
+});
+
+test('the pinned message: on opening, on pinning here, and when someone else changes it', async () => {
+  const { client, server, advance } = setup();
+  server.pin = { id: 'x', text: '먼저', photos: 0, byName: 'a', pinnedByName: 'b' };
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  assert.equal(room.getState().pin.text, '먼저');
+  await room.pin(room.getState().messages[0].id);
+  assert.equal(room.getState().pin.text, '글');
+  server.pin = null;
+  server.rev += 1;
+  await advance(5000);
+  assert.equal(room.getState().pin, null);
+  await room.pin(room.getState().messages[0].id);
+  await room.unpin();
+  assert.equal(room.getState().pin, null);
 });

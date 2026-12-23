@@ -5,11 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } fr
 import type { PushTopic } from '../../lib/push-topics';
 import { visibleMobileTabs, type MobileConsultation, type MobileOverview, type MobileTab } from '../../lib/mobile-overview';
 import type { CustomerEstimateView } from '../../lib/mobile-estimate';
+import { withNewTicks, withSiteTodos, withTodoDone, type SiteNote, type TodoTick } from '../../lib/site-notes';
 import type { ProgressUpdateView } from '../../lib/site-progress';
 import { createProgressApi } from '../progress-manager';
 import { createPhoneWorkLineApi, createReceiptApi } from '../receipt-api';
 import { createSiteMeasureApi } from '../site-measure-api';
-import { createSiteNotesApi } from '../site-notes-api';
+import { createSiteNotesApi, onSiteNotesChanged } from '../site-notes-api';
 import { ChatPhotoViewer, type ViewedPhotos } from '../chat/chat-photo-viewer';
 import { useChatClient, useChatState } from '../chat/use-chat';
 import { ChatRoomScreen, ChatTab } from './chat-tab';
@@ -175,11 +176,16 @@ export default function StaffAppPage() {
     [mobile, signedOut, applySession],
   );
 
+  const ticksRef = useRef(new Map<string, TodoTick>());
   const loadOverview = useCallback(async () => {
     setLoading(true);
+    const askedAt = Date.now();
     try {
       const data = (await authedFetch('/api/manager/mobile/overview')) as unknown as MobileOverview;
-      setOverview(data);
+      // 할 일 that could not be read this time stay as they were.
+      setOverview((current) =>
+        withNewTicks(data.todosFailed && current ? { ...data, openTodoCounts: current.openTodoCounts, myTodos: current.myTodos } : data, ticksRef.current, askedAt),
+      );
       setLoadError('');
       loadedAtRef.current = Date.now();
       setNowMs(Date.now());
@@ -266,7 +272,7 @@ export default function StaffAppPage() {
     void alerts.keepOn(allowed);
   }, [phase, userId, tabs, alerts]);
 
-  // A tapped alert opens /manager-weve-7519/m?tab=consultations, ?tab=chat or ?chat=<room>: go there once, then drop the
+  // A tapped alert opens /manager-weve-7519/m?tab=consultations, ?tab=today, ?tab=chat or ?chat=<room>: go there once, then drop the
   // parameter. The history state is passed on unchanged so the back guard and Next's own entries stay as they are.
   const deepLinkReadRef = useRef(false);
   useEffect(() => {
@@ -274,7 +280,7 @@ export default function StaffAppPage() {
     deepLinkReadRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const linkedRoom = params.get('chat');
-    const linkedTab = linkedRoom ? 'chat' : tabs.find((item) => item === params.get('tab') && (item === 'consultations' || item === 'chat'));
+    const linkedTab = linkedRoom ? 'chat' : tabs.find((item) => item === params.get('tab') && (item === 'consultations' || item === 'today' || item === 'chat'));
     if (!linkedRoom && !params.has('tab')) return;
     if (linkedTab && tabs.includes(linkedTab)) {
       setTab(linkedTab);
@@ -384,12 +390,15 @@ export default function StaffAppPage() {
   // check before leaving a report being written) applies. A 대화방 opens over what is there, which loses nothing.
   const onAlertRef = useRef<(message: { type?: unknown; room?: unknown }) => void>(() => undefined);
   onAlertRef.current = ({ type, room }) => {
-    const goTo = type === 'weve-open-consultations' ? 'consultations' : type === 'weve-open-chat-list' ? 'chat' : null;
+    const goTo = type === 'weve-open-consultations' ? 'consultations' : type === 'weve-open-chat-list' ? 'chat' : type === 'weve-open-today' ? 'today' : null;
     if (goTo && tabs.includes(goTo)) {
       setChatPhotos(null);
       setChatRoomId(null);
       changeTab(goTo);
+      // The 할 일 the alert is about came after the last load.
+      if (goTo === 'today') void loadOverview();
     }
+    if (type === 'weve-todo-alert') void loadOverview();
     if (typeof room !== 'string' || !tabs.includes('chat')) return;
     if (type === 'weve-open-chat') {
       setMenuOpen(false);
@@ -469,16 +478,29 @@ export default function StaffAppPage() {
       ((await authedFetch(`/api/manager/mobile/estimate?siteId=${encodeURIComponent(id)}`)).estimate as CustomerEstimateView | null) ?? null,
     [authedFetch],
   );
-  // A tick or a new 할 일 updates the count on 오늘 at once, without reloading the overview.
-  const onOpenTodoCountChange = useCallback((id: string, count: number) => {
-    setOverview((current) => {
-      if (!current || (current.openTodoCounts?.[id] || 0) === count) return current;
-      const openTodoCounts = { ...current.openTodoCounts };
-      if (count > 0) openTodoCounts[id] = count;
-      else delete openTodoCounts[id];
-      return { ...current, openTodoCounts };
-    });
+  // A tick or a new 할 일 on a site shows on 오늘 at once, without reloading the overview.
+  const onNotesChange = useCallback((id: string, notes: SiteNote[], me: string) => {
+    setOverview((current) => current && withSiteTodos(current, id, notes, me));
   }, []);
+  // The tick shows at once and is undone if the server refuses it.
+  const onTodoDone = useCallback(
+    async (id: string, done: boolean) => {
+      const show = (value: boolean) => setOverview((current) => current && withTodoDone(current, id, value));
+      show(done);
+      ticksRef.current.set(id, { done });
+      try {
+        await notesApi.setDone(id, done);
+        ticksRef.current.set(id, { done, savedAt: Date.now() });
+      } catch (error) {
+        ticksRef.current.delete(id);
+        show(!done);
+        throw error;
+      }
+    },
+    [notesApi],
+  );
+  // A message of a 대화방 was sent to a site's 할 일.
+  useEffect(() => onSiteNotesChanged(() => void loadOverview()), [loadOverview]);
 
   const saveConsultation = async (id: string, change: ConsultationChange) => {
     const data = (await authedFetch('/api/manager/mobile/consultation', {
@@ -596,6 +618,7 @@ export default function StaffAppPage() {
                 userName={user?.name || ''}
                 nowMs={nowMs}
                 onOpenSite={(id) => openSite(id, 'today')}
+                onTodoDone={onTodoDone}
                 onOpenConsultations={tabs.includes('consultations') ? () => changeTab('consultations') : undefined}
               />
             )}
@@ -613,7 +636,7 @@ export default function StaffAppPage() {
                 loadReports={loadReports}
                 notesApi={notesApi}
                 viewer={user || { loginId: '', role: 'staff' }}
-                onOpenTodoCountChange={onOpenTodoCountChange}
+                onNotesChange={onNotesChange}
                 view={siteView}
                 onViewChange={setSiteView}
                 loadEstimate={loadEstimate}

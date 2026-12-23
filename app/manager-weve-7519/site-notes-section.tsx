@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { SITE_NOTE_MAX, shortSeoulDate, sortSiteNotes, type SiteNote, type SiteNoteKind } from '../lib/site-notes';
-import type { SiteNotesApi } from './site-notes-api';
+import { SITE_NOTE_MAX, shortSeoulDate, sortSiteNotes, type SiteNote, type SiteNoteKind, type SiteNotePerson } from '../lib/site-notes';
+import { onSiteNotesChanged, type SiteNotesApi, type SiteNotesList } from './site-notes-api';
 
 // 할 일 and 현장 기록 for one site (spec 2026-10-21 §2), the same block on the PC site screen and the phone site detail.
 // Staff only: never shown on the customer progress page.
@@ -11,18 +11,94 @@ const NOTES_SHOWN = 5;
 
 const errorOf = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
+const KEYS_REST_MS = 1000;
+
+// The arrow keys pass over every name on the way, each a change of its own, and each new 담당자 gets an alert: what the keys reached
+// is told once they rest or the box is left. A choice by hand is told at once.
+function AssigneeSelect({
+  label,
+  value,
+  people,
+  me,
+  look,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  people: readonly SiteNotePerson[];
+  me: string;
+  look: string;
+  onChange: (person: string) => void;
+}) {
+  const [reached, setReached] = useState<string | null>(null);
+  const pending = useRef<{ person: string; timer: number } | null>(null);
+  const byKeys = useRef(false);
+  const tell = () => {
+    if (!pending.current) return;
+    const { person, timer } = pending.current;
+    window.clearTimeout(timer);
+    pending.current = null;
+    setReached(null);
+    if (person !== value) onChange(person);
+  };
+  const tellRef = useRef(tell);
+  useEffect(() => {
+    tellRef.current = tell;
+  });
+  useEffect(() => () => tellRef.current(), []);
+
+  return (
+    <select
+      aria-label={label}
+      value={reached ?? value}
+      onPointerDown={() => {
+        byKeys.current = false;
+      }}
+      onKeyDown={() => {
+        byKeys.current = true;
+      }}
+      onChange={(event) => {
+        const person = event.target.value;
+        if (pending.current) window.clearTimeout(pending.current.timer);
+        if (!byKeys.current) {
+          pending.current = null;
+          setReached(null);
+          onChange(person);
+          return;
+        }
+        setReached(person);
+        pending.current = { person, timer: window.setTimeout(() => tellRef.current(), KEYS_REST_MS) };
+      }}
+      onBlur={tell}
+      className={`rounded-xl border border-[#d8d1c5] bg-white text-base! text-[#171512] outline-none focus:border-[#8f6f43] ${look}`}
+    >
+      <option value="">담당자 없음</option>
+      {people.map((person) => (
+        <option key={person.id} value={person.id}>
+          {person.id === me ? `나 (${person.name})` : person.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function SiteNotesSection({
   siteId,
   api,
   viewer,
-  onOpenTodoCountChange,
+  onNotesChange,
 }: {
   siteId: string;
   api: SiteNotesApi;
   viewer: { loginId: string; role: string };
-  onOpenTodoCountChange?: (siteId: string, count: number) => void;
+  // me: the person looking, as a 할 일 names its 담당자.
+  onNotesChange?: (siteId: string, notes: SiteNote[], me: string) => void;
 }) {
   const [notes, setNotes] = useState<SiteNote[] | null>(null);
+  const [people, setPeople] = useState<SiteNotePerson[]>([]);
+  const [me, setMe] = useState('');
+  const [todoAssignee, setTodoAssignee] = useState('');
+  const assigning = useRef<{ last: Promise<unknown>; latest: Map<string, string> }>({ last: Promise.resolve(), latest: new Map() });
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
@@ -40,19 +116,30 @@ export function SiteNotesSection({
     let alive = true;
     setNotes(null);
     setLoadError('');
+    setTodoAssignee('');
+    const show = (list: SiteNotesList) => {
+      if (!alive) return;
+      setMe(list.me);
+      setPeople(list.people);
+      setNotes(list.notes);
+    };
+    // Sent here from the 대화방 beside or over this screen: read again without emptying it. What fails comes with the next visit.
+    const stop = onSiteNotesChanged((id) => {
+      if (id === siteId) apiRef.current.list(siteId).then(show).catch(() => undefined);
+    });
     apiRef.current
       .list(siteId)
-      .then((list) => alive && setNotes(list))
+      .then(show)
       .catch((loadFailure) => alive && setLoadError(errorOf(loadFailure, '할 일과 기록을 불러오지 못했어요.')));
     return () => {
       alive = false;
+      stop();
     };
   }, [siteId, attempt]);
 
-  const openCount = (notes || []).filter((note) => note.kind === 'todo' && !note.done).length;
   useEffect(() => {
-    if (notes) onOpenTodoCountChange?.(siteId, openCount);
-  }, [notes, openCount, siteId, onOpenTodoCountChange]);
+    if (notes) onNotesChange?.(siteId, notes, me);
+  }, [notes, siteId, me, onNotesChange]);
 
   const replace = (saved: SiteNote) => setNotes((current) => sortSiteNotes((current || []).map((note) => (note.id === saved.id ? saved : note))));
 
@@ -63,10 +150,12 @@ export function SiteNotesSection({
     setSaving(kind);
     setError('');
     try {
-      const saved = await api.add(siteId, kind, text);
+      const saved = await api.add(siteId, kind, text, kind === 'todo' ? todoAssignee : '');
       setNotes((current) => sortSiteNotes([saved, ...(current || [])]));
-      if (kind === 'todo') setTodoDraft('');
-      else setNoteDraft('');
+      if (kind === 'todo') {
+        setTodoDraft('');
+        setTodoAssignee('');
+      } else setNoteDraft('');
     } catch (saveError) {
       // The text stays in the box for another try.
       setError(errorOf(saveError, '저장하지 못했어요.'));
@@ -85,6 +174,23 @@ export function SiteNotesSection({
     } catch (saveError) {
       replace(note);
       setError(errorOf(saveError, '체크하지 못했어요.'));
+    }
+  };
+
+  // One after another, so the last choice is also the last one saved; an earlier answer does not show over it.
+  const assign = async (note: SiteNote, assignee: string) => {
+    setError('');
+    replace({ ...note, assignee, assigneeName: people.find((person) => person.id === assignee)?.name });
+    const { latest } = assigning.current;
+    latest.set(note.id, assignee);
+    const saving = assigning.current.last.then(() => api.assign(note.id, assignee));
+    assigning.current.last = saving.catch(() => undefined);
+    try {
+      const saved = await saving;
+      if (latest.get(note.id) === assignee) replace(saved);
+    } catch (saveError) {
+      if (latest.get(note.id) === assignee) replace(note);
+      setError(errorOf(saveError, '담당자를 바꾸지 못했어요.'));
     }
   };
 
@@ -119,7 +225,11 @@ export function SiteNotesSection({
   const records = notes.filter((note) => note.kind === 'note');
   const shownRecords = showAllNotes ? records : records.slice(0, NOTES_SHOWN);
 
-  const meta = (note: SiteNote) => [note.createdByName, shortSeoulDate(note.createdAt)].filter(Boolean).join(' · ');
+  const meta = (note: SiteNote) =>
+    [note.createdByName, shortSeoulDate(note.createdAt), note.fromName && `대화에서 (${note.fromName})`].filter(Boolean).join(' · ');
+  // A 담당자 who has not been seen lately is not among the people, but stays shown.
+  const peopleWith = (note: SiteNote) =>
+    note.assignee && !people.some((person) => person.id === note.assignee) ? [{ id: note.assignee, name: note.assigneeName || '직원' }, ...people] : people;
   const deleteButton = (note: SiteNote) =>
     canDelete(note) && (
       <button type="button" onClick={() => void remove(note)} className="shrink-0 px-1 text-xs text-[#8b8276] underline-offset-2 active:underline">
@@ -141,7 +251,19 @@ export function SiteNotesSection({
         <span className="block text-xs text-[#8b8276]">
           {meta(note)}
           {note.done && note.doneByName ? ` · 끝냄 ${note.doneByName} ${shortSeoulDate(note.doneAt || '')}` : ''}
+          {note.done && note.assigneeName ? ` · 담당 ${note.assigneeName}` : ''}
         </span>
+        {!note.done &&
+          (people.length > 0 || note.assignee) && (
+            <AssigneeSelect
+              label={`담당자: ${note.text}`}
+              value={note.assignee || ''}
+              people={peopleWith(note)}
+              me={me}
+              look={`mt-1 h-10 max-w-full px-2 ${note.assignee === me && me ? 'font-bold!' : ''}`}
+              onChange={(person) => void assign(note, person)}
+            />
+          )}
       </span>
       {deleteButton(note)}
     </li>
@@ -168,7 +290,7 @@ export function SiteNotesSection({
           </>
         )}
         <form
-          className="mt-2 flex gap-2"
+          className="mt-2 flex flex-wrap gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             void add('todo');
@@ -188,6 +310,8 @@ export function SiteNotesSection({
           >
             {saving === 'todo' ? '추가 중…' : '추가'}
           </button>
+          {/* Asked for only once there is something to do. */}
+          {todoDraft.trim() && people.length > 0 && <AssigneeSelect label="담당자" value={todoAssignee} people={people} me={me} look="h-11 w-full px-3" onChange={setTodoAssignee} />}
         </form>
       </section>
 

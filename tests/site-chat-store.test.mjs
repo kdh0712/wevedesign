@@ -19,6 +19,8 @@ function memoryDb() {
     else target[field.at(-1)] = copy(value);
   };
   const apply = (writes) => {
+    // Refused here too when the real one would refuse it.
+    for (const write of writes) buildCommitWrite(write, key, (value) => value);
     for (const write of writes) {
       const exists = docs.has(key(write.path));
       if (write.exists !== undefined && write.exists !== exists) throw new FirestoreConflictError(exists ? 'ALREADY_EXISTS' : 'NOT_FOUND', key(write.path));
@@ -416,4 +418,119 @@ test('a read mark that loses to another write is tried again, not dropped', asyn
   };
   await store.sync(park, 's1', 1, 1);
   assert.equal(read(['siteChatPeople', 'pPark']).reads.s1, 1);
+});
+
+const personOf = (n) => `p${String(n).repeat(24)}`;
+const author = (viewer) => ({ loginId: viewer.person, name: viewer.name, role: viewer.role });
+const sn = (n) => `sn-${String(n).padStart(24, '0')}`;
+const keep = (store, viewer, n, input = {}, room = 's1') =>
+  store.keep(viewer, room, { id: cm(n), noteId: sn(n), kind: 'todo', text: '타일 주문', assignee: '', author: author(viewer), ...input });
+
+test('a message sent to 할 일 becomes an open one of that site, and everyone sees the mark', async () => {
+  const { store, send, read } = setup();
+  await store.summary(park);
+  await send(kim, 1, '타일 두 박스 모자라요');
+  const before = await store.openRoom(park, 's1', site);
+  const kept = await keep(store, park, 1, { assignee: park.person });
+  assert.deepEqual([kept.message.todo, kept.message.note, kept.message.text], [true, undefined, '타일 두 박스 모자라요']);
+  assert.deepEqual(kept.note, {
+    id: sn(1), siteId: 's1', kind: 'todo', text: '타일 주문', createdAt: '2026-12-23T00:00:00.000Z', createdBy: 'pPark', createdByName: '박과장',
+    done: false, assignee: 'pPark', assigneeName: '박과장', fromName: '김실장',
+  });
+  assert.equal(read(['siteNotes', sn(1)]).todoState, 'open');
+  const synced = await store.sync(kim, 's1', before.rev, 0);
+  assert.deepEqual(synced.messages.map((message) => [message.no, message.todo]), [[1, true]]);
+});
+
+test('a message goes to 할 일 once and to 현장 기록 once', async () => {
+  const { store, send, docs } = setup();
+  await send(kim, 1);
+  await keep(store, kim, 1);
+  await assert.rejects(keep(store, park, 1, { noteId: sn(7) }), (error) => error.status === 409 && /이미/.test(error.message));
+  const noted = await keep(store, park, 1, { noteId: sn(8), kind: 'note' });
+  assert.deepEqual([noted.message.todo, noted.message.note, noted.note.kind], [true, true, 'note']);
+  assert.deepEqual([...docs.keys()].filter((key) => key.startsWith('siteNotes/')), [`siteNotes/${sn(1)}`, `siteNotes/${sn(8)}`]);
+});
+
+test('a 할 일 saved although the store never answered counts as saved, so its 담당자 still gets the alert', async () => {
+  const memory = memoryDb();
+  let broken = false;
+  const store = createChatStore({
+    ...memory.db,
+    transaction: async (work) => {
+      const result = await memory.db.transaction(work);
+      if (broken) throw new Error('socket hang up');
+      return result;
+    },
+  });
+  await store.send(kim, 's1', { id: cm(1), text: '글', photos: [] }, site.title);
+  broken = true;
+  const kept = await keep(store, kim, 1, { assignee: kim.person });
+  assert.deepEqual([kept.message.todo, kept.note.id, kept.note.assignee], [true, sn(1), kim.person]);
+  await assert.rejects(keep(store, kim, 1, { noteId: sn(2) }), /이미/);
+  const down = createChatStore({ ...memory.db, transaction: async () => Promise.reject(new Error('socket hang up')) });
+  await assert.rejects(keep(down, kim, 1, { noteId: sn(3), kind: 'note' }), /socket/);
+});
+
+test('two people sending the same message to 할 일 at once leave one', async () => {
+  const { store, send, docs } = setup();
+  await send(kim, 1);
+  const results = await Promise.allSettled([keep(store, kim, 1, { noteId: sn(5) }), keep(store, park, 1, { noteId: sn(6) })]);
+  assert.deepEqual(results.map((result) => result.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal([...docs.keys()].filter((key) => key.startsWith('siteNotes/')).length, 1);
+});
+
+test('nothing is kept from 전체 방, a deleted message, a closed room or for someone unknown', async () => {
+  const { store, send, docs } = setup();
+  await send(kim, 1);
+  await send(kim, 2, '전체', 'all');
+  await assert.rejects(keep(store, kim, 2, {}, 'all'), (error) => error.status === 400);
+  await assert.rejects(keep(store, kim, 9), (error) => error.status === 404);
+  await assert.rejects(keep(store, kim, 1, { assignee: personOf(1) }), (error) => error.status === 400);
+  await store.setSiteState('s1', { hidden: true });
+  await assert.rejects(keep(store, kim, 1), (error) => error.status === 409);
+  await store.setSiteState('s1', { hidden: false });
+  await store.remove(kim, 's1', cm(1));
+  await assert.rejects(keep(store, kim, 1), (error) => error.status === 404);
+  assert.equal([...docs.keys()].some((key) => key.startsWith('siteNotes/')), false);
+});
+
+test('one message is pinned at a time, and everyone sees it change', async () => {
+  const { store, send } = setup();
+  await send(kim, 1, '비밀번호는 관리실에');
+  await send(park, 2, '', 's1', [photo]);
+  const opened = await store.openRoom(park, 's1', site);
+  assert.equal(opened.pin, null);
+  const first = { id: cm(1), text: '비밀번호는 관리실에', photos: 0, byName: '김실장', pinnedByName: '박과장' };
+  assert.deepEqual(await store.pin(park, 's1', cm(1)), first);
+  assert.deepEqual((await store.sync(kim, 's1', opened.rev, 0)).pin, first);
+  const second = await store.pin(kim, 's1', cm(2));
+  assert.deepEqual([second.id, second.photos], [cm(2), 1]);
+  // Someone unpins what they still see, but another message took its place.
+  assert.equal((await store.unpin('s1', cm(1))).id, cm(2));
+  assert.equal(await store.unpin('s1', cm(2)), null);
+  assert.equal((await store.openRoom(kim, 's1', site)).pin, null);
+});
+
+test('deleting the pinned message unpins it, deleting another does not', async () => {
+  const { store, send } = setup();
+  await send(kim, 1);
+  await send(kim, 2);
+  await store.pin(kim, 's1', cm(1));
+  await store.remove(kim, 's1', cm(2));
+  assert.equal((await store.openRoom(kim, 's1', site)).pin.id, cm(1));
+  await store.remove(kim, 's1', cm(1));
+  assert.equal((await store.openRoom(kim, 's1', site)).pin, null);
+  await assert.rejects(store.pin(kim, 's1', cm(1)), (error) => error.status === 404);
+});
+
+test('who can be a 담당자: whoever was seen in the last 30 days, by name', async () => {
+  const { store, pass } = setup();
+  await store.summary(boss);
+  pass(31 * 86400000);
+  await store.summary(park);
+  await store.summary(kim);
+  assert.deepEqual(await store.people(), [{ id: 'pKim', name: '김실장' }, { id: 'pPark', name: '박과장' }]);
+  assert.deepEqual(await store.personNamed('pPark'), { id: 'pPark', name: '박과장' });
+  assert.equal(await store.personNamed('pNobody'), null);
 });

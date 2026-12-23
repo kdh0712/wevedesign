@@ -1,12 +1,14 @@
 'use client';
 
-import { ArrowDown, Camera, ImagePlus, Loader2, SendHorizontal, X } from 'lucide-react';
+import { ArrowDown, Camera, CheckSquare, ImagePlus, Loader2, NotebookPen, SendHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { CHAT_MAX_PHOTOS, CHAT_TEXT_MAX, DELETED_LINE, canDeleteMessage, readState, splitLinks, type ChatMessageView, type ChatPerson } from '../../lib/site-chat';
+import { ALL_ROOM, CHAT_MAX_PHOTOS, CHAT_TEXT_MAX, DELETED_LINE, canDeleteMessage, readState, type ChatMessageView, type ChatPerson } from '../../lib/site-chat';
+import type { SiteNoteKind } from '../../lib/site-notes';
 import type { ProgressPhotoView } from '../../lib/site-progress';
 import { browserChatEnv, pickPhotos } from './chat-api';
 import type { ChatRoomClient, OutgoingMessage, PickedPhoto } from './chat-client';
 import { CHAT_STYLE, chatDay, chatDayKey, chatTime, type ChatLook } from './chat-style';
+import { KeepForm, LinkedText, PinBar } from './chat-work';
 import { useRoomState } from './use-chat';
 
 // One 현장 대화방: its messages and the box to write in, shared by the staff app and the PC console. The page around it draws the
@@ -23,7 +25,7 @@ export type OpenPhotos = (photos: ProgressPhotoView[], index: number) => void;
 export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomClient; look: ChatLook; role: string; onOpenPhotos: OpenPhotos }) {
   const state = useRoomState(room);
   const style = CHAT_STYLE[look];
-  const { messages, outbox, people, me, status, closed, more, firstUnread } = state;
+  const { messages, outbox, people, me, status, closed, more, firstUnread, pin } = state;
 
   const boxRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
@@ -70,8 +72,11 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
       noteBottom();
     } else if (first < drawn.first) {
       box.scrollTop += box.scrollHeight - drawn.height;
-    } else if (atBottomRef.current || outbox.length > drawn.outgoing) {
+    } else if (outbox.length > drawn.outgoing || (atBottomRef.current && !box.querySelector('form'))) {
       toBottom();
+    } else if (atBottomRef.current) {
+      // A message is being made a 할 일 or 기록: that form stays where it is, and what came waits below.
+      noteBottom();
     }
     Object.assign(drawn, { first, height: box.scrollHeight, outgoing: outbox.length, firstUnread });
   }, [messages, outbox, status, firstUnread, noteBottom, toBottom]);
@@ -87,7 +92,9 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (atBottomRef.current) box.scrollTop = box.scrollHeight;
+      const form = box.querySelector('form');
+      if (form?.contains(document.activeElement)) document.activeElement?.scrollIntoView({ block: 'nearest' });
+      else if (atBottomRef.current && !form) box.scrollTop = box.scrollHeight;
     });
     observer.observe(box);
     return () => observer.disconnect();
@@ -111,12 +118,24 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
     }
   };
 
+  const changePin = async (id: string) => {
+    setError('');
+    try {
+      if (pin?.id === id) await room.unpin();
+      else await room.pin(id);
+      setOpenId('');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '고정하지 못했어요.');
+    }
+  };
+
   const lastOwn = useMemo(() => messages.findLast((message) => message.by === me && !message.deleted)?.id ?? '', [messages, me]);
   const dividerNo = firstUnread ? (messages.find((message) => message.no >= firstUnread)?.no ?? 0) : 0;
   const waiting = atBottom ? 0 : messages.filter((message) => message.no > (people.find((person) => person.id === me)?.read ?? 0) && message.by !== me).length;
 
   return (
     <div className={`relative flex min-h-0 flex-1 flex-col ${style.page}`}>
+      {pin && status === 'ready' && <PinBar key={pin.id} pin={pin} look={look} onUnpin={closed ? undefined : () => void changePin(pin.id)} />}
       <div
         ref={boxRef}
         onScroll={onScroll}
@@ -164,6 +183,10 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
                 people={people}
                 opened={openId === message.id}
                 showUnread={message.id === lastOwn}
+                room={room}
+                canKeep={!closed && room.id !== ALL_ROOM}
+                pinned={pin?.id === message.id}
+                onPin={closed ? undefined : () => void changePin(message.id)}
                 onToggle={() => {
                   // Who has read it may have changed since the room went quiet.
                   room.used();
@@ -216,6 +239,10 @@ function Message({
   people,
   opened,
   showUnread,
+  room,
+  canKeep,
+  pinned,
+  onPin,
   onToggle,
   onDelete,
   onOpenPhotos,
@@ -228,6 +255,11 @@ function Message({
   people: ChatPerson[];
   opened: boolean;
   showUnread: boolean;
+  room: ChatRoomClient;
+  // 전체 방 belongs to no site, so it has no 할 일 or 현장 기록.
+  canKeep: boolean;
+  pinned: boolean;
+  onPin?: () => void;
   onToggle: () => void;
   onDelete?: () => void;
   onOpenPhotos: OpenPhotos;
@@ -237,6 +269,21 @@ function Message({
   const { read, unread } = readState(message, people);
   const others = read.length + unread.length;
   const unreadText = unread.length > 0 ? `${unread.length}명 안 읽음` : '모두 읽음';
+
+  const [keeping, setKeeping] = useState<SiteNoteKind | null>(null);
+  if (!opened && keeping) setKeeping(null);
+  // Opened at the end of the talk, it would otherwise be below the edge.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const shownRef = useRef(keeping);
+  useEffect(() => {
+    const changed = shownRef.current !== keeping;
+    shownRef.current = keeping;
+    if (!opened) return;
+    // The button that opened or closed the form is gone: the keyboard goes on from here, not from the top of the page.
+    if (changed && document.activeElement === document.body) detailRef.current?.focus({ preventScroll: true });
+    detailRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [opened, keeping]);
+  const action = `min-h-10 rounded-full border px-3 text-xs! font-semibold! ${style.line} ${style.ink}`;
 
   // A click on a link or a photo, or the end of selecting text, is not a wish to see who read it.
   const onClick = (event: MouseEvent) => {
@@ -279,19 +326,23 @@ function Message({
             </div>
           )}
           {message.text && (
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {splitLinks(message.text).map((part, index) =>
-                part.href ? (
-                  <a key={index} href={part.href} target="_blank" rel="noreferrer noopener" className={`underline ${style.accent}`}>
-                    {part.text}
-                  </a>
-                ) : (
-                  part.text
-                ),
-              )}
-            </p>
+            <LinkedText text={message.text} look={look} />
           )}
         </div>
+      )}
+      {(message.todo || message.note) && !message.deleted && (
+        <p className={`mt-1 flex flex-wrap gap-x-3 text-xs font-semibold ${style.accent}`}>
+          {message.todo && (
+            <span className="flex items-center gap-1">
+              <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" /> 할 일로 보냄
+            </span>
+          )}
+          {message.note && (
+            <span className="flex items-center gap-1">
+              <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" /> 현장 기록에 남김
+            </span>
+          )}
+        </p>
       )}
       {!message.deleted && (
         <button
@@ -304,11 +355,36 @@ function Message({
         </button>
       )}
       {opened && !message.deleted && (
-        <div className={`mt-1 max-w-[85%] rounded-xl border px-3 py-2 text-xs leading-relaxed ${style.line} ${style.soft}`}>
+        <div ref={detailRef} tabIndex={-1} className={`mt-1 outline-none rounded-xl border px-3 py-2 text-xs leading-relaxed ${keeping ? 'w-full max-w-md' : 'max-w-[85%]'} ${style.line} ${style.soft}`}>
           {others === 0 && <p>아직 다른 직원이 대화를 쓰지 않아요.</p>}
           {read.length > 0 && <p>읽음: {read.join(', ')}</p>}
           {unread.length > 0 && <p className={style.accent}>안 읽음: {unread.join(', ')}</p>}
-          {onDelete && (
+          {keeping ? (
+            <div className={`mt-2 border-t pt-2 ${style.line}`}>
+              <KeepForm key={keeping} room={room} message={message} kind={keeping} look={look} onClose={() => setKeeping(null)} />
+            </div>
+          ) : (
+            (canKeep || onPin) && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {canKeep && !message.todo && (
+                  <button type="button" onClick={() => setKeeping('todo')} className={action}>
+                    할 일로 보내기
+                  </button>
+                )}
+                {canKeep && !message.note && (
+                  <button type="button" onClick={() => setKeeping('note')} className={action}>
+                    현장 기록에 남기기
+                  </button>
+                )}
+                {onPin && (
+                  <button type="button" onClick={onPin} className={action}>
+                    {pinned ? '고정 풀기' : '위에 고정'}
+                  </button>
+                )}
+              </div>
+            )
+          )}
+          {onDelete && !keeping && (
             <button type="button" onClick={onDelete} className="-mx-1 mt-1 px-1 py-1 text-xs! font-semibold! text-[#8a1f17]">
               메시지 지우기
             </button>
