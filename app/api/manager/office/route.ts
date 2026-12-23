@@ -7,7 +7,8 @@ import { requireManager } from '../_session';
 import { dropBrowserSiteFields, stripServerOwnedSiteFields } from '../_site-fields';
 import { shouldCloseLinkOnSave } from '../_progress-link-rules';
 import { deleteProgressUpdate, isProgressStoreReady, listProgressUpdates, saveSiteProgressFields } from '../_progress-store';
-import { deleteProgressPhotos, deleteReceiptPhotos } from '../_progress-photo-storage';
+import { deleteChatPhotos, deleteProgressPhotos, deleteReceiptPhotos } from '../_progress-photo-storage';
+import { deleteChatOfSite, syncChatWithSite } from '../_site-chat';
 import { deleteSiteNotesOfSite } from '../_site-notes';
 import { deleteSiteMeasure } from '../_site-measure';
 import { deleteReceiptsOfSite } from '../_site-receipts';
@@ -357,6 +358,7 @@ export async function POST(request: Request) {
     if (firestoreType in officeFirestoreCollections && shouldUseFirestoreErp() && canUseFirestoreForRequest(request)) {
       const { saved, previous } = await saveOfficeRecordToFirestoreWithPrevious(request, firestoreType, cleanData, body?.id ? String(body.id) : undefined);
       if (type === 'site') await closeProgressLinkWhenSiteDone(previous, saved);
+      if (type === 'site') await renameChatRoomWithSite(previous, saved);
       // The stored site carries the progress link fields; the browser gets it back without them.
       const record = type === 'site' ? stripServerOwnedSiteFields(saved) : saved;
       return NextResponse.json({ record });
@@ -615,16 +617,18 @@ export async function DELETE(request: Request) {
         // A site's customer progress records and their photos go with it; otherwise the photos would stay in the private
         // bucket with nothing pointing at them. Records first, then the site; the photos are removed after the answer
         // (a photo that cannot be deleted is only logged, as with a single record delete). Its staff notes and todos go too,
-        // its 현장 영수증함 receipts with their photos, and its 실측 도면.
+        // its 현장 영수증함 receipts with their photos, its 실측 도면, and its 현장 대화방 with every message and photo.
         if (type === 'site' && isProgressStoreReady()) {
           const updates = await listProgressUpdates(id);
           for (const update of updates) await deleteProgressUpdate(update._id);
           await deleteSiteNotesOfSite(id);
           await deleteSiteMeasure(id);
           const receiptPathnames = await deleteReceiptsOfSite(id);
+          const chatPathnames = await deleteChatOfSite(id);
           const pathnames = updates.flatMap((update) => update.photos.map((photo) => photo.pathname));
           if (pathnames.length) after(() => deleteProgressPhotos(pathnames));
           if (receiptPathnames.length) after(() => deleteReceiptPhotos(receiptPathnames));
+          if (chatPathnames.length) after(() => deleteChatPhotos(chatPathnames));
         }
 
         if (useFirestore) await deleteOfficeRecordFromFirestore(request, type, id);
@@ -877,6 +881,7 @@ async function trashSiteAndEstimates(
     return NextResponse.json({ error: result.error }, { status: 500 });
   }
   logSiteTrashLeftovers(siteId, result);
+  await syncChatWithSite(siteId, { hidden: true });
   return NextResponse.json({ ok: true, ...trash, estimates: result.estimates });
 }
 
@@ -909,6 +914,8 @@ async function restoreSiteAndEstimates(request: Request, siteId: string, existin
     restoreSite: () => setSiteTrashFieldsInFirestore(request, siteId, null),
     restoreEstimate: (estimateId) => setSiteEstimateTrashFieldsInFirestore(request, estimateId, estimateRestoreFields()),
   });
+  // The site itself is live again even when some of its estimate versions are not.
+  await syncChatWithSite(siteId, { hidden: false });
   if (!result.ok) {
     console.error(`Site restore left estimate versions in the 휴지통: ${result.failed.join(', ')}`, result.cause);
     return NextResponse.json({ error: result.error, partial: true }, { status: 500 });
@@ -930,6 +937,12 @@ async function closeProgressLinkWhenSiteDone(previous: Record<string, unknown> |
   } catch (error) {
     console.error('Progress link close failed after the site was saved:', error);
   }
+}
+
+// The 현장 대화방 list keeps a copy of the site's name.
+async function renameChatRoomWithSite(previous: Record<string, unknown> | null, saved: Record<string, unknown>) {
+  if (!previous || previous.title === saved.title || typeof saved._id !== 'string') return;
+  await syncChatWithSite(saved._id, { title: typeof saved.title === 'string' ? saved.title : '' });
 }
 
 function sanitizeRecord(value: Record<string, unknown>) {

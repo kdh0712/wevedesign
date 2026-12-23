@@ -3,6 +3,7 @@ import { canUseFirestoreOnServer, getFirestoreDocumentWithVersion, officeFiresto
 import { getSiteNotification, listOpenSiteNotifications, listSiteNotifications, updateSiteNotification } from '../_notifications-store';
 import { shouldCloseLinkOnSave } from '../_progress-link-rules';
 import { saveSiteProgressFields } from '../_progress-store';
+import { chatTotalsFor } from '../_site-chat';
 import { requireManager } from '../_session';
 import { decideNotificationAction, parseNotificationAction, splitNotifications } from '../../../lib/site-status-alerts';
 import { todayInSeoul } from '../../../lib/site-progress';
@@ -14,14 +15,19 @@ export const runtime = 'nodejs';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 
-// ?open=1 (the bell's 30-second check): only the open ones, read by a query, as { open }. Otherwise { open, handled }.
+// ?open=1 (the bell's 30-second check): only the open ones, read by a query, as { open, chat }. chat is the 현장 대화방 unread
+// total, sent along so the console does not need a request of its own for it; it is left out when it cannot be read.
+// Otherwise { open, handled }.
 export async function GET(request: Request) {
   const access = requireManager(request, { anyOf: ['sites'] });
   if (access.error) return access.error;
   const openOnly = new URL(request.url).searchParams.get('open') === '1';
   if (!canUseFirestoreOnServer()) return json(openOnly ? { open: [] } : { open: [], handled: [] });
   try {
-    if (openOnly) return json({ open: splitNotifications(await listOpenSiteNotifications(), todayInSeoul()).open });
+    if (openOnly) {
+      const [open, chat] = await Promise.all([listOpenSiteNotifications(), chatTotalsFor(access.session)]);
+      return json({ open: splitNotifications(open, todayInSeoul()).open, ...(chat ? { chat } : {}) });
+    }
     return json(splitNotifications(await listSiteNotifications(), todayInSeoul()));
   } catch (error) {
     console.error('Notifications read failed:', error instanceof Error ? error.message : error);

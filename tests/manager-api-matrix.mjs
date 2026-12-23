@@ -274,6 +274,18 @@ await expectStatus('POST', '/api/manager/receipts', 'sites', 404, matrixReceipt)
 await expectStatus('POST', '/api/manager/receipts', 'sites', 400, { ...matrixReceipt, photos: [] });
 await expectStatus('POST', '/api/manager/receipts', 'sites', 403, { action: 'setSkipped', id: `rc-${'0'.repeat(24)}`, skipped: true });
 
+// 현장 대화방 (spec 2026-12-23-site-chat): staff with the sites permission only.
+const matrixChat = { action: 'send', room: 'matrix-missing-site', id: `cm-${'0'.repeat(24)}`, text: '점검', photos: [] };
+for (const who of ['missing', 'forged', 'expired']) await expectStatus('GET', '/api/manager/site-chat?summary=1', who, 401);
+for (const who of ['none', 'consult', 'estimates']) await expectStatus('GET', '/api/manager/site-chat?summary=1', who, 403);
+await expectStatus('GET', '/api/manager/site-chat?summary=1', 'sites', 200);
+await expectStatus('GET', '/api/manager/site-chat?room=matrix-missing-site', 'sites', 404);
+await expectStatus('POST', '/api/manager/site-chat', 'missing', 401, matrixChat);
+await expectStatus('POST', '/api/manager/site-chat', 'estimates', 403, matrixChat);
+await expectStatus('POST', '/api/manager/site-chat', 'sites', 400, { ...matrixChat, text: '' });
+// A site that does not exist: nothing is written.
+await expectStatus('POST', '/api/manager/site-chat', 'sites', 409, matrixChat);
+
 const failed = results.filter((result) => !result.pass).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

@@ -79,3 +79,82 @@ export class FirestoreConflictError extends Error {
 export function isFirestoreConflictError(error: unknown): error is FirestoreConflictError {
   return error instanceof FirestoreConflictError || (error instanceof Error && error.name === 'FirestoreConflictError');
 }
+
+// ---- Several documents at once (현장 대화방) ----
+
+// One document of a commit. Field paths are lists of keys, so a map entry can be written by itself (['rooms', siteId]). A set
+// value of undefined removes the field. increment and maximum are worked out by Firestore, not from a value read before.
+export type FirestoreDocumentWrite =
+  | {
+      path: string[];
+      set?: Array<[field: string[], value: unknown]>;
+      increment?: Array<[field: string[], by: number]>;
+      maximum?: Array<[field: string[], atLeast: number]>;
+      exists?: boolean;
+    }
+  | { path: string[]; delete: true };
+
+const fieldPathOf = (field: readonly string[]) => field.map(quoteFieldPath).join('.');
+
+type NestedFields = Record<string, unknown>;
+
+function putNested(fields: NestedFields, field: readonly string[], value: unknown) {
+  let target = fields;
+  for (const key of field.slice(0, -1)) {
+    const next = (target[key] ??= { mapValue: { fields: {} } }) as { mapValue: { fields: NestedFields } };
+    target = next.mapValue.fields;
+  }
+  target[field[field.length - 1]] = value;
+}
+
+// The Write of a :commit request. A write that sets nothing is refused: without a mask it would replace the whole document.
+export function buildCommitWrite(write: FirestoreDocumentWrite, documentName: (path: string[]) => string, encode: (value: unknown) => unknown) {
+  if ('delete' in write) return { delete: documentName(write.path) };
+  if (!write.set?.length) throw new Error('A Firestore commit write needs at least one field to set.');
+  const fields: NestedFields = {};
+  for (const [field, value] of write.set) if (value !== undefined) putNested(fields, field, encode(value));
+  const updateTransforms = [
+    ...(write.increment || []).map(([field, by]) => ({ fieldPath: fieldPathOf(field), increment: { integerValue: String(by) } })),
+    ...(write.maximum || []).map(([field, atLeast]) => ({ fieldPath: fieldPathOf(field), maximum: { integerValue: String(atLeast) } })),
+  ];
+  return {
+    update: { name: documentName(write.path), fields },
+    updateMask: { fieldPaths: write.set.map(([field]) => fieldPathOf(field)) },
+    ...(updateTransforms.length ? { updateTransforms } : {}),
+    ...(write.exists !== undefined ? { currentDocument: { exists: write.exists } } : {}),
+  };
+}
+
+// Ordered and limited by one integer field, so the automatic single-field index is enough.
+export type FirestoreOrderedQuery = { orderBy: string; above?: number; below?: number; desc?: boolean; limit: number };
+
+export function buildOrderedQuery(collectionId: string, { orderBy, above, below, desc, limit }: FirestoreOrderedQuery) {
+  const field = { fieldPath: quoteFieldPath(orderBy) };
+  const bound = above !== undefined ? { op: 'GREATER_THAN', value: above } : below !== undefined ? { op: 'LESS_THAN', value: below } : null;
+  return {
+    structuredQuery: {
+      from: [{ collectionId }],
+      ...(bound ? { where: { fieldFilter: { field, op: bound.op, value: { integerValue: String(bound.value) } } } } : {}),
+      orderBy: [{ field, direction: desc ? 'DESCENDING' : 'ASCENDING' }],
+      limit,
+    },
+  };
+}
+
+const CONTENTION_ATTEMPTS = 5;
+const waitABit = (attempt: number) => new Promise<void>((resolve) => setTimeout(resolve, 40 * 2 ** attempt * (0.5 + Math.random())));
+
+// Runs a transaction again when it lost to another one (ABORTED: nothing was written). Every other failure, 'already exists'
+// included, goes to the caller.
+export async function retryOnContention<T>(run: () => Promise<T>, options: { wait?: (attempt: number) => Promise<void> } = {}): Promise<T> {
+  const wait = options.wait ?? waitABit;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const contention = isFirestoreConflictError(error) && error.firestoreStatus === 'ABORTED';
+      if (!contention || attempt >= CONTENTION_ATTEMPTS) throw error;
+      await wait(attempt);
+    }
+  }
+}

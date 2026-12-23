@@ -20,12 +20,17 @@ import { ESTIMATE_TRASH_FIELDS, activeEstimates, siteTrashFields, sitesForTrashV
 import { PROTECTED_SITE_FIELDS, SERVER_OWNED_SITE_FIELDS, dropBrowserSiteFields, stripServerOwnedSiteFields } from './_site-fields';
 import {
   FirestoreConflictError,
+  buildCommitWrite,
   buildFieldEqualityQuery,
+  buildOrderedQuery,
   buildPatchQuery,
   buildPreconditionQuery,
   isFirestoreConflictError,
   isFirestoreConflictResponse,
   maskedWrite,
+  retryOnContention,
+  type FirestoreDocumentWrite,
+  type FirestoreOrderedQuery,
   type FirestorePrecondition,
 } from './_firestore-rest';
 
@@ -404,6 +409,72 @@ export async function findExistingFirestoreDocumentIds(collection: string, ids: 
     });
   }
   return existing;
+}
+
+// ---- Several documents at once, subcollections and transactions (현장 대화방, _site-chat.ts). Server service account only, and
+// never on the tracked office collections: these writes do not bump the change marker. ----
+
+// The full resource name of a document, as request bodies want it (not URL-encoded).
+const documentName = (path: readonly string[]) => {
+  if (path.some((part) => !part || part.includes('/'))) throw new Error('A Firestore document path has an empty part or a slash.');
+  return `projects/${firestoreProjectId()}/databases/(default)/documents/${path.join('/')}`;
+};
+
+async function firestoreCall<T>(method: string, body: Record<string, unknown>, under: readonly string[] = []): Promise<T> {
+  const response = await fetch(`${docBaseUrl()}${under.length ? `/${encodePath(...under)}` : ''}:${method}`, {
+    method: 'POST',
+    headers: await firestoreHeaders(),
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  const data = (await response.json().catch(() => null)) as unknown;
+  // A streamed answer (batchGet, runQuery) is an array and carries its error in the first item.
+  const error = ((Array.isArray(data) ? data.find((item) => item?.error) : data) as { error?: FirestoreError } | null | undefined)?.error;
+  if (!response.ok || error) {
+    const message = error?.message || `Firestore ${method} failed (HTTP ${response.status})`;
+    if (isFirestoreConflictResponse(response.status, error?.status)) throw new FirestoreConflictError(error?.status || `HTTP ${response.status}`, message);
+    throw new Error(firestorePermissionMessage(message));
+  }
+  return data as T;
+}
+
+// The documents in the order asked for; null for one that does not exist.
+export async function getFirestoreDocuments(paths: string[][], transaction?: string): Promise<Array<Record<string, unknown> | null>> {
+  const names = paths.map(documentName);
+  const answers = await firestoreCall<Array<{ found?: FirestoreDocument }>>('batchGet', { documents: names, ...(transaction ? { transaction } : {}) });
+  const found = new Map(answers.flatMap((item) => (item.found ? [[item.found.name, item.found] as const] : [])));
+  return names.map((name) => (found.has(name) ? toRecord(found.get(name) as FirestoreDocument) : null));
+}
+
+export async function commitFirestoreWrites(writes: FirestoreDocumentWrite[], transaction?: string): Promise<void> {
+  await firestoreCall('commit', { writes: writes.map((write) => buildCommitWrite(write, documentName, toFirestoreValue)), ...(transaction ? { transaction } : {}) });
+}
+
+// work reads through the given function and returns what to write; all of it is saved or none. It runs again when another
+// write got in between, so it must only compute. With nothing to write the transaction is just let go.
+export async function runFirestoreTransaction<T>(
+  work: (get: (paths: string[][]) => Promise<Array<Record<string, unknown> | null>>) => Promise<{ writes: FirestoreDocumentWrite[]; result: T }>,
+): Promise<T> {
+  return retryOnContention(async () => {
+    const { transaction } = await firestoreCall<{ transaction: string }>('beginTransaction', { options: { readWrite: {} } });
+    // An open transaction keeps its documents locked for others until it ends, so it is always ended here.
+    const letGo = () => firestoreCall('rollback', { transaction }).catch(() => undefined);
+    try {
+      const { writes, result } = await work((paths) => getFirestoreDocuments(paths, transaction));
+      if (writes.length) await commitFirestoreWrites(writes, transaction);
+      else await letGo();
+      return result;
+    } catch (error) {
+      await letGo();
+      throw error;
+    }
+  });
+}
+
+// path: the collection, which may sit under a document (siteChatRooms/<room>/messages).
+export async function queryFirestoreOrdered(path: string[], query: FirestoreOrderedQuery): Promise<Array<Record<string, unknown>>> {
+  const rows = await firestoreCall<FirestoreRunQueryResponse>('runQuery', buildOrderedQuery(path[path.length - 1], query), path.slice(0, -1));
+  return rows.flatMap((item) => (item.document ? [toRecord(item.document)] : []));
 }
 
 export async function getFirestoreDocument<T extends Record<string, unknown>>(collection: string, id: string, idToken?: string) {
