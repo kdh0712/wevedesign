@@ -104,7 +104,7 @@ export function ChatRoomScreen({
   return (
     <section
       aria-label={`${listed?.title || title || '현장'} 대화`}
-      className="fixed inset-x-0 top-0 z-30 flex flex-col bg-[#fffdf8]"
+      className="fixed inset-x-0 top-0 z-50 flex flex-col bg-[#fffdf8]"
       style={area ? { top: area.top, height: area.height } : { height: '100dvh' }}
     >
       <header className="flex items-center gap-1 border-b border-[#f1ebe0] px-1" style={{ paddingTop: 'env(safe-area-inset-top)' }}>

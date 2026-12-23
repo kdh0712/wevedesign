@@ -1,7 +1,15 @@
-// Staff phone app service worker (spec docs/superpowers/specs/2026-10-21-staff-push-android-design.md §3).
+// Staff phone app service worker (specs docs/superpowers/specs/2026-10-21-staff-push-android-design.md §3 and
+// 2026-12-23-site-chat-design.md, 'Alerts').
 // Push alerts only: no fetch handler and no cache, so every deploy shows at once, as before.
 const APP_PATH = '/manager-weve-7519/m';
 const FALLBACK = { title: 'WEVE Staff', body: '새 소식이 있어요.', url: `${APP_PATH}?tab=consultations`, tag: 'weve' };
+
+const appWindows = () =>
+  self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((windows) => windows.filter((client) => new URL(client.url).pathname.startsWith(APP_PATH)));
+// The 현장 대화방 an alert is about ('' for any other alert).
+const chatRoomOf = (url) => new URL(url, self.location.origin).searchParams.get('chat') || '';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -13,14 +21,21 @@ self.addEventListener('push', (event) => {
   } catch {
     // Not JSON: show the fallback text.
   }
+  const room = chatRoomOf(message.url);
   event.waitUntil(
-    self.registration.showNotification(message.title, {
-      body: message.body,
-      icon: '/staff-app/icon-192.png',
-      badge: '/staff-app/icon-192.png',
-      tag: message.tag,
-      data: { url: message.url },
-    }),
+    Promise.all([
+      // Always shown, even with the room open: iPhone ends a subscription whose pushes show nothing.
+      self.registration.showNotification(message.title, {
+        body: message.body,
+        icon: '/staff-app/icon-192.png',
+        badge: '/staff-app/icon-192.png',
+        tag: message.tag,
+        renotify: message.renotify === true,
+        data: { url: message.url },
+      }),
+      // An open app reads the new message at once.
+      room ? appWindows().then((windows) => windows.forEach((client) => client.postMessage({ type: 'weve-chat-alert', room }))).catch(() => undefined) : undefined,
+    ]),
   );
 });
 
@@ -29,15 +44,15 @@ self.addEventListener('notificationclick', (event) => {
   const target = new URL((event.notification.data && event.notification.data.url) || FALLBACK.url, self.location.origin);
   // Only this app's own pages are opened.
   const url = target.origin === self.location.origin && target.pathname.startsWith(APP_PATH) ? target.href : `${self.location.origin}${FALLBACK.url}`;
-  // An open app is brought forward and asked to show 상담 (no reload, so a report being written is not lost: the page keeps
-  // its own leave check). With no open app, or if that fails, the app opens at the URL.
+  const room = chatRoomOf(url);
+  // An open app is brought forward and asked to show the 대화방 or 상담 (no reload, so a report being written is not lost: the
+  // page keeps its own leave check). With no open app, or if that fails, the app opens at the URL.
   event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((windows) => {
-        const open = windows.find((client) => new URL(client.url).pathname.startsWith(APP_PATH));
+    appWindows()
+      .then(([open]) => {
         if (!open) return self.clients.openWindow(url);
-        open.postMessage({ type: 'weve-open-consultations' });
+        const tab = new URL(url).searchParams.get('tab');
+        open.postMessage(room ? { type: 'weve-open-chat', room } : { type: tab === 'chat' ? 'weve-open-chat-list' : 'weve-open-consultations' });
         return open.focus();
       })
       .catch(() => self.clients.openWindow(url)),

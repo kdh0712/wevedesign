@@ -87,8 +87,8 @@ and sending marks the room as read for the writer. A new person starts with ever
 - Sent after the answer (`after()`), to every phone with the chat topic on, except the writer's own phones and people who
   turned that room off. Login and account are checked again at each send, as `notifyNewConsultations` does, with `sites`.
 - One alert per room (`tag: chat-<roomId>`) that sounds again for a newer message (`renotify`). Tapping it opens that room.
-  With the app already open, the service worker tells the page instead of reloading it, and leaving a half-written 보고 still
-  asks first. Reading a room clears its alert. An alert always shows, even with the room open: iPhone ends a
+  With the app already open, the service worker tells the page instead of reloading it, and the room opens over whatever is
+  there, so a half-written 보고 stays under it. Going on from the room to its site still asks first. Reading a room clears its alert. An alert always shows, even with the room open: iPhone ends a
   subscription whose pushes show nothing.
 - Failing to alert never changes the saved message.
 - A phone login ends after 30 days and the next one is a new device, so today alerts silently stop once a month. The phone

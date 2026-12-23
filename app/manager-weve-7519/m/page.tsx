@@ -2,6 +2,7 @@
 
 import { ClipboardPlus, LogOut, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
+import type { PushTopic } from '../../lib/push-topics';
 import { visibleMobileTabs, type MobileConsultation, type MobileOverview, type MobileTab } from '../../lib/mobile-overview';
 import type { CustomerEstimateView } from '../../lib/mobile-estimate';
 import type { ProgressUpdateView } from '../../lib/site-progress';
@@ -33,7 +34,8 @@ import {
   type MobileSession,
 } from './mobile-session';
 import { Notice, TabBar } from './mobile-ui';
-import { PushPanel, SERVICE_WORKER_SCOPE, SERVICE_WORKER_URL } from './push-panel';
+import { clearChatAlert, createPhoneAlerts, SERVICE_WORKER_SCOPE, SERVICE_WORKER_URL } from './phone-alerts';
+import { PushPanel } from './push-panel';
 import { LEAVE_RECEIPT_CONFIRM, WorkLineSheet } from './work-line-sheet';
 import { ReportTab } from './report-tab';
 import { ScheduleTab } from './schedule-tab';
@@ -45,6 +47,8 @@ import { TodayTab } from './today-tab';
 
 const RELOAD_AFTER_MS = 5 * 60 * 1000;
 const PULL_TRIGGER_PX = 70;
+// A phone alert is put on screen by the service worker while the page hears of it; it is cleared a moment later.
+const ALERT_SHOWN_MS = 1500;
 // How often the 대화 unread total is read while the app is on screen.
 const CHAT_TOTAL_MS = 60 * 1000;
 const NETWORK_ERROR = '연결이 불안정합니다.';
@@ -220,7 +224,7 @@ export default function StaffAppPage() {
   }, [phase, loadOverview]);
 
   // The push alert service worker (alerts only, no cache). Registering again is harmless; a failure only shows in the
-  // 새 상담 알림 panel, which registers again when alerts are turned on.
+  // alert panels, which register again when alerts are turned on.
   useEffect(() => {
     if (phase !== 'ready' || !('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: SERVICE_WORKER_SCOPE }).catch(() => undefined);
@@ -250,16 +254,34 @@ export default function StaffAppPage() {
     });
   }, [user]);
 
-  // A tapped 새 상담 alert opens /manager-weve-7519/m?tab=consultations: go to 상담 once, then drop the parameter. The
-  // history state is passed on unchanged so the back guard and Next's own entries stay as they are.
+  // 새 상담 and 대화 alerts on this phone. After a new login (every 30 days) the ones that were on are turned on again.
+  const userId = user?.id || '';
+  const alerts = useMemo(
+    () => createPhoneAlerts({ request: authedFetch, credentials: () => mobile?.deviceCredentials() ?? null, userId, storage: safeLocalStorage() }),
+    [authedFetch, mobile, userId],
+  );
+  useEffect(() => {
+    if (phase !== 'ready' || !userId) return;
+    const allowed = tabs.filter((item): item is PushTopic & MobileTab => item === 'consultations' || item === 'chat');
+    void alerts.keepOn(allowed);
+  }, [phase, userId, tabs, alerts]);
+
+  // A tapped alert opens /manager-weve-7519/m?tab=consultations, ?tab=chat or ?chat=<room>: go there once, then drop the
+  // parameter. The history state is passed on unchanged so the back guard and Next's own entries stay as they are.
   const deepLinkReadRef = useRef(false);
   useEffect(() => {
     if (phase !== 'ready' || tabs.length === 0 || deepLinkReadRef.current) return;
     deepLinkReadRef.current = true;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tab') !== 'consultations') return;
-    if (tabs.includes('consultations')) setTab('consultations');
+    const linkedRoom = params.get('chat');
+    const linkedTab = linkedRoom ? 'chat' : tabs.find((item) => item === params.get('tab') && (item === 'consultations' || item === 'chat'));
+    if (!linkedRoom && !params.has('tab')) return;
+    if (linkedTab && tabs.includes(linkedTab)) {
+      setTab(linkedTab);
+      if (linkedRoom) setChatRoomId(linkedRoom);
+    }
     params.delete('tab');
+    params.delete('chat');
     const query = params.toString();
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   }, [phase, tabs]);
@@ -281,7 +303,7 @@ export default function StaffAppPage() {
   // The Android back button closes the top level (estimate or 실측, then site detail) instead of the app (see createBackGuard). A
   // detail opened from 오늘 or 일정 goes back to that tab; the on-screen "현장 목록" button still goes to the site list.
   const detailOpen = phase === 'ready' && tab === 'sites' && Boolean(siteId && overview?.sites.some((site) => site.id === siteId));
-  // The receipt sheet sits on top of everything, so it is the first level back closes.
+  // The top level is closed first: a photo of a 대화방, the room (a tapped alert can open it over anything), the receipt sheet.
   const levelOpen = siteView === 'measure' || (siteView === 'estimate' && Boolean(overview?.canViewEstimates));
   const backDepth = (detailOpen ? (levelOpen ? 2 : 1) : 0) + (receiptOpen ? 1 : 0) + (chatRoomId ? 1 : 0) + (chatPhotos ? 1 : 0);
   const receiptOpenRef = useRef(receiptOpen);
@@ -296,6 +318,14 @@ export default function StaffAppPage() {
     backGuardRef.current = guard;
     const onPopState = () => {
       if (!guard.onPopState()) return;
+      if (chatLevelRef.current.photos) {
+        setChatPhotos(null);
+        return;
+      }
+      if (chatLevelRef.current.room) {
+        setChatRoomId(null);
+        return;
+      }
       if (receiptOpenRef.current) {
         // While photos go up the sheet stays; with unsaved input it asks first. Staying takes the history entry back.
         const { busy, dirty } = receiptStateRef.current;
@@ -304,14 +334,6 @@ export default function StaffAppPage() {
           return;
         }
         setReceiptOpen(false);
-        return;
-      }
-      if (chatLevelRef.current.photos) {
-        setChatPhotos(null);
-        return;
-      }
-      if (chatLevelRef.current.room) {
-        setChatRoomId(null);
         return;
       }
       if (siteViewRef.current !== 'detail') {
@@ -358,16 +380,31 @@ export default function StaffAppPage() {
     window.scrollTo({ top: 0 });
   };
 
-  // A 새 상담 alert tapped while the app is open: the service worker asks for 상담 instead of reloading the page, so the
-  // usual tab change (and its check before leaving a report being written) applies.
-  const openConsultationsRef = useRef<() => void>(() => undefined);
-  openConsultationsRef.current = () => {
-    if (tabs.includes('consultations')) changeTab('consultations');
+  // Alerts while the app is open: the service worker tells the page instead of reloading it, so the usual tab change (and its
+  // check before leaving a report being written) applies. A 대화방 opens over what is there, which loses nothing.
+  const onAlertRef = useRef<(message: { type?: unknown; room?: unknown }) => void>(() => undefined);
+  onAlertRef.current = ({ type, room }) => {
+    const goTo = type === 'weve-open-consultations' ? 'consultations' : type === 'weve-open-chat-list' ? 'chat' : null;
+    if (goTo && tabs.includes(goTo)) {
+      setChatPhotos(null);
+      setChatRoomId(null);
+      changeTab(goTo);
+    }
+    if (typeof room !== 'string' || !tabs.includes('chat')) return;
+    if (type === 'weve-open-chat') {
+      setMenuOpen(false);
+      setChatPhotos(null);
+      setChatRoomId(room);
+    }
+    if (type === 'weve-chat-alert') {
+      chat.alertArrived(room);
+      if (room === chatRoomId && !document.hidden) window.setTimeout(() => void clearChatAlert(room), ALERT_SHOWN_MS);
+    }
   };
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (event: MessageEvent) => {
-      if ((event.data as { type?: unknown } | null)?.type === 'weve-open-consultations') openConsultationsRef.current();
+      if (typeof event.data === 'object' && event.data !== null) onAlertRef.current(event.data as { type?: unknown; room?: unknown });
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
@@ -407,6 +444,16 @@ export default function StaffAppPage() {
       document.removeEventListener('visibilitychange', load);
     };
   }, [chat, chatOn]);
+  // Reading a room clears its alert.
+  useEffect(() => {
+    if (!chatOn || !chatRoomId) return;
+    const clear = () => {
+      if (!document.hidden) void clearChatAlert(chatRoomId);
+    };
+    clear();
+    document.addEventListener('visibilitychange', clear);
+    return () => document.removeEventListener('visibilitychange', clear);
+  }, [chatOn, chatRoomId]);
   const closeChatPhotos = useCallback(() => setChatPhotos(null), []);
   const receiptApi = useMemo(() => createReceiptApi(authedFetch), [authedFetch]);
   const workLineApi = useMemo(() => createPhoneWorkLineApi(authedFetch), [authedFetch]);
@@ -463,6 +510,7 @@ export default function StaffAppPage() {
     }
     if (!window.confirm(chat.hasUnsent() ? '보내지 못한 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?' : '이 휴대폰에서 로그아웃할까요?')) return;
     setMenuOpen(false);
+    alerts.forget();
     await mobile.logout();
     signedOut('');
   };
@@ -574,7 +622,7 @@ export default function StaffAppPage() {
                 onOpenChat={setChatRoomId}
               />
             )}
-            {tab === 'chat' && <ChatTab client={chat} sites={overview.sites} onOpen={setChatRoomId} />}
+            {tab === 'chat' && <ChatTab client={chat} sites={overview.sites} onOpen={setChatRoomId} alerts={<PushPanel key="chat" alerts={alerts} topic="chat" />} />}
             {tab === 'report' && (
               <ReportTab
                 sites={overview.sites}
@@ -593,7 +641,7 @@ export default function StaffAppPage() {
                 consultations={overview.consultations || []}
                 nowMs={nowMs}
                 onSave={saveConsultation}
-                pushPanel={<PushPanel request={authedFetch} credentials={() => mobile?.deviceCredentials() ?? null} />}
+                pushPanel={<PushPanel key="consultations" alerts={alerts} topic="consultations" />}
               />
             )}
           </>
@@ -618,10 +666,13 @@ export default function StaffAppPage() {
           role={user?.role || 'staff'}
           onBack={() => setChatRoomId(null)}
           onOpenSite={
-            overview?.sites.some((site) => site.id === chatRoomId)
+            // Not over the receipt sheet, which would stay on top of the site.
+            !receiptOpen && overview?.sites.some((site) => site.id === chatRoomId)
               ? () => {
+                  const here = tab === 'sites' && siteId === chatRoomId;
+                  if (!here && !leaveReportOk()) return;
                   setChatRoomId(null);
-                  if (tab !== 'sites' || siteId !== chatRoomId) openSite(chatRoomId);
+                  if (!here) openSite(chatRoomId);
                 }
               : undefined
           }

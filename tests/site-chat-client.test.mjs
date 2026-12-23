@@ -441,3 +441,23 @@ test('after a logout nothing more is sent', async () => {
   await flush();
   assert.deepEqual(server.calls.filter((call) => call.startsWith('send')), []);
 });
+
+test('a phone alert makes the open room read at once, and never opens a room by itself', async () => {
+  const { client, server, land, advance } = setup();
+  await client.loadRooms();
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  await advance(1000);
+  land('pOther');
+  client.alertArrived('s1');
+  await flush();
+  assert.equal(room.getState().messages.at(-1).no, 4, 'without waiting for the next 5 seconds');
+  room.leave();
+  server.calls.length = 0;
+  land('pOther');
+  client.alertArrived('s1');
+  client.alertArrived('s2');
+  await flush();
+  assert.deepEqual([...new Set(server.calls)], ['summary']);
+});

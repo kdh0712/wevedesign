@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUSH_PANEL_TEXT, isIosUserAgent, pushPanelState, urlBase64ToBytes } from '../app/manager-weve-7519/m/push-state.ts';
+import { PUSH_PANEL_TEXT, isIosUserAgent, pushPanelState, pushPanelText, urlBase64ToBytes } from '../app/manager-weve-7519/m/push-state.ts';
 
 const base = { configured: true, supported: true, isIos: false, standalone: true, permission: 'default', subscribed: false };
 
@@ -31,4 +31,13 @@ test('iPhone and iPad user agents', () => {
 test('the public key turns into the bytes the browser wants', () => {
   assert.deepEqual([...urlBase64ToBytes('AQID')], [1, 2, 3]);
   assert.deepEqual([...urlBase64ToBytes('-_8')], [251, 255]);
+});
+
+test('alerts that stopped by themselves say so', () => {
+  assert.match(pushPanelText('chat', 'off', true), /꺼졌어요/);
+  assert.doesNotMatch(pushPanelText('chat', 'off', false), /꺼졌어요/);
+  assert.equal(pushPanelText('consultations', 'off', false), PUSH_PANEL_TEXT.off);
+  assert.equal(pushPanelText('chat', 'denied', true), PUSH_PANEL_TEXT.denied);
+  // The lock screen shows the talk, so turning it on says so first.
+  assert.match(pushPanelText('chat', 'off', false), /잠긴 화면/);
 });

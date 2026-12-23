@@ -356,6 +356,9 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
         if (wasIdle) void refresh();
       },
       // The totals say something changed somewhere. A room in use finds out by itself.
+      alerted() {
+        if (listening()) void refresh();
+      },
       somethingChanged() {
         if (listening() && timer === null && !syncing) void refresh();
       },
@@ -460,9 +463,10 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
         else item.paused();
       }
     },
-    // A phone alert arrived while the app is open.
-    alertArrived() {
+    // A phone alert about this room arrived while the app is open.
+    alertArrived(id: string) {
       void loadRooms();
+      rooms.get(id)?.alerted();
     },
     // After an end(): React runs an effect's cleanup and the effect again on the same client while developing.
     start() {

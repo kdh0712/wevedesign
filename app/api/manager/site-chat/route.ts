@@ -13,6 +13,7 @@ import { deleteChatPhotos, isProgressPhotoStoreConfigured, signChatPhotos, uploa
 import { PHOTO_STORE_MISSING_MESSAGE, PHOTO_STORE_PERMISSION_MESSAGE, isStoragePermissionError, storageErrorSummary } from '../_progress-photos';
 import { checkPhotoUpload, parsePhotoSize } from '../_progress-request';
 import { isProgressStoreReady } from '../_progress-store';
+import { notifyChatMessage } from '../_push';
 import { requireManager } from '../_session';
 import { chatStore, chatViewer } from '../_site-chat';
 import { ChatError, ROOM_CLOSED } from '../_site-chat-core';
@@ -119,7 +120,12 @@ export async function POST(request: Request) {
     const site = await siteOf(parsed.room);
     if (site === undefined || site?.trashed) return fail(ROOM_CLOSED, 409);
     const { id, text, photos } = parsed;
-    const sent = await chatStore.send(viewer, parsed.room, { id, text, photos }, site?.title ?? ALL_ROOM_TITLE);
+    const roomTitle = site?.title ?? ALL_ROOM_TITLE;
+    const sent = await chatStore.send(viewer, parsed.room, { id, text, photos }, roomTitle);
+    // After the answer, and once: a message sent again after a lost answer has already sounded.
+    if (!sent.already) {
+      after(() => notifyChatMessage({ roomId: parsed.room, roomTitle, by: viewer.person, byName: viewer.name, text, photoCount: photos.length }));
+    }
     return json({ message: (await withPhotos([sent.message]))[0] });
   } catch (error) {
     if (error instanceof ChatError) return fail(error.message, error.status);

@@ -1,4 +1,5 @@
-import { PUSH_SUBSCRIPTIONS_COLLECTION, pushSubscriptionId } from '../../lib/push-rules';
+import { PUSH_SUBSCRIPTIONS_COLLECTION, pushSubscriptionId, subscriptionTopics } from '../../lib/push-rules';
+import type { PushTopic } from '../../lib/push-topics';
 import type { MobileDeviceRecord } from './_mobile-device-rules';
 import { deleteFirestoreDocument, getFirestoreDocument, listFirestoreCollection, patchFirestoreFields } from './firestore';
 
@@ -13,14 +14,18 @@ export type PushSubscriptionRecord = {
   endpoint: string;
   p256dh: string;
   auth: string;
+  // Which alerts this phone turned on (subscriptionTopics); absent on records from before 대화.
+  topics?: Partial<Record<PushTopic, boolean>>;
   createdAt: string;
   updatedAt: string;
   lastSentAt?: string;
 };
 
+// Turns one kind of alert on; the other kind stays as it was.
 export async function savePushSubscription(
   device: Pick<MobileDeviceRecord, '_id' | 'userId' | 'loginId'>,
   subscription: { endpoint: string; p256dh: string; auth: string },
+  topic: PushTopic,
   nowIso: string,
 ): Promise<void> {
   const id = pushSubscriptionId(device._id);
@@ -32,13 +37,23 @@ export async function savePushSubscription(
     endpoint: subscription.endpoint,
     p256dh: subscription.p256dh,
     auth: subscription.auth,
+    topics: { ...(existing ? subscriptionTopics(existing) : { consultations: false, chat: false }), [topic]: true },
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
   });
 }
 
-export async function hasPushSubscription(deviceId: string): Promise<boolean> {
-  return Boolean(await getFirestoreDocument(PUSH_SUBSCRIPTIONS_COLLECTION, pushSubscriptionId(deviceId)));
+export async function getPushTopics(deviceId: string): Promise<Record<PushTopic, boolean>> {
+  const existing = await getPushSubscription(deviceId);
+  return existing ? subscriptionTopics(existing) : { consultations: false, chat: false };
+}
+
+// Turns one kind off. The subscription itself goes with the last kind. Returns what is still on.
+export async function removePushTopic(deviceId: string, topic: PushTopic): Promise<Record<PushTopic, boolean>> {
+  const left = { ...(await getPushTopics(deviceId)), [topic]: false };
+  if (!left.consultations && !left.chat) await deletePushSubscription(deviceId);
+  else await patchFirestoreFields(PUSH_SUBSCRIPTIONS_COLLECTION, pushSubscriptionId(deviceId), { topics: left }, { precondition: { exists: true } });
+  return left;
 }
 
 export async function getPushSubscription(deviceId: string): Promise<PushSubscriptionRecord | null> {
