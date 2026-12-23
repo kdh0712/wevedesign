@@ -127,7 +127,7 @@ console, is that no wildcard rule allows them. The rules are not in this reposit
 - Queries order by `no` or by `rev` alone, so no composite index is needed.
 - The site's name is copied into the index at each send and when the site is renamed. Moving a site to the 휴지통 or back sets
   `hidden` on the index line and the room and raises `rev`, so an open room notices. If that copy fails the site change still
-  stands, and it is put right when the list is opened. Sending always checks the site itself: a room in the 휴지통 refuses.
+  stands, and it is put right when the room is next opened. Sending always checks the site itself: a room in the 휴지통 refuses.
 - Permanently deleting a site deletes its room, messages, photos and index line. Otherwise messages are kept without a time
   limit *(my call)*.
 - Photos: the private progress bucket, new folder `chat/`, shrunk in the browser as for 보고, one upload per photo, signed URLs.
@@ -162,7 +162,7 @@ a company's site and console. Moving to Pro settles both; it is the 대표's dec
 ## API
 
 `/api/manager/site-chat`, every call `requireManager` with `sites`, `Cache-Control: no-store`, 503 without the service account.
-`GET ?summary=1` (list and totals), `GET ?room=<id>` with `before` (older messages), and `POST` `sync` (what changed since `rev`,
+`GET ?totals=1`, `GET ?summary=1` (the list), `GET ?room=<id>` with `before` (older messages), and `POST` `sync` (what changed since `rev`,
 and what I have read), `send`, `delete`, `mute`, `uploadPhoto`. The PC's totals come with `/api/manager/notifications`. Rules and
 parsing are pure functions in `app/lib/site-chat.ts` with Node tests; the route stays thin, like `site-notes`. Message text is
 never logged.
