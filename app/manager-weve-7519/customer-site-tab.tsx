@@ -226,16 +226,21 @@ export function CustomerSiteTab({
     [customers, sites, query, activeFolder],
   );
 
+  // The lists around these rows need grid-cols-1 (minmax(0, 1fr)): without it one long name or address widens every row and
+  // pushes the buttons off the panel instead of being cut short.
   const siteRow = (site: Site, showCustomer: boolean) => {
     const selected = selection.mode === 'edit' && selection.siteId === site._id;
+    const title = site.title || '현장명 없음';
+    const customerLine = showCustomer ? ` · ${site.customerName || '고객명 없음'} · ${site.customerPhone || '연락처 없음'}` : '';
+    const addressLine = [site.siteType, site.address].filter(Boolean).join(' · ') || '주소 없음';
     return (
       <li key={site._id} className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2.5 ${selected ? 'border-[#273541] bg-[#f3f6f8]' : 'border-[#e3e8eb] bg-white'}`}>
         <button type="button" onClick={() => openSite(site._id)} className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-sm font-semibold text-[#171512]">
-            {site.title || '현장명 없음'}
-            {showCustomer && <span className="font-normal text-[#4d5d66]"> · {site.customerName || '고객명 없음'} · {site.customerPhone || '연락처 없음'}</span>}
+          <span title={title + customerLine} className="block truncate text-sm font-semibold text-[#171512]">
+            {title}
+            {customerLine && <span className="font-normal text-[#4d5d66]">{customerLine}</span>}
           </span>
-          <span className="mt-0.5 block truncate text-xs text-[#60717d]">{[site.siteType, site.address].filter(Boolean).join(' · ') || '주소 없음'}</span>
+          <span title={addressLine} className="mt-0.5 block truncate text-xs text-[#60717d]">{addressLine}</span>
         </button>
         <span className="flex shrink-0 items-center gap-2">
           <span className={`inline-flex min-w-16 justify-center rounded-full px-2.5 py-1 text-xs font-bold ${statusBadgeClass(site.status || '상담중')}`}>{site.status || '상담중'}</span>
@@ -341,14 +346,14 @@ export function CustomerSiteTab({
                     {sites.length === 0 ? '등록된 현장이 없습니다.' : '조건에 맞는 현장이 없습니다.'}
                   </p>
                 ) : (
-                  <ul className="grid gap-2">{filteredSites.map((site) => siteRow(site, true))}</ul>
+                  <ul className="grid grid-cols-1 gap-2">{filteredSites.map((site) => siteRow(site, true))}</ul>
                 )
               ) : groups.length === 0 ? (
                 <p className="rounded-md border border-dashed border-[#d5dde2] px-3 py-6 text-center text-sm text-[#60717d]">조건에 맞는 고객이 없습니다.</p>
               ) : (
-                <ul className="grid gap-3">
+                <ul className="grid grid-cols-1 gap-3">
                   {groups.map((group) => (
-                    <li key={group.customer?._id || 'unlinked'} className="grid gap-2 rounded-lg border border-[#d5dde2] p-3">
+                    <li key={group.customer?._id || 'unlinked'} className="grid grid-cols-1 gap-2 rounded-lg border border-[#d5dde2] p-3">
                       {group.customer ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm">
@@ -378,7 +383,7 @@ export function CustomerSiteTab({
                       ) : (
                         <p className="text-sm font-semibold text-[#4d5d66]">고객 연결 없음</p>
                       )}
-                      {group.sites.length > 0 && <ul className="grid gap-2">{group.sites.map((site) => siteRow(site, false))}</ul>}
+                      {group.sites.length > 0 && <ul className="grid grid-cols-1 gap-2">{group.sites.map((site) => siteRow(site, false))}</ul>}
                     </li>
                   ))}
                 </ul>
