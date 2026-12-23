@@ -25,6 +25,9 @@ export function progressLockedMessage(retryAfterSeconds: number): string {
   return `확인 시도가 너무 많습니다. ${wait} 뒤에 다시 시도해 주세요.`;
 }
 
+// The most record ids one 읽음 report may carry (the page sends the newest ones it shows).
+export const MAX_SEEN_IDS = 200;
+
 // Link codes are base64url (letters, digits, "-" and "_"). Anything else cannot be a code, so it is never looked up.
 export function isProgressCodeShape(code: string): boolean {
   return /^[A-Za-z0-9_-]{1,128}$/.test(code);

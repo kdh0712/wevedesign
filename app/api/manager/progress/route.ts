@@ -44,6 +44,7 @@ import {
 import { requireManager } from '../_session';
 import { hasAnyPermission } from '../../../lib/manager-permissions';
 import { isProgressLocked } from '../../progress/_access';
+import { lastCustomerVisit } from '../../progress/_seen';
 
 // Posting a record (and its photos) opens from the 대시보드's 일일 보고서, so it needs dashboard as well as sites.
 const POST_NEEDS_DASHBOARD = '진행 기록을 올리려면 업무 현황(대시보드)과 현장 관리 권한이 모두 필요합니다.';
@@ -86,9 +87,9 @@ function linkOf(site: ProgressSite) {
     url: code ? `${base}/progress/${code}` : '',
     createdAt: typeof site.progressCodeCreatedAt === 'string' ? site.progressCodeCreatedAt : '',
     // For staff only (the code is never in these): whether wrong numbers locked the link, until when, and the last
-    // time the customer got in. Only "새 링크로 바꾸기" clears a lock.
+    // time the customer had the page open. Only "새 링크로 바꾸기" clears a lock.
     lockedUntil: isProgressLocked(site.progressAccess) ? String(site.progressAccess?.lockedUntil || '') : '',
-    lastOkAt: typeof site.progressAccess?.lastOkAt === 'string' ? site.progressAccess.lastOkAt : '',
+    lastVisitAt: lastCustomerVisit(site),
   };
 }
 
@@ -325,7 +326,7 @@ async function createUpdate(body: Record<string, unknown>, by: string) {
   // which must see the link as it is after this step.
   const { site, link } = await ensureLinkOnUpload(siteId, found);
 
-  const saved = await saveProgressUpdate({ siteId, reportDate, designer, workDetail, photos, createdAt: new Date().toISOString(), createdBy: by, notifyLog: [] });
+  const saved = await saveProgressUpdate({ siteId, reportDate, designer, workDetail, photos, createdAt: new Date().toISOString(), createdBy: by, notifyLog: [], customerSeenAt: '' });
   // The record is already saved, so nothing below may turn this into an error response (the browser would retry and post it
   // twice): photo signing never throws (jsonWithUpdate), and a send that cannot start is logged like a send that failed.
   if (!notify) return jsonWithUpdate(saved, { link });

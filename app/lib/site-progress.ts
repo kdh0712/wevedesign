@@ -58,6 +58,9 @@ export type ProgressUpdate = {
   createdAt: string;
   createdBy?: string;
   notifyLog?: NotifyLogEntry[];
+  // 읽음 표시: the first time the customer had this record on the screen, '' while they have not. Missing on records posted
+  // before this was tracked. For staff only; the customer view never carries it.
+  customerSeenAt?: string;
 };
 
 // A progress record as the manager screen receives it: the same record with signed photo URLs instead of pathnames.

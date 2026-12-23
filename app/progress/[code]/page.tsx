@@ -96,7 +96,7 @@ export default async function ProgressPage({
     });
     return (
       <ProgressShell>
-        <ProgressView view={view} syncHash />
+        <ProgressView view={view} syncHash seenCode={code} />
       </ProgressShell>
     );
   } catch (error) {

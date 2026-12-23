@@ -9,6 +9,7 @@ import {
   deleteFirestoreDocument,
   getFirestoreDocument,
   getFirestoreDocumentWithVersion,
+  isFirestoreConflictError,
   officeFirestoreCollections,
   patchFirestoreFields,
   queryFirestoreCollectionByField,
@@ -32,6 +33,7 @@ export type ProgressSite = {
   progressEnabled?: boolean;
   progressCodeCreatedAt?: string;
   progressAccess?: ProgressAccessState;
+  progressLastVisitAt?: string;
   [key: string]: unknown;
 };
 
@@ -40,6 +42,7 @@ export type ProgressSiteFields = Partial<{
   progressEnabled: boolean;
   progressCodeCreatedAt: string;
   progressAccess: ProgressAccessState;
+  progressLastVisitAt: string;
 }>;
 
 // The office sites live in Firestore only in Firestore mode; with the Sanity data source there is nothing to read.
@@ -108,6 +111,8 @@ function toProgressUpdate(record: Record<string, unknown>): ProgressUpdate {
     notifyLog: (Array.isArray(record.notifyLog) ? record.notifyLog : [])
       .map(toNotifyLogEntry)
       .filter((entry): entry is NotifyLogEntry => entry !== null),
+    // Kept missing when it is missing: that record was posted before 읽음 was tracked.
+    ...(typeof record.customerSeenAt === 'string' ? { customerSeenAt: record.customerSeenAt } : {}),
   };
 }
 
@@ -138,6 +143,15 @@ export async function saveProgressUpdate(update: Omit<ProgressUpdate, '_id'> & {
 export async function saveProgressNotifyLog(id: string, notifyLog: NotifyLogEntry[]): Promise<ProgressUpdate> {
   const saved = await patchFirestoreFields(SITE_PROGRESS_COLLECTION, id, { notifyLog }, { precondition: { exists: true } });
   return toProgressUpdate(saved);
+}
+
+// 읽음 표시: only customerSeenAt is written, and only while the record exists. One deleted a moment ago has nothing left to mark.
+export async function markProgressUpdateSeen(id: string, at: string): Promise<void> {
+  try {
+    await patchFirestoreFields(SITE_PROGRESS_COLLECTION, id, { customerSeenAt: at }, { precondition: { exists: true } });
+  } catch (error) {
+    if (!isFirestoreConflictError(error)) throw error;
+  }
 }
 
 export async function deleteProgressUpdate(id: string): Promise<void> {

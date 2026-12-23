@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Send, Trash2, UploadCloud } from 'lucide-react';
+import { Check, CheckCheck, Loader2, Send, Trash2, UploadCloud } from 'lucide-react';
 import { jpegFileName, resizeImageFile } from '../lib/resize-image';
 import type { ProgressUpdateView } from '../lib/site-progress';
 import {
@@ -11,6 +11,7 @@ import {
   createProgressApi,
   customerPostPhotos,
   customerPostText,
+  customerSeenBadge,
   defaultPostToCustomer,
   errorText,
   formatReportDay,
@@ -392,6 +393,7 @@ export function DailyReportProgress({
                   const status = notifyStatus(update);
                   const failedReason = status === 'failed' ? lastNotifyError(update) : '';
                   const rowBusy = rowBusyId === update._id;
+                  const seen = customerSeenBadge(update);
                   return (
                     <li
                       key={update._id}
@@ -402,6 +404,15 @@ export function DailyReportProgress({
                           {formatReportDay(update.reportDate)}
                           <span className="text-xs font-semibold text-[#60717d]">사진 {update.photos.length}장</span>
                           <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_CLASS[status]}`}>알림 {NOTIFY_STATUS_LABEL[status]}</span>
+                          {seen && (
+                            <span
+                              title={seen.title}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${seen.seen ? 'bg-[#eaf6f8] text-[#1f6f7f]' : 'bg-[#fff5d9] text-[#8b6420]'}`}
+                            >
+                              {seen.seen && <CheckCheck size={13} aria-hidden="true" />}
+                              {seen.text}
+                            </span>
+                          )}
                         </p>
                         <p className="mt-1 truncate text-xs text-[#4d5d66]">{memoPreview(update.workDetail) || '메모 없음'}</p>
                         {failedReason && <p className="mt-1 text-xs text-red-600">{failedReason}</p>}

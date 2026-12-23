@@ -35,6 +35,7 @@
 | `photos` | `[{ id, pathname, width, height }]` (올린 순서 유지). `pathname`은 Storage 안의 위치이고, 주소(URL)는 저장하지 않는다 |
 | `createdAt`, `createdBy` | 올린 시각, 올린 계정 |
 | `notifyLog` | `[{ sentAt, ok, error?, by }]` 알림톡 발송 기록 |
+| `customerSeenAt` | 고객이 처음 본 시각 (2026-12-23 추가, `2026-12-23-progress-seen-design.md`) |
 
 ### 현장 정보 추가 필드 (`officeSites`)
 

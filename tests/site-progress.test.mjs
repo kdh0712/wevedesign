@@ -86,13 +86,13 @@ const signedPhoto = (n, overrides = {}) => ({
 test('buildCustomerProgressView drops prices, vendors and memos', () => {
   const view = buildCustomerProgressView({
     site: { title: '용호마을 24평', customerName: '홍길동', customerPhone: '010-1111-2222' },
-    updates: [{ _id: 'u1', siteId: 's', reportDate: '2026-10-05', designer: '김동호 실장', workDetail: '철거 완료', photos: [signedPhoto(1)], createdAt: 'x', createdBy: 'staff-login', notifyLog: [{ sentAt: 'x', ok: true, by: 'staff-login' }] }],
+    updates: [{ _id: 'u1', siteId: 's', reportDate: '2026-10-05', designer: '김동호 실장', workDetail: '철거 완료', photos: [signedPhoto(1)], createdAt: 'x', createdBy: 'staff-login', notifyLog: [{ sentAt: 'x', ok: true, by: 'staff-login' }], customerSeenAt: '2026-12-23T05:10:00.000Z' }],
     estimates: [{ versionType: 'final', updatedAt: '2026-10-01', linesJson: '[{"customerUnitPrice":900000}]',
       scheduleJson: JSON.stringify([{ id: '1', name: '철거', startDate: '2026-10-01', endDate: '2026-10-02', durationDays: 2, progress: 0, vendorName: '거래처', vendorPhone: '010-9999-9999', memo: '내부 메모' }]) }],
     today: '2026-10-05',
   });
   const text = JSON.stringify(view);
-  for (const banned of ['900000', '거래처', '010-9999-9999', '내부 메모', '010-1111-2222', 'customerUnitPrice', 'customerPhone', 'staff-login', 'notifyLog', 'pathname']) {
+  for (const banned of ['900000', '거래처', '010-9999-9999', '내부 메모', '010-1111-2222', 'customerUnitPrice', 'customerPhone', 'staff-login', 'notifyLog', 'customerSeenAt', 'pathname']) {
     assert.ok(!text.includes(banned), banned);
   }
   assert.equal(view.contactPhone, '031-381-0489');

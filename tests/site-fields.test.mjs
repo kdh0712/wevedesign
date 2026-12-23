@@ -12,13 +12,14 @@ const full = () => ({
   progressEnabled: true,
   progressCodeCreatedAt: '2026-10-17T00:00:00.000Z',
   progressAccess: { failedCount: 2, lockedUntil: '' },
+  progressLastVisitAt: '2026-12-23T05:10:00.000Z',
 });
 
-test('the server-owned site fields are exactly the four progress fields', () => {
-  assert.deepEqual([...SERVER_OWNED_SITE_FIELDS].sort(), ['progressAccess', 'progressCode', 'progressCodeCreatedAt', 'progressEnabled']);
+test('the server-owned site fields are exactly the five progress fields', () => {
+  assert.deepEqual([...SERVER_OWNED_SITE_FIELDS].sort(), ['progressAccess', 'progressCode', 'progressCodeCreatedAt', 'progressEnabled', 'progressLastVisitAt']);
 });
 
-test('stripServerOwnedSiteFields removes the four fields and keeps everything else', () => {
+test('stripServerOwnedSiteFields removes the five fields and keeps everything else', () => {
   assert.deepEqual(stripServerOwnedSiteFields(full()), {
     _id: 'site-1',
     title: '테스트 현장',
@@ -53,7 +54,7 @@ test('stripServerOwnedSiteFields does not touch similarly named fields', () => {
 
 const answer = { status: 'skipped', by: 'customer', at: '2026-10-23T05:00:00.000Z' };
 
-test('the protected site fields are the four progress fields, the 유입 경로 answer, the two alimtalk times, the 매출 기준 버전 and the 공사 시작 자동 변경 date', () => {
+test('the protected site fields are the five progress fields, the 유입 경로 answer, the two alimtalk times, the 매출 기준 버전 and the 공사 시작 자동 변경 date', () => {
   assert.deepEqual([...PROTECTED_SITE_FIELDS].sort(), [
     'acquisition',
     'autoStartedFor',
@@ -63,6 +64,7 @@ test('the protected site fields are the four progress fields, the 유입 경로 
     'progressCodeCreatedAt',
     'progressEnabled',
     'progressIntroAlimtalkSentAt',
+    'progressLastVisitAt',
     'salesEstimateId',
   ]);
 });
