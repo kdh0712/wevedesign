@@ -37,8 +37,8 @@ export const PUSH_TOPIC_NAME: Record<PushTopic, string> = { consultations: '새 
 // back on).
 export function pushPanelText(topic: PushTopic, state: PushPanelState, lost: boolean): string {
   if (state === 'off' && lost) return '알림이 꺼졌어요. 다시 켜 주세요.';
-  if (topic === 'chat' && state === 'off') return '새 메시지가 오면 이 휴대폰으로 알려 드려요. 잠긴 화면에도 메시지 내용이 보여요.';
-  if (topic === 'chat' && state === 'on') return '새 메시지가 오면 알려 드려요. 대화방마다 끌 수 있어요.';
+  if (topic === 'chat' && state === 'off') return '새 메시지가 오거나 내 할 일이 생기면 이 휴대폰으로 알려 드려요. 잠긴 화면에도 메시지 내용이 보여요.';
+  if (topic === 'chat' && state === 'on') return '새 메시지가 오거나 내 할 일이 생기면 알려 드려요. 대화방마다 끌 수 있어요.';
   return PUSH_PANEL_TEXT[state];
 }
 

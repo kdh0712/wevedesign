@@ -15,7 +15,7 @@ becomes one of them in two taps, the person who has to do it is told, and sees i
 - The message then says '할 일로 보냄' / '현장 기록에 남김' for everyone, so two people do not send it twice.
 - One message per room can be pinned; it stays above the talk until someone unpins it or pins another. Everyone may do both.
 - 할 일 on the PC site screen and the phone site detail also get a 담당자, on adding and later.
-- 오늘 on the phone lists **내 할 일** of every site, with a tick.
+- 오늘 on the phone lists **내 할 일** of every site, with a tick. That includes finished sites (완료, 보류), which the phone's site list leaves out.
 - The 담당자 gets a phone alert through the 대화 alerts they already turned on. Not when they gave it to themselves. A muted room does
   not stop it: it is meant for one person.
 

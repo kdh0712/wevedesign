@@ -147,6 +147,7 @@ export function countOpenTodos(records: Array<Record<string, unknown>>): Record<
 
 // ---- 내 할 일 on 오늘 ----
 
+// The sites a 할 일 may be shown for: not those in the 휴지통.
 type TodoSites = ReadonlyArray<{ id: string; title: string }>;
 
 function mine(notes: readonly SiteNote[], person: string, sites: TodoSites): MobileTodo[] {
@@ -157,7 +158,7 @@ function mine(notes: readonly SiteNote[], person: string, sites: TodoSites): Mob
     return [{ id, siteId, siteTitle, text, createdAt, byName: createdByName, ...(fromName ? { fromName } : {}) }];
   });
 }
-// sites: the ones a 할 일 may be shown for (not those in the 휴지통).
+
 const newestFirst = (a: MobileTodo, b: MobileTodo) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
 
 export const myOpenTodos = (records: Array<Record<string, unknown>>, person: string, sites: TodoSites): MobileTodo[] =>
