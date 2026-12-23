@@ -162,7 +162,7 @@ a company's site and console. Moving to Pro settles both; it is the 대표's dec
 ## API
 
 `/api/manager/site-chat`, every call `requireManager` with `sites`, `Cache-Control: no-store`, 503 without the service account.
-`GET ?totals=1`, `GET ?summary=1` (the list), `GET ?room=<id>` with `before` (older messages), and `POST` `sync` (what changed since `rev`,
+`GET ?summary=1` (list and totals), `GET ?room=<id>` with `before` (older messages), and `POST` `sync` (what changed since `rev`,
 and what I have read), `send`, `delete`, `mute`, `uploadPhoto`. The PC's totals come with `/api/manager/notifications`. Rules and
 parsing are pure functions in `app/lib/site-chat.ts` with Node tests; the route stays thin, like `site-notes`. Message text is
 never logged.

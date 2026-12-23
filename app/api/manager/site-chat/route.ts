@@ -60,7 +60,6 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
 
   try {
-    if (params.get('totals') === '1') return json(await chatStore.totals(viewer));
     if (params.get('summary') === '1') return json(await chatStore.summary(viewer));
 
     const room = params.get('room');

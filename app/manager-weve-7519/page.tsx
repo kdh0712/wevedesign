@@ -54,6 +54,8 @@ import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
 import { DailyReportProgress } from './daily-report-progress';
 import { ManualDownloadButton } from './manual-download-button';
+import { ConsoleChat, SiteChatButton } from './chat/console-chat';
+import { useChatClient } from './chat/use-chat';
 import { NotificationBell } from './notification-bell';
 import { ProgressLinkPanel } from './progress-link-panel';
 import { AcquisitionPanel } from './acquisition-panel';
@@ -994,6 +996,13 @@ export default function ManagerPage() {
     ...(firebaseAuthToken ? { 'x-firebase-token': firebaseAuthToken } : {}),
   });
 
+  // 현장 대화방 (spec 2026-12-23-site-chat). chatRoom: the open room, '' for the list only, null when the panel is closed.
+  const authHeadersRef = useRef(authHeaders);
+  authHeadersRef.current = authHeaders;
+  const chatRequest = useMemo(() => fetchWithHeaders(() => authHeadersRef.current()), []);
+  const chatClient = useChatClient(chatRequest, currentUser?.loginId || '');
+  const [chatRoom, setChatRoom] = useState<string | null>(null);
+
   // A login, a restore, a logout or an expired session starts over: the version map is forgotten and answers to
   // office requests sent before it are dropped, so one user's lists never reach another user's dashboard.
   const resetOfficeSession = () => {
@@ -1086,6 +1095,8 @@ export default function ManagerPage() {
   const handleLogout = () => {
     // Logging out drops unsaved input like leaving the page does, so it asks the same question first.
     if (!unsavedChanges.confirmLeave('page')) return;
+    if (chatClient.hasUnsent() && !window.confirm('보내지 못한 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?')) return;
+    setChatRoom(null);
     // The dropped homepage edits must not come back at the next login as the same account.
     setSettingsDraft((state) => discardSettings(state));
     resetOfficeSession();
@@ -1767,6 +1778,7 @@ export default function ManagerPage() {
           }))
         }
       />
+      <SiteChatButton onOpen={() => setChatRoom(siteId)} />
       {currentUser && (
         <section aria-label="직원 할 일과 현장 기록">
           <SiteNotesSection key={`notes-${siteId}`} siteId={siteId} api={createSiteNotesApi(fetchWithHeaders(() => authHeaders()))} viewer={currentUser} />
@@ -2269,6 +2281,20 @@ export default function ManagerPage() {
                 <span className="rounded-full bg-[#edf8fb] px-3 py-1 text-xs font-semibold text-[#267d8c]">자동 갱신 {OFFICE_REFRESH_SECONDS}초</span>
                 {lastRefreshedAt && <span className="rounded-full bg-[#f7fafb] px-3 py-1 text-xs font-semibold text-[#60717d]">갱신 {lastRefreshedAt}</span>}
                 {hasAnyPermission(currentUser, ['sites']) && (
+                  <ConsoleChat
+                    client={chatClient}
+                    role={currentUser?.role || 'staff'}
+                    sites={officeData.sites.map((site) => ({
+                      id: site._id,
+                      title: site.title || '이름 없는 현장',
+                      detail: [site.status, site.customerName, site.address].filter(Boolean).join(' · '),
+                    }))}
+                    room={chatRoom}
+                    onRoomChange={setChatRoom}
+                    onOpenSite={openSiteFromNotification}
+                  />
+                )}
+                {hasAnyPermission(currentUser, ['sites']) && (
                   <NotificationBell
                     authHeaders={() => authHeaders()}
                     refreshSeconds={OFFICE_REFRESH_SECONDS}
@@ -2276,6 +2302,7 @@ export default function ManagerPage() {
                     onOpenSite={openSiteFromNotification}
                     onSiteChanged={() => void refreshOfficeData()}
                     onError={setError}
+                    onChatTotals={chatClient.applyTotals}
                   />
                 )}
                 <button type="button" onClick={handleLogout} className="inline-flex items-center gap-2 text-sm font-semibold text-[#60717d] hover:text-[#171512]">

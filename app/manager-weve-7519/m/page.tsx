@@ -9,6 +9,9 @@ import { createProgressApi } from '../progress-manager';
 import { createPhoneWorkLineApi, createReceiptApi } from '../receipt-api';
 import { createSiteMeasureApi } from '../site-measure-api';
 import { createSiteNotesApi } from '../site-notes-api';
+import { ChatPhotoViewer, type ViewedPhotos } from '../chat/chat-photo-viewer';
+import { useChatClient, useChatState } from '../chat/use-chat';
+import { ChatRoomScreen, ChatTab } from './chat-tab';
 import { ConsultationsTab, type ConsultationChange } from './consultations-tab';
 import { LoginScreen } from './login-screen';
 import {
@@ -37,11 +40,13 @@ import { ScheduleTab } from './schedule-tab';
 import { SitesTab, type SiteView } from './sites-tab';
 import { TodayTab } from './today-tab';
 
-// The staff phone app (specs 2026-10-20-staff-mobile-app and 2026-10-21-staff-app-notes-schedule-estimate). One page, five tabs; the data
+// The staff phone app (specs 2026-10-20-staff-mobile-app and 2026-10-21-staff-app-notes-schedule-estimate). One page, six tabs; the data
 // comes from GET /api/manager/mobile/overview and is read again when the app comes back after 5 minutes or on pull-down.
 
 const RELOAD_AFTER_MS = 5 * 60 * 1000;
 const PULL_TRIGGER_PX = 70;
+// How often the 대화 unread total is read while the app is on screen.
+const CHAT_TOTAL_MS = 60 * 1000;
 const NETWORK_ERROR = '연결이 불안정합니다.';
 const SIGNED_OUT_NOTICE = '로그인이 끝났어요. 다시 로그인해 주세요.';
 
@@ -94,6 +99,9 @@ export default function StaffAppPage() {
   // 실행내역서 등록 (specs 2026-11-24-site-receipts, 2026-11-24-phone-work-lines): a sheet over every tab, opened by its button.
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptStateRef = useRef({ dirty: false, busy: false });
+  // 현장 대화방 (spec 2026-12-23-site-chat): the open room lies over every tab, a photo of it over the room.
+  const [chatRoomId, setChatRoomId] = useState<string | null>(null);
+  const [chatPhotos, setChatPhotos] = useState<ViewedPhotos | null>(null);
   const [pull, setPull] = useState(0);
   const loadedAtRef = useRef(0);
   // The tab a site detail was opened from (오늘 or 일정), where the back button returns.
@@ -115,6 +123,8 @@ export default function StaffAppPage() {
     siteOriginRef.current = null;
     setMenuOpen(false);
     setReceiptOpen(false);
+    setChatRoomId(null);
+    setChatPhotos(null);
     setLoginNotice(notice);
     setPhase('login');
   }, []);
@@ -273,9 +283,11 @@ export default function StaffAppPage() {
   const detailOpen = phase === 'ready' && tab === 'sites' && Boolean(siteId && overview?.sites.some((site) => site.id === siteId));
   // The receipt sheet sits on top of everything, so it is the first level back closes.
   const levelOpen = siteView === 'measure' || (siteView === 'estimate' && Boolean(overview?.canViewEstimates));
-  const backDepth = (detailOpen ? (levelOpen ? 2 : 1) : 0) + (receiptOpen ? 1 : 0);
+  const backDepth = (detailOpen ? (levelOpen ? 2 : 1) : 0) + (receiptOpen ? 1 : 0) + (chatRoomId ? 1 : 0) + (chatPhotos ? 1 : 0);
   const receiptOpenRef = useRef(receiptOpen);
   receiptOpenRef.current = receiptOpen;
+  const chatLevelRef = useRef({ room: false, photos: false });
+  chatLevelRef.current = { room: chatRoomId !== null, photos: chatPhotos !== null };
   const backDepthRef = useRef(backDepth);
   backDepthRef.current = backDepth;
   const backGuardRef = useRef<ReturnType<typeof createBackGuard> | null>(null);
@@ -292,6 +304,14 @@ export default function StaffAppPage() {
           return;
         }
         setReceiptOpen(false);
+        return;
+      }
+      if (chatLevelRef.current.photos) {
+        setChatPhotos(null);
+        return;
+      }
+      if (chatLevelRef.current.room) {
+        setChatRoomId(null);
         return;
       }
       if (siteViewRef.current !== 'detail') {
@@ -370,6 +390,24 @@ export default function StaffAppPage() {
 
   // 할 일·현장 기록 go through authedFetch, so they get the same refresh and one retry on 401.
   const notesApi = useMemo(() => createSiteNotesApi(authedFetch), [authedFetch]);
+  const chat = useChatClient(authedFetch, user?.loginId || '');
+  const chatState = useChatState(chat);
+  const chatOn = phase === 'ready' && tabs.includes('chat');
+  // The unread total: on starting, on coming back to the app, and every minute while it is on screen.
+  useEffect(() => {
+    if (!chatOn) return;
+    const load = () => {
+      if (!document.hidden) void chat.loadRooms();
+    };
+    load();
+    const timer = window.setInterval(load, CHAT_TOTAL_MS);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [chat, chatOn]);
+  const closeChatPhotos = useCallback(() => setChatPhotos(null), []);
   const receiptApi = useMemo(() => createReceiptApi(authedFetch), [authedFetch]);
   const workLineApi = useMemo(() => createPhoneWorkLineApi(authedFetch), [authedFetch]);
   const measureApi = useMemo(() => createSiteMeasureApi(authedFetch), [authedFetch]);
@@ -423,14 +461,15 @@ export default function StaffAppPage() {
       window.alert(REPORT_BUSY_NOTICE);
       return;
     }
-    if (!window.confirm('이 휴대폰에서 로그아웃할까요?')) return;
+    if (!window.confirm(chat.hasUnsent() ? '보내지 못한 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?' : '이 휴대폰에서 로그아웃할까요?')) return;
     setMenuOpen(false);
     await mobile.logout();
     signedOut('');
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    pullStartRef.current = window.scrollY <= 0 ? event.touches[0].clientY : null;
+    // Inside a room a pull down is a scroll through its messages.
+    pullStartRef.current = window.scrollY <= 0 && !chatRoomId ? event.touches[0].clientY : null;
   };
   const onTouchMove = (event: TouchEvent) => {
     if (pullStartRef.current === null) return;
@@ -456,7 +495,7 @@ export default function StaffAppPage() {
 
   const newCount = (overview?.consultations || []).filter((item) => item.status === '신규').length;
   // Anyone who sees sites may leave a receipt; the button waits for the site list.
-  const showReceiptButton = phase === 'ready' && tabs.includes('sites') && Boolean(overview);
+  const showReceiptButton = phase === 'ready' && tabs.includes('sites') && Boolean(overview) && tab !== 'chat';
 
   return (
     <div onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} className="min-h-[100dvh]">
@@ -531,8 +570,11 @@ export default function StaffAppPage() {
                 onViewChange={setSiteView}
                 loadEstimate={loadEstimate}
                 measureApi={measureApi}
+                siteChat={(id) => chatState.rooms?.find((room) => room.id === id) ?? { unread: 0, lastLine: '' }}
+                onOpenChat={setChatRoomId}
               />
             )}
+            {tab === 'chat' && <ChatTab client={chat} sites={overview.sites} onOpen={setChatRoomId} />}
             {tab === 'report' && (
               <ReportTab
                 sites={overview.sites}
@@ -568,6 +610,25 @@ export default function StaffAppPage() {
           <ClipboardPlus className="h-5 w-5" aria-hidden="true" /> 실행내역서 등록
         </button>
       )}
+      {chatRoomId && chatOn && (
+        <ChatRoomScreen
+          key={chatRoomId}
+          client={chat}
+          roomId={chatRoomId}
+          role={user?.role || 'staff'}
+          onBack={() => setChatRoomId(null)}
+          onOpenSite={
+            overview?.sites.some((site) => site.id === chatRoomId)
+              ? () => {
+                  setChatRoomId(null);
+                  if (tab !== 'sites' || siteId !== chatRoomId) openSite(chatRoomId);
+                }
+              : undefined
+          }
+          onOpenPhotos={(photos, index) => setChatPhotos({ photos, index })}
+        />
+      )}
+      {chatPhotos && <ChatPhotoViewer viewed={chatPhotos} onClose={closeChatPhotos} />}
       {receiptOpen && overview && (
         <WorkLineSheet
           sites={overview.sites}
@@ -579,7 +640,7 @@ export default function StaffAppPage() {
         />
       )}
 
-      {tabs.length > 0 && <TabBar tabs={tabs} active={tab} onChange={changeTab} badges={{ consultations: newCount }} />}
+      {tabs.length > 0 && <TabBar tabs={tabs} active={tab} onChange={changeTab} badges={{ consultations: newCount, chat: chatState.total }} />}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressSc
 import { scheduleTaskEnd } from './schedule-calendar.ts';
 import { isActiveEstimate } from './site-estimate-trash.ts';
 
-export type MobileTab = 'today' | 'sites' | 'schedule' | 'report' | 'consultations';
+export type MobileTab = 'today' | 'sites' | 'chat' | 'schedule' | 'report' | 'consultations';
 
 export type MobileTask = {
   id: string;
@@ -79,7 +79,7 @@ const dialable = (value: unknown) => {
 
 export function visibleMobileTabs(perms: { sites: boolean; dashboard: boolean; consultations: boolean }): MobileTab[] {
   const tabs: MobileTab[] = [];
-  if (perms.sites) tabs.push('today', 'sites', 'schedule');
+  if (perms.sites) tabs.push('today', 'sites', 'chat', 'schedule');
   // Posting a progress record needs 'dashboard' as well, the same rule as the PC screen (POST_NEEDS_DASHBOARD).
   if (perms.sites && perms.dashboard) tabs.push('report');
   if (perms.consultations) tabs.push('consultations');
