@@ -18,6 +18,8 @@ type Props = {
   // After 완료로 변경, so the console shows the new status at once.
   onSiteChanged: () => void;
   onError: (message: string) => void;
+  // The 대화 unread total comes with the bell's own check, so it needs no request of its own.
+  onChatTotals?: (totals: { total: number; version: number }) => void;
 };
 
 const KIND: Record<SiteNotification['kind'], { label: string; icon: ReactNode; tone: string }> = {
@@ -44,7 +46,7 @@ function handledText(item: SiteNotification) {
   return `${item.doneBy || ''} 확인 · ${day}`;
 }
 
-export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpenSite, onSiteChanged, onError }: Props) {
+export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpenSite, onSiteChanged, onError, onChatTotals }: Props) {
   const [lists, setLists] = useState<Lists>({ open: [], handled: [] });
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState('');
@@ -52,8 +54,8 @@ export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpe
   const [place, setPlace] = useState({ left: 0, width: 400 });
   const boxRef = useRef<HTMLSpanElement | null>(null);
   // The page passes new functions every render; the latest ones are read from here so the timer is not reset.
-  const latest = useRef({ authHeaders, onError, onSiteChanged });
-  latest.current = { authHeaders, onError, onSiteChanged };
+  const latest = useRef({ authHeaders, onError, onSiteChanged, onChatTotals });
+  latest.current = { authHeaders, onError, onSiteChanged, onChatTotals };
 
   // The whole list (open and 30 days of handled) when the panel opens and after an action; only the open ones for the count,
   // so the 30-second check reads just those from Firestore. A failed read keeps the last list; the next one tries again.
@@ -69,20 +71,27 @@ export function NotificationBell({ authHeaders, refreshSeconds, siteTitle, onOpe
   const loadOpen = useCallback(async () => {
     try {
       const response = await fetch('/api/manager/notifications?open=1', { headers: latest.current.authHeaders(), cache: 'no-store' });
-      const data = (await response.json().catch(() => null)) as { open?: SiteNotification[] } | null;
+      const data = (await response.json().catch(() => null)) as { open?: SiteNotification[]; chat?: { total: number; version: number } } | null;
       const open = data?.open;
       if (response.ok && Array.isArray(open)) setLists((current) => ({ ...current, open }));
+      if (response.ok && data?.chat) latest.current.onChatTotals?.(data.chat);
     } catch {
       // Kept as it was.
     }
   }, []);
 
   useEffect(() => {
-    void loadOpen();
-    const timer = window.setInterval(() => {
+    const loadVisible = () => {
       if (!document.hidden) void loadOpen();
-    }, Math.max(10, refreshSeconds) * 1000);
-    return () => window.clearInterval(timer);
+    };
+    void loadOpen();
+    const timer = window.setInterval(loadVisible, Math.max(10, refreshSeconds) * 1000);
+    // Coming back to the page shows what is new at once.
+    document.addEventListener('visibilitychange', loadVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', loadVisible);
+    };
   }, [loadOpen, refreshSeconds]);
 
   useEffect(() => {

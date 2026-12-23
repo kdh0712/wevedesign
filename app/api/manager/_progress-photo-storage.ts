@@ -36,3 +36,10 @@ const receiptStore = createProgressPhotoStore({ bucket: progressPhotoBucket, fol
 export const uploadReceiptPhoto = receiptStore.upload;
 export const signReceiptPhotos = receiptStore.sign;
 export const deleteReceiptPhotos = receiptStore.remove;
+
+// 현장 대화방 photos: the same bucket, under chat/.
+const chatStore = createProgressPhotoStore({ bucket: progressPhotoBucket, folder: 'chat' });
+
+export const uploadChatPhoto = chatStore.upload;
+export const signChatPhotos = chatStore.sign;
+export const deleteChatPhotos = chatStore.remove;

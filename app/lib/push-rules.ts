@@ -1,20 +1,50 @@
-// 새 상담 푸시 알림과 안드로이드 앱 (spec docs/superpowers/specs/2026-10-21-staff-push-android-design.md). Pure rules shared
-// by the push and cron routes and Node tests. Server only (node:crypto).
+// 새 상담·대화 푸시 알림과 안드로이드 앱 (specs docs/superpowers/specs/2026-10-21-staff-push-android-design.md and
+// 2026-12-23-site-chat-design.md, 'Alerts'). Pure rules shared by the push and cron routes and Node tests. Server only (node:crypto).
 import { timingSafeEqual } from 'node:crypto';
+import type { ManagerPermission } from './manager-permissions.ts';
 import { toMobileConsultation } from './mobile-overview.ts';
+import { PUSH_TOPICS, type PushTopic } from './push-topics.ts';
+import { newestLine } from './site-chat.ts';
 
 export const PUSH_SUBSCRIPTIONS_COLLECTION = 'pushSubscriptions';
 export const ANDROID_PACKAGE_NAME = 'kr.co.wevedesign.staff';
 
 const CONSULTATIONS_URL = '/manager-weve-7519/m?tab=consultations';
+const APP_URL = '/manager-weve-7519/m';
 const RECENT_MS = 24 * 3600000;
+const CHAT_BODY_MAX = 120;
+
+// Each kind of alert needs the permission of what it shows.
+export const PUSH_TOPIC_PERMISSION: Record<PushTopic, ManagerPermission> = { consultations: 'consultations', chat: 'sites' };
+
+// One browser subscription serves both kinds. A record without topics is from before 대화: it is for 새 상담 only.
+export function subscriptionTopics(record: { topics?: unknown }): Record<PushTopic, boolean> {
+  if (typeof record.topics !== 'object' || record.topics === null) return { consultations: true, chat: false };
+  const topics = record.topics as Record<string, unknown>;
+  return { consultations: topics.consultations === true, chat: topics.chat === true };
+}
 
 // One subscription per phone login, so turning alerts on again (or another person logging in on that phone) replaces it.
 export const pushSubscriptionId = (deviceId: string) => `ps-${deviceId}`;
 
-export type PushMessage = { title: string; body: string; url: string; tag: string };
+// renotify: a newer message under the same tag sounds again instead of only replacing the old one.
+export type PushMessage = { title: string; body: string; url: string; tag: string; renotify?: boolean };
 
 export const TEST_PUSH_MESSAGE: PushMessage = { title: 'WEVE Staff', body: '알림이 잘 와요.', url: CONSULTATIONS_URL, tag: 'test' };
+export const testPushMessage = (topic: PushTopic): PushMessage => (topic === 'chat' ? { ...TEST_PUSH_MESSAGE, url: `${APP_URL}?tab=chat` } : TEST_PUSH_MESSAGE);
+
+// Shows the talk itself, on the lock screen too: the 대표 decided so (2026-12-23), as KakaoTalk does. It differs on purpose
+// from the 새 상담 alert below.
+export function chatPushMessage(input: { roomId: string; roomTitle: string; byName: string; text: string; photoCount: number }): PushMessage {
+  const letters = [...(input.text || newestLine('', input.photoCount))];
+  return {
+    title: `${input.roomTitle} · ${input.byName}`,
+    body: letters.length > CHAT_BODY_MAX ? `${letters.slice(0, CHAT_BODY_MAX).join('')}…` : letters.join(''),
+    url: `${APP_URL}?chat=${encodeURIComponent(input.roomId)}`,
+    tag: `chat-${input.roomId}`,
+    renotify: true,
+  };
+}
 
 // Lock screens show this, so it never carries the customer's name, phone or message: only where, what and how big.
 // Only consultations received in the last 24 hours count, so a backlog imported at once never alerts about old ones.
@@ -51,7 +81,7 @@ export function isPushEndpointAllowed(endpoint: unknown): endpoint is string {
 const isDeviceId = (value: unknown): value is string => typeof value === 'string' && /^md-[0-9a-f]{24}$/.test(value);
 const isKey = (value: unknown): value is string => typeof value === 'string' && value.length <= 200 && /^[A-Za-z0-9_-]+={0,2}$/.test(value);
 
-type DeviceAction = { deviceId: string; deviceToken: string };
+type DeviceAction = { deviceId: string; deviceToken: string; topic: PushTopic };
 export type PushAction =
   | ({ ok: true; action: 'status' | 'unsubscribe' | 'test' } & DeviceAction)
   | ({ ok: true; action: 'subscribe'; subscription: { endpoint: string; p256dh: string; auth: string } } & DeviceAction)
@@ -64,7 +94,9 @@ export function parsePushAction(body: unknown): PushAction {
   if (!isDeviceId(input.deviceId) || typeof input.deviceToken !== 'string' || !input.deviceToken) {
     return { ok: false, error: '이 휴대폰 로그인을 확인하지 못했어요. 다시 로그인해 주세요.' };
   }
-  const device = { deviceId: input.deviceId, deviceToken: input.deviceToken };
+  const topic = PUSH_TOPICS.find((item) => item === (input.topic ?? 'consultations'));
+  if (!topic) return unknownRequest;
+  const device = { deviceId: input.deviceId, deviceToken: input.deviceToken, topic };
   if (input.action === 'status' || input.action === 'unsubscribe' || input.action === 'test') return { ok: true, action: input.action, ...device };
   if (input.action !== 'subscribe') return unknownRequest;
 

@@ -241,6 +241,35 @@ export function buildMockData(today) {
       { id: 'sn-000000000000000000000004', siteId: 'site-1', kind: 'note', text: '관리사무소 안내: 작업은 평일 9시~17시, 주말 작업 불가.', createdAt: at(-9, 16), createdBy: 'field01', createdByName: '정현장', done: false },
       { id: 'sn-000000000000000000000005', siteId: 'site-1', kind: 'note', text: '거실 천장 배관 때문에 등박스 위치를 창 쪽으로 20cm 옮김. 고객 확인함.', createdAt: at(-3, 15), createdBy: 'design01', createdByName: '한디자인', done: false },
     ],
+    chat: {
+      me: 'pManual',
+      total: 3,
+      version: 1,
+      rooms: [
+        { id: 'all', title: '전체 방', no: 6, unread: 1, muted: false, lastAt: at(0, 9, 5), lastLine: '정현장: 금요일 오후 5시에 주간 회의합니다' },
+        { id: 'site-1', title: '한빛아파트 32평 리모델링', no: 5, unread: 0, muted: false, lastAt: at(0, 9, 48), lastLine: '김위브: 좋아요. 타일은 제가 고객과 확인할게요' },
+        { id: 'site-3', title: '새봄상가 1층 카페', no: 4, unread: 2, muted: false, lastAt: at(-1, 17, 20), lastLine: '한디자인: 간판 시안 두 개 받았어요' },
+      ],
+      room: {
+        me: 'pManual',
+        title: '한빛아파트 32평 리모델링',
+        muted: false,
+        rev: 5,
+        more: false,
+        people: [
+          { id: 'pManual', name: '김위브', read: 5 },
+          { id: 'pField', name: '정현장', read: 5 },
+          { id: 'pDesign', name: '한디자인', read: 4 },
+        ],
+        messages: [
+          { no: 1, by: 'pField', byName: '정현장', at: at(-1, 16, 10), text: '욕실 방수 끝났습니다. 내일 담수 테스트합니다.' },
+          { no: 2, by: 'pDesign', byName: '한디자인', at: at(-1, 16, 22), text: '타일은 내일 오전 10시에 들어와요.' },
+          { no: 3, by: 'pField', byName: '정현장', at: at(0, 9, 31), text: '타일 도착했어요. 견본보다 조금 밝습니다.' },
+          { no: 4, by: 'pDesign', byName: '한디자인', at: at(0, 9, 40), text: '사진 보내 주시면 고객에게 물어볼게요.' },
+          { no: 5, by: 'pManual', byName: '김위브', at: at(0, 9, 48), text: '좋아요. 타일은 제가 고객과 확인할게요' },
+        ].map(({ at: createdAt, no, ...message }) => ({ ...message, no, createdAt, id: `cm-${String(no).padStart(24, '0')}`, photos: [], deleted: false })),
+      },
+    },
     alertPhones: { phones: ['010-0000-5501', '010-0000-5502'], source: 'manager', envMasked: [], storeReady: true },
     // The product's starting list (app/lib/acquisition.ts DEFAULT_ACQUISITION_OPTIONS) with one option hidden; 기타 is added by the screen.
     acquisitionOptions: [
@@ -305,6 +334,15 @@ export function routeMock(data, method, url, body) {
     return ok(params.get('preview') ? data.progress.preview : data.progress.state);
   }
   if (pathname === '/api/manager/site-notes') return ok(method === 'GET' ? { notes: data.siteNotes } : { ok: true });
+  if (pathname === '/api/manager/notifications') {
+    const chat = { total: data.chat.total, version: data.chat.version };
+    return ok(method !== 'GET' ? { ok: true } : params.get('open') ? { open: [], chat } : { open: [], handled: [] });
+  }
+  if (pathname === '/api/manager/push') return ok(method === 'GET' ? { configured: false, publicKey: '' } : { ok: true });
+  if (pathname === '/api/manager/site-chat') {
+    if (method === 'GET') return ok(params.get('summary') ? data.chat : data.chat.room);
+    return ok({ ok: true, changed: false, rev: data.chat.room.rev, messages: [], people: data.chat.room.people });
+  }
   if (pathname === '/api/manager/acquisition') {
     if (method === 'GET') return ok({ options: data.acquisitionOptions, updateTime: data.today });
     let sent = {};

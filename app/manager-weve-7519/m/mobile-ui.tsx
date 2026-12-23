@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, CalendarDays, Camera, Home, MessageCircle, Phone, Share, X } from 'lucide-react';
+import { Building2, CalendarDays, Camera, Home, MessageCircle, MessagesSquare, Phone, Share, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MobileTab, MobileTask } from '../../lib/mobile-overview';
 
@@ -108,6 +108,7 @@ export function Notice({ tone = 'error', children, onRetry }: { tone?: 'error' |
 const TAB_INFO: Record<MobileTab, { label: string; icon: typeof Home }> = {
   today: { label: '오늘', icon: Home },
   sites: { label: '현장', icon: Building2 },
+  chat: { label: '대화', icon: MessagesSquare },
   schedule: { label: '일정', icon: CalendarDays },
   report: { label: '보고', icon: Camera },
   consultations: { label: '상담', icon: MessageCircle },
@@ -138,7 +139,7 @@ export function TabBar({ tabs, active, onChange, badges = {} }: { tabs: MobileTa
             {label}
             {badge > 0 && (
               <span className="absolute right-[calc(50%-20px)] top-1.5 min-w-[18px] rounded-full bg-[#171512] px-1 text-[10px] font-bold leading-[18px] text-[#f1c76a]">
-                {badge}
+                {badge > 99 ? '99+' : badge}
               </span>
             )}
           </button>

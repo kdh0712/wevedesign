@@ -1,5 +1,6 @@
-// What the 새 상담 알림 panel shows (spec docs/superpowers/specs/2026-10-21-staff-push-android-design.md §3). Pure, so the
-// order of the checks is tested in Node.
+// What the 새 상담 알림 and 대화 알림 panels show (spec docs/superpowers/specs/2026-10-21-staff-push-android-design.md §3). Pure, so
+// the order of the checks is tested in Node.
+import type { PushTopic } from '../../lib/push-topics.ts';
 
 export type PushEnv = {
   configured: boolean;
@@ -29,6 +30,17 @@ export const PUSH_PANEL_TEXT: Record<PushPanelState, string> = {
   off: '새 상담이 들어오면 이 휴대폰으로 알려 드려요.',
   on: '새 상담이 오면 알려 드려요.',
 };
+
+export const PUSH_TOPIC_NAME: Record<PushTopic, string> = { consultations: '새 상담 알림', chat: '대화 알림' };
+
+// lost: this person had these alerts on, on this phone, and they stopped by themselves (a new login that could not turn them
+// back on).
+export function pushPanelText(topic: PushTopic, state: PushPanelState, lost: boolean): string {
+  if (state === 'off' && lost) return '알림이 꺼졌어요. 다시 켜 주세요.';
+  if (topic === 'chat' && state === 'off') return '새 메시지가 오면 이 휴대폰으로 알려 드려요. 잠긴 화면에도 메시지 내용이 보여요.';
+  if (topic === 'chat' && state === 'on') return '새 메시지가 오면 알려 드려요. 대화방마다 끌 수 있어요.';
+  return PUSH_PANEL_TEXT[state];
+}
 
 export const isIosUserAgent = (ua: string) => /iPhone|iPad|iPod/.test(ua);
 

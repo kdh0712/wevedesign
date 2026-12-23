@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Camera, ChevronRight, FileText, MapPin, Phone, Ruler, Search } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronRight, FileText, MapPin, MessagesSquare, Phone, Ruler, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CustomerEstimateView } from '../../lib/mobile-estimate';
 import {
@@ -31,6 +31,10 @@ type NotesProps = {
   onOpenTodoCountChange: (siteId: string, count: number) => void;
 };
 
+// The site's 대화 room, as its button in the detail shows it.
+type SiteChat = { unread: number; lastLine: string };
+type ChatProps = { siteChat: (siteId: string) => SiteChat; onOpenChat: (siteId: string) => void };
+
 // The estimate and the 실측 도면 are levels on top of the site detail.
 export type SiteView = 'detail' | 'estimate' | 'measure';
 
@@ -56,7 +60,8 @@ export function SitesTab({
   onViewChange: (view: SiteView) => void;
   loadEstimate: (siteId: string) => Promise<CustomerEstimateView | null>;
   measureApi: SiteMeasureApi;
-} & NotesProps) {
+} & NotesProps &
+  ChatProps) {
   const selected = selectedId ? overview.sites.find((site) => site.id === selectedId) : undefined;
   if (selected && view === 'estimate' && overview.canViewEstimates) {
     return <EstimateView siteId={selected.id} siteTitle={selected.title} load={loadEstimate} onBack={() => onViewChange('detail')} />;
@@ -200,6 +205,8 @@ function SiteDetail({
   onOpenEstimate,
   onOpenMeasure,
   loadReports,
+  siteChat,
+  onOpenChat,
   notesApi,
   viewer,
   onOpenTodoCountChange,
@@ -210,7 +217,9 @@ function SiteDetail({
   onOpenEstimate?: () => void;
   onOpenMeasure: () => void;
   loadReports: (siteId: string) => Promise<ProgressUpdateView[]>;
-} & NotesProps) {
+} & NotesProps &
+  ChatProps) {
+  const chat = siteChat(site.id);
   const [reports, setReports] = useState<ProgressUpdateView[] | null>(null);
   const [reportError, setReportError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -248,6 +257,23 @@ function SiteDetail({
         {onOpenEstimate && <ActionTile icon={<FileText className="h-5 w-5" aria-hidden="true" />} label="견적" onClick={onOpenEstimate} />}
         <ActionTile icon={<Ruler className="h-5 w-5" aria-hidden="true" />} label="실측" onClick={onOpenMeasure} />
       </div>
+
+      <Card onClick={() => onOpenChat(site.id)}>
+        <span className="flex items-center gap-3">
+          <MessagesSquare className="h-5 w-5 shrink-0 text-[#171512]" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold text-[#171512]">이 현장 대화</span>
+            <span className="block truncate text-[13px] text-[#625d54]">{chat.lastLine || '아직 대화가 없어요'}</span>
+          </span>
+          {chat.unread > 0 ? (
+            <span className="min-w-[20px] rounded-full bg-[#171512] px-1.5 text-center text-[11px] font-bold leading-5 text-[#f1c76a]" aria-label={`안 읽은 메시지 ${chat.unread}개`}>
+              {chat.unread > 99 ? '99+' : chat.unread}
+            </span>
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#a59d90]" aria-hidden="true" />
+          )}
+        </span>
+      </Card>
 
       {site.memo && (
         <Card>

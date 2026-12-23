@@ -1,8 +1,9 @@
 import webpush from 'web-push';
 import { hasAnyPermission } from '../../lib/manager-permissions';
-import { consultationPushMessage, type PushMessage } from '../../lib/push-rules';
+import { PUSH_TOPIC_PERMISSION, chatPushMessage, consultationPushMessage, type PushMessage } from '../../lib/push-rules';
+import type { PushTopic } from '../../lib/push-topics';
 import { reloadManagerUser } from './_login';
-import { deviceIsActive, pushRecipientDecision } from './_mobile-device-rules';
+import { deviceIsActive, pushRecipientDecision, type MobileDeviceRecord } from './_mobile-device-rules';
 import { getMobileDevice } from './_mobile-devices';
 import {
   deletePushSubscription,
@@ -11,6 +12,9 @@ import {
   markPushSent,
   type PushSubscriptionRecord,
 } from './_push-subscriptions';
+import { sendToSubscribers } from './_push-send';
+import { chatStore } from './_site-chat';
+import { personId } from './_site-chat-core';
 import { resolveSessionKey, type SessionSource } from './_token';
 
 // Sends web push alerts (spec 2026-10-21 staff push §2). Nothing here may change the result of saving a consultation:
@@ -56,43 +60,64 @@ export async function sendPushToDevice(deviceId: string, message: PushMessage): 
   return deliver(subscription, message, config);
 }
 
+// Who acts on a phone is the person the 현장 대화방 knows them as.
+const devicePerson = (device: MobileDeviceRecord) => personId(device.src, device.userId);
+
 type AlertAccount = { credential: string | null; canGetAlerts: boolean } | null;
 
 // null: the account is gone. Throws when it cannot be read now (an outage), so that send is skipped, never dropped.
-const alertAccount = async (src: SessionSource, userId: string): Promise<AlertAccount> => {
+const alertAccount = async (src: SessionSource, userId: string, topic: PushTopic): Promise<AlertAccount> => {
   const account = await reloadManagerUser(src, userId);
   if (!account) return null;
   const permissions = Array.isArray(account.user.permissions) ? (account.user.permissions as string[]) : [];
-  return { credential: account.credential, canGetAlerts: hasAnyPermission({ role: account.user.role, permissions }, ['consultations']) };
+  return { credential: account.credential, canGetAlerts: hasAnyPermission({ role: account.user.role, permissions }, [PUSH_TOPIC_PERMISSION[topic]]) };
 };
 
 // Every subscriber is checked again at each send, as a session refresh would: the phone login must still be live and its
-// password unchanged, and the account must still have the consultations permission (pushRecipientDecision). Accounts are
-// read once per person per send.
+// password unchanged, and the account must still have the permission of that kind of alert (pushRecipientDecision). Accounts
+// are read once per person per send.
+async function alertEveryone(topic: PushTopic, message: PushMessage, skip?: (device: MobileDeviceRecord) => boolean): Promise<void> {
+  const config = webPushConfig();
+  const key = resolveSessionKey();
+  if (!config || !key) return;
+  const nowMs = Date.now();
+  const accounts = new Map<string, Promise<AlertAccount>>();
+  const accountOf = (device: MobileDeviceRecord) => {
+    const person = `${device.src}:${device.userId}`;
+    const known = accounts.get(person) ?? alertAccount(device.src, device.userId, topic);
+    accounts.set(person, known);
+    return known;
+  };
+
+  await sendToSubscribers(topic, {
+    subscriptions: listPushSubscriptions,
+    device: getMobileDevice,
+    decide: async (device, subscription) => {
+      const account = device && deviceIsActive(device, nowMs, key) ? await accountOf(device) : null;
+      return pushRecipientDecision(device, subscription.userId, account, nowMs, key);
+    },
+    skip,
+    deliver: async (subscription) => void (await deliver(subscription, message, config)),
+    drop: (subscription) => deletePushSubscription(subscription.deviceId),
+  });
+}
+
 export async function notifyNewConsultations(consultations: Array<Record<string, unknown>>): Promise<void> {
   try {
-    const config = webPushConfig();
-    const key = resolveSessionKey();
-    const nowMs = Date.now();
-    const message = consultationPushMessage(consultations, nowMs);
-    if (!config || !key || !message) return;
-
-    const accounts = new Map<string, Promise<AlertAccount | undefined>>();
-    for (const subscription of await listPushSubscriptions()) {
-      const device = await getMobileDevice(subscription.deviceId).catch(() => undefined);
-      if (device === undefined) continue; // Could not read it now; try again at the next consultation.
-      let account: AlertAccount | undefined = null;
-      if (device && deviceIsActive(device, nowMs, key)) {
-        const person = `${device.src}:${device.userId}`;
-        if (!accounts.has(person)) accounts.set(person, alertAccount(device.src, device.userId).catch(() => undefined));
-        account = await accounts.get(person);
-        if (account === undefined) continue; // The account could not be read now: skip, keep the subscription.
-      }
-      const decision = pushRecipientDecision(device, subscription.userId, account, nowMs, key);
-      if (decision === 'drop') await deletePushSubscription(subscription.deviceId).catch(() => undefined);
-      if (decision === 'send') await deliver(subscription, message, config);
-    }
+    const message = consultationPushMessage(consultations, Date.now());
+    if (message) await alertEveryone('consultations', message);
   } catch (error) {
     console.error('New consultation alerts failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+// A new message in a 현장 대화방: to everyone with 대화 alerts on, except the writer and whoever turned that room off.
+export async function notifyChatMessage(input: { roomId: string; roomTitle: string; by: string; byName: string; text: string; photoCount: number }): Promise<void> {
+  try {
+    if (!webPushConfig()) return;
+    const muted = await chatStore.mutedPeople(input.roomId);
+    await alertEveryone('chat', chatPushMessage(input), (device) => devicePerson(device) === input.by || muted.has(devicePerson(device)));
+  } catch (error) {
+    console.error('Chat alerts failed:', error instanceof Error ? error.message : error);
   }
 }

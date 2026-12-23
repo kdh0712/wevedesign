@@ -14,7 +14,7 @@ export default {
   lead: '상담부터 현장, 매출, 홈페이지 관리까지 화면별로 따라 해 보세요.',
   coverNote: "견적 작업 페이지는 '견적 작업 사용 설명서'를 따로 받아 주세요.",
   ready: { text: '사무업무 통합 콘솔' },
-  hide: [{ text: '로그인 상태를 복원했습니다.', closest: 'section' }],
+  hide: [{ text: '로그인 상태를 복원했습니다.', closest: 'div' }],
   chapters: [
     {
       title: '시작하기',
@@ -412,6 +412,30 @@ export default {
             { n: 5, title: '기록 남기기', text: '최대 1,000자까지 씁니다. 글은 쓴 사람이나 총괄 관리자만 지울 수 있습니다.' },
           ],
           tip: '할 일과 현장 기록은 직원만 봅니다. 고객 진행 현황에는 나오지 않습니다.',
+        },
+        {
+          id: 'site-chat',
+          title: '직원 대화',
+          shot: {
+            path: OFFICE,
+            actions: [{ click: { contains: '대화', within: { selector: 'header' }, closest: 'button' } }, { click: { contains: '한빛아파트 32평 리모델링', within: { selector: 'aside[aria-label="대화"]' }, closest: 'button' } }],
+            clip: { selector: 'aside[aria-label="대화"]' },
+            marks: [
+              { n: 1, target: { selector: 'aside[aria-label="대화"] ul' }, box: true },
+              { n: 2, target: { text: '다른 현장에서 대화 시작', closest: 'button' } },
+              { n: 3, target: { selector: 'aside[aria-label="대화"] textarea' }, box: true },
+              { n: 4, target: { contains: '명 안 읽음', closest: 'button' }, place: 'left' },
+              { n: 5, target: { selector: 'button[aria-label="이 방 알림 켜짐"]' } },
+            ],
+          },
+          steps: [
+            { n: 1, title: '대화방 목록', text: "머리글의 '대화'를 누르면 열립니다. 현장마다 방이 하나씩 있고, 모두에게 알릴 일은 '전체 방'에 씁니다. 숫자는 안 읽은 메시지 수입니다." },
+            { n: 2, title: '다른 현장에서 대화 시작', text: "아직 대화가 없는 현장을 찾아 엽니다. 현장 수정 화면의 '이 현장 대화'로도 열 수 있습니다." },
+            { n: 3, title: '메시지 쓰기', text: 'Enter로 보내고 Shift+Enter로 줄을 바꿉니다. 왼쪽 버튼으로 사진을 한 번에 5장까지 보냅니다.' },
+            { n: 4, title: '안 읽은 사람', text: '내 메시지를 아직 안 읽은 직원 수입니다. 메시지를 누르면 누가 읽었는지 보이고, 내가 쓴 메시지를 지울 수 있습니다.' },
+            { n: 5, title: '이 방 알림', text: '끄면 이 방의 새 메시지는 내 휴대폰으로 알리지 않습니다. 다른 직원에게는 영향이 없습니다.' },
+          ],
+          tip: "대화는 직원만 봅니다. 휴대폰 앱의 '대화' 탭에서 알림을 켜면 새 메시지가 휴대폰으로 오고, 잠긴 화면에도 내용이 보입니다.",
         },
         {
           id: 'sales',

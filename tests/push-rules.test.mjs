@@ -5,11 +5,14 @@ import {
   PUSH_SUBSCRIPTIONS_COLLECTION,
   TEST_PUSH_MESSAGE,
   assetLinksFor,
+  chatPushMessage,
   consultationPushMessage,
   isCronAuthorized,
   isPushEndpointAllowed,
   parsePushAction,
   pushSubscriptionId,
+  subscriptionTopics,
+  testPushMessage,
 } from '../app/lib/push-rules.ts';
 
 const now = Date.UTC(2026, 9, 21, 3);
@@ -106,12 +109,16 @@ test('parsePushAction', () => {
   assert.deepEqual(parsePushAction({ action: 'subscribe', ...device, subscription }), {
     ok: true,
     action: 'subscribe',
+    topic: 'consultations',
     ...device,
     subscription: { endpoint: subscription.endpoint, p256dh: 'BOr_x-1', auth: 'k9_Z' },
   });
-  assert.deepEqual(parsePushAction({ action: 'test', ...device }), { ok: true, action: 'test', ...device });
-  assert.deepEqual(parsePushAction({ action: 'status', ...device }), { ok: true, action: 'status', ...device });
-  assert.deepEqual(parsePushAction({ action: 'unsubscribe', ...device }), { ok: true, action: 'unsubscribe', ...device });
+  // An app page from before the 대화 alerts names no topic: it means 새 상담.
+  for (const action of ['test', 'status', 'unsubscribe']) {
+    assert.deepEqual(parsePushAction({ action, ...device }), { ok: true, action, topic: 'consultations', ...device });
+    assert.deepEqual(parsePushAction({ action, topic: 'chat', ...device }), { ok: true, action, topic: 'chat', ...device });
+    assert.equal(parsePushAction({ action, topic: 'other', ...device }).ok, false);
+  }
   assert.equal(parsePushAction({ action: 'subscribe', ...device, subscription: { ...subscription, endpoint: 'https://evil.com/x' } }).ok, false);
   assert.equal(parsePushAction({ action: 'subscribe', ...device, subscription: { ...subscription, keys: { p256dh: 'a b', auth: 'x' } } }).ok, false);
   assert.equal(parsePushAction({ action: 'subscribe', ...device }).ok, false);
@@ -140,4 +147,30 @@ test('assetLinksFor', () => {
   ]);
   assert.deepEqual(assetLinksFor('kr.co.wevedesign.staff', 'ab:cd')[0].target.sha256_cert_fingerprints, ['AB:CD']);
   assert.deepEqual(assetLinksFor('kr.co.wevedesign.staff', 'not a fingerprint'), []);
+});
+
+test('a subscription from before the 대화 alerts is for 새 상담 only', () => {
+  assert.deepEqual(subscriptionTopics({}), { consultations: true, chat: false });
+  assert.deepEqual(subscriptionTopics({ topics: { chat: true } }), { consultations: false, chat: true });
+  assert.deepEqual(subscriptionTopics({ topics: { consultations: true, chat: false } }), { consultations: true, chat: false });
+});
+
+test('a 대화 alert: the room and the writer, then the message, cut short', () => {
+  const base = { roomId: 'officeSites-1', roomTitle: '평촌 34평', byName: '김실장', text: '타일 오늘 2시 도착이래요', photoCount: 0 };
+  assert.deepEqual(chatPushMessage(base), {
+    title: '평촌 34평 · 김실장',
+    body: '타일 오늘 2시 도착이래요',
+    url: '/manager-weve-7519/m?chat=officeSites-1',
+    tag: 'chat-officeSites-1',
+    renotify: true,
+  });
+  assert.equal(chatPushMessage({ ...base, text: '', photoCount: 2 }).body, '사진 2장');
+  // Cut by letters, so an emoji is never cut in half.
+  const long = chatPushMessage({ ...base, text: '😀'.repeat(130) }).body;
+  assert.equal(long, `${'😀'.repeat(120)}…`);
+});
+
+test('each kind of test alert opens its own tab', () => {
+  assert.deepEqual(testPushMessage('consultations'), TEST_PUSH_MESSAGE);
+  assert.equal(testPushMessage('chat').url, '/manager-weve-7519/m?tab=chat');
 });
