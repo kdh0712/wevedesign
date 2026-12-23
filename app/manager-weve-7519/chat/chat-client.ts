@@ -477,7 +477,8 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
       ended = true;
       for (const item of rooms.values()) item.leave();
     },
-    hasUnsent: () => [...rooms.values()].some((item) => item.getState().outbox.length > 0),
+    // Lost by logging out: messages that did not go out, and what is still in a room's text box.
+    hasUnsent: () => [...rooms.values()].some((item) => item.getState().outbox.length > 0 || item.draft.trim() !== '' || item.draftPhotos.length > 0),
   };
 }
 

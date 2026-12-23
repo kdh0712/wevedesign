@@ -302,7 +302,8 @@ test('the check runs only on a new day or after a site or estimate changed', () 
 test("the bell's 30-second check reads only the open notifications", () => {
   const bell = readFileSync(new URL('../app/manager-weve-7519/notification-bell.tsx', import.meta.url), 'utf8');
   assert.match(bell, /\/api\/manager\/notifications\?open=1/);
-  assert.match(bell, /setInterval\(\(\) => \{\s*if \(!document\.hidden\) void loadOpen\(\);/);
+  assert.match(bell, /const loadVisible = \(\) => \{\s*if \(!document\.hidden\) void loadOpen\(\);/);
+  assert.match(bell, /setInterval\(loadVisible,/);
   const route = readFileSync(new URL('../app/api/manager/notifications/route.ts', import.meta.url), 'utf8');
   assert.match(route, /listOpenSiteNotifications\(\)/);
 });

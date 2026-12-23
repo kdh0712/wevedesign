@@ -1095,7 +1095,7 @@ export default function ManagerPage() {
   const handleLogout = () => {
     // Logging out drops unsaved input like leaving the page does, so it asks the same question first.
     if (!unsavedChanges.confirmLeave('page')) return;
-    if (chatClient.hasUnsent() && !window.confirm('보내지 못한 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?')) return;
+    if (chatClient.hasUnsent() && !window.confirm('보내지 않은 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?')) return;
     setChatRoom(null);
     // The dropped homepage edits must not come back at the next login as the same account.
     setSettingsDraft((state) => discardSettings(state));

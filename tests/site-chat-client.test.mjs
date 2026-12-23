@@ -309,6 +309,18 @@ test('a failed message can be thrown away', async () => {
   assert.deepEqual([room.getState().outbox, server.released, client.hasUnsent()], [[], ['a'], false]);
 });
 
+test('what is written but not sent yet counts as unsent: text or photos, not spaces', async () => {
+  const { client } = setup();
+  const room = client.room('s1');
+  assert.equal(client.hasUnsent(), false);
+  room.draft = '쓰다 만 글';
+  assert.equal(client.hasUnsent(), true);
+  room.draft = '  \n';
+  assert.equal(client.hasUnsent(), false);
+  room.draftPhotos = [{ key: 'a', previewUrl: '' }];
+  assert.equal(client.hasUnsent(), true);
+});
+
 test('a deleted message is replaced in place, in the open room and after coming back', async () => {
   const { client, server } = setup();
   const room = client.room('s1');

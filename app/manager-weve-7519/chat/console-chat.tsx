@@ -97,7 +97,15 @@ function Panel({ client, role, sites, room, onRoomChange, onOpenSite, onClose }:
             role={role}
             roomId={room}
             onBack={() => onRoomChange('')}
-            onOpenSite={sites.some((site) => site.id === room) ? () => onOpenSite(room) : undefined}
+            onOpenSite={
+              sites.some((site) => site.id === room)
+                ? () => {
+                    onOpenSite(room);
+                    // In a narrow window the panel would hide the site it just opened.
+                    if (window.innerWidth < 1024) onRoomChange(null);
+                  }
+                : undefined
+            }
             onOpenPhotos={(list, index) => setPhotos({ photos: list, index })}
           />
         ) : (

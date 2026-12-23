@@ -508,7 +508,7 @@ export default function StaffAppPage() {
       window.alert(REPORT_BUSY_NOTICE);
       return;
     }
-    if (!window.confirm(chat.hasUnsent() ? '보내지 못한 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?' : '이 휴대폰에서 로그아웃할까요?')) return;
+    if (!window.confirm(chat.hasUnsent() ? '보내지 않은 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?' : '이 휴대폰에서 로그아웃할까요?')) return;
     setMenuOpen(false);
     alerts.forget();
     await mobile.logout();
