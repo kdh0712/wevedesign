@@ -1,4 +1,5 @@
 import {
+  DELETED_LINE,
   chatTotal,
   mergeMessages,
   newestLine,
@@ -171,7 +172,10 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
     let cameBack = false;
     let sending: Promise<void> = Promise.resolve();
 
-    const unreadStart = (messages: ChatMessageView[], me: string) => (messages.some((message) => message.no > readTold && message.by !== me) ? readTold + 1 : 0);
+    const unreadStart = (messages: ChatMessageView[], me: string) => {
+      const read = Math.max(readTold, readWanted);
+      return messages.some((message) => message.no > read && message.by !== me) ? read + 1 : 0;
+    };
     const listening = () => active && visible && getState().status === 'ready' && !getState().closed;
 
     function schedule() {
@@ -194,14 +198,15 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
     function showInList() {
       const last = getState().messages.at(-1);
       const listed = store.getState().rooms?.find((item) => item.id === id);
-      if (!last || last.deleted || !store.getState().rooms) return;
-      if (!listed) return void loadRooms();
-      if (last.no <= listed.no) return;
+      if (!last || !store.getState().rooms) return;
+      if (!listed) return void (last.deleted || loadRooms());
+      // The same message again matters only when it was deleted: its text must not stay readable in the list.
+      if (last.no < listed.no || (last.no === listed.no && !last.deleted)) return;
       changeRoom(id, (item) => ({
         ...item,
         no: last.no,
         lastAt: last.createdAt,
-        lastLine: `${last.byName}: ${newestLine(last.text, last.photos.length)}`,
+        lastLine: last.deleted ? DELETED_LINE : `${last.byName}: ${newestLine(last.text, last.photos.length)}`,
         unread: Math.max(0, last.no - Math.max(readTold, readWanted)),
       }));
     }
@@ -337,11 +342,12 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
           return;
         }
         cameBack = true;
-        set({ firstUnread: 0 });
         void refresh();
       },
       leave() {
         active = false;
+        // Where the next visit opens: at what is still unread, or at the end.
+        if (getState().status === 'ready') set({ firstUnread: unreadStart(getState().messages, getState().me) });
         schedule();
       },
       reopen() {
@@ -365,6 +371,7 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
       visibleAgain() {
         if (!active) return;
         lastUse = env.now();
+        cameBack = true;
         void refresh();
       },
       paused: schedule,
@@ -398,6 +405,7 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
       async remove(messageId: string) {
         await api.remove(id, messageId);
         set({ messages: getState().messages.map((message) => (message.id === messageId ? { ...message, text: '', photos: [], deleted: true } : message)) });
+        showInList();
       },
 
       async setMuted(muted: boolean) {
@@ -465,6 +473,8 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
     },
     // A phone alert about this room arrived while the app is open.
     alertArrived(id: string) {
+      // Hidden, nothing is asked: coming back reads the list and the room anyway.
+      if (!visible) return;
       void loadRooms();
       rooms.get(id)?.alerted();
     },
@@ -475,7 +485,10 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
     // Logged out: nothing written by one person may go out under the next one's name.
     end() {
       ended = true;
-      for (const item of rooms.values()) item.leave();
+      for (const item of rooms.values()) {
+        item.leave();
+        for (const photo of [...item.draftPhotos, ...item.getState().outbox.flatMap((waiting) => waiting.photos)]) env.releasePhoto(photo);
+      }
     },
     // Lost by logging out: messages that did not go out, and what is still in a room's text box.
     hasUnsent: () => [...rooms.values()].some((item) => item.getState().outbox.length > 0 || item.draft.trim() !== '' || item.draftPhotos.length > 0),

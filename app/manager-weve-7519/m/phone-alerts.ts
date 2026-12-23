@@ -1,7 +1,7 @@
 import type { PushTopic } from '../../lib/push-topics';
 import type { KeyValueStorage } from './mobile-session';
-import { createPushMemory, keepAlertsOn, type PushOwner } from './push-memory';
-import { isIosUserAgent, urlBase64ToBytes, type PushEnv } from './push-state';
+import { createPushMemory, keepAlertsOn, type PushOwner } from './push-memory.ts';
+import { isIosUserAgent, urlBase64ToBytes, type PushEnv } from './push-state.ts';
 
 // The browser side of the phone alerts: the service worker, the one push subscription both kinds share, and the server's
 // record of it (/api/manager/push). Errors are Korean lines ready to show; the browser's own (English) text never is.
@@ -145,8 +145,12 @@ export function createPhoneAlerts({
 
     sendTest: async (topic: PushTopic) => (await post({ action: 'test', topic })).result === 'sent',
 
-    // Logging out by hand: the next login starts without alerts.
-    forget: () => memory.forget(),
+    // Logging out by hand: the next login starts without alerts. The browser's subscription goes too, because without a
+    // connection the server does not hear of the logout and would go on sending messages to this phone.
+    async forget() {
+      memory.forget();
+      if ('serviceWorker' in navigator) await (await currentSubscription().catch(() => null))?.unsubscribe().catch(() => undefined);
+    },
   };
 }
 

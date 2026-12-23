@@ -624,11 +624,10 @@ export async function DELETE(request: Request) {
           await deleteSiteNotesOfSite(id);
           await deleteSiteMeasure(id);
           const receiptPathnames = await deleteReceiptsOfSite(id);
-          const chatPathnames = await deleteChatOfSite(id);
+          await deleteChatOfSite(id, (pathnames) => after(() => deleteChatPhotos(pathnames)));
           const pathnames = updates.flatMap((update) => update.photos.map((photo) => photo.pathname));
           if (pathnames.length) after(() => deleteProgressPhotos(pathnames));
           if (receiptPathnames.length) after(() => deleteReceiptPhotos(receiptPathnames));
-          if (chatPathnames.length) after(() => deleteChatPhotos(chatPathnames));
         }
 
         if (useFirestore) await deleteOfficeRecordFromFirestore(request, type, id);

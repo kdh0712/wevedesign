@@ -75,6 +75,16 @@ const entryOf = (index: Row | null, room: string) => ((index?.rooms as Record<st
 const views = (rows: Row[]) => rows.flatMap((row) => toChatMessage(row) ?? []);
 const byNo = (a: ChatMessage, b: ChatMessage) => a.no - b.no;
 
+// null when the answer takes longer than ms.
+export async function answerWithin<T>(ms: number, answer: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([answer, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = {}) {
   const nowMs = options.nowMs ?? Date.now;
   const nowIso = () => new Date(nowMs()).toISOString();
@@ -173,7 +183,10 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
     input: { id: string; text: string; photos: StoredProgressPhoto[] },
     title: string,
   ): Promise<{ message: ChatMessage; already: boolean }> {
-    return db.transaction<{ message: ChatMessage; already: boolean }>(async (get) => {
+    // Whether this very call wrote the message.
+    let writing = false;
+    const saving = db.transaction<{ message: ChatMessage; already: boolean }>(async (get) => {
+      writing = false;
       const [existing, stored, index, person] = await get([messagePath(room, input.id), roomPath(room), INDEX, personPath(viewer.person)]);
       if (existing) {
         const sent = toChatMessage(existing);
@@ -189,6 +202,7 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
       const line = { no, title, hidden: false, lastAt: createdAt, lastText: newestLine(input.text, input.photos.length), lastByName: viewer.name };
       const seen: Array<[string[], unknown]> = [[['name'], viewer.name], [['lastSeenAt'], createdAt]];
       const reads: Array<[string[], unknown]> = person ? [[['reads', room], no]] : [[['reads'], { ...newPersonReads(index), [room]: no }]];
+      writing = true;
       return {
         writes: [
           { path: messagePath(room, input.id), set: Object.entries(record).map(([key, value]) => [[key], value]), exists: false },
@@ -198,6 +212,14 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
         ],
         result: { message: toChatMessage({ _id: input.id, ...record }) as ChatMessage, already: false },
       };
+    });
+    return saving.catch(async (error) => {
+      if (!writing || error instanceof ChatError || isFirestoreConflictError(error)) throw error;
+      // The store may have saved it and only its answer got lost. Told as an error, the retry would find it there already and
+      // nobody would ever be alerted.
+      const saved = await message(room, input.id).catch(() => null);
+      if (saved?.by !== viewer.person) throw error;
+      return { message: saved, already: false };
     });
   }
 
@@ -262,22 +284,22 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
     ]);
   }
 
-  // The site was deleted for good. The room document goes last, so a run that stopped part way can be finished by another.
-  async function deleteRoom(room: string): Promise<string[]> {
-    if (room === ALL_ROOM) return [];
+  // The site was deleted for good. The room document goes last, so a run that stopped part way can be finished by another. The
+  // photos are handed over before the messages that name them are gone, so such a run leaves none behind unnamed.
+  async function deleteRoom(room: string, photosGone: (pathnames: string[]) => void): Promise<void> {
+    if (room === ALL_ROOM) return;
     const [index, stored] = await db.get([INDEX, roomPath(room)]);
-    const photos: string[] = [];
     if (stored) {
       for (;;) {
         const rows = await db.query(messagesPath(room), { orderBy: 'no', limit: DELETE_BATCH });
         if (rows.length === 0) break;
-        for (const row of rows) for (const photo of (row.photos as Row[] | undefined) || []) if (isChatPhotoPathname(photo.pathname)) photos.push(photo.pathname);
+        const photos = rows.flatMap((row) => ((row.photos as Row[] | undefined) || []).map((photo) => photo.pathname)).filter(isChatPhotoPathname);
+        if (photos.length) photosGone(photos);
         await db.commit(rows.map((row) => ({ path: messagePath(room, String(row._id)), delete: true as const })));
       }
     }
     if (entryOf(index, room)) await db.commit([{ path: INDEX, set: [[['rooms', room], undefined]], increment: [[['version'], 1]], exists: true }]);
     if (stored) await db.commit([{ path: roomPath(room), delete: true }]);
-    return photos;
   }
 
   // Who turned this room's alerts off, for the push alerts.

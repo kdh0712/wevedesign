@@ -1,4 +1,4 @@
-import { createChatStore, personId, type ChatTotals, type ChatViewer } from './_site-chat-core';
+import { answerWithin, createChatStore, personId, type ChatTotals, type ChatViewer } from './_site-chat-core';
 import type { ManagerSession } from './_session';
 import {
   commitFirestoreWrites,
@@ -27,10 +27,12 @@ export const chatViewer = (session: Pick<ManagerSession, 'src' | 'sub' | 'name' 
 
 const logged = (what: string, error: unknown) => console.error(what, error instanceof Error ? error.message : error);
 
-// The unread total for the header bell's request. null when it cannot be read: the 알림 list must still come.
+const TOTALS_WAIT_MS = 3000;
+
+// The unread total for the header bell's request. null when it cannot be read in time: the 알림 list must still come.
 export async function chatTotalsFor(session: ManagerSession): Promise<ChatTotals | null> {
   try {
-    return await chatStore.totals(chatViewer(session));
+    return await answerWithin(TOTALS_WAIT_MS, chatStore.totals(chatViewer(session)));
   } catch (error) {
     logged('Site chat totals failed:', error);
     return null;
@@ -48,4 +50,4 @@ export async function syncChatWithSite(siteId: string, state: { title?: string; 
 }
 
 // Part of deleting a site for good. It throws like the other parts, so the site stays in the 휴지통 and can be deleted again.
-export const deleteChatOfSite = (siteId: string): Promise<string[]> => chatStore.deleteRoom(siteId);
+export const deleteChatOfSite = chatStore.deleteRoom;

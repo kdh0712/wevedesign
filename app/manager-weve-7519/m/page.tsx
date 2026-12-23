@@ -427,7 +427,7 @@ export default function StaffAppPage() {
 
   // 할 일·현장 기록 go through authedFetch, so they get the same refresh and one retry on 401.
   const notesApi = useMemo(() => createSiteNotesApi(authedFetch), [authedFetch]);
-  const chat = useChatClient(authedFetch, user?.loginId || '');
+  const chat = useChatClient(authedFetch, user?.id || '');
   const chatState = useChatState(chat);
   const chatOn = phase === 'ready' && tabs.includes('chat');
   // The unread total: on starting, on coming back to the app, and every minute while it is on screen.
@@ -510,7 +510,7 @@ export default function StaffAppPage() {
     }
     if (!window.confirm(chat.hasUnsent() ? '보내지 않은 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?' : '이 휴대폰에서 로그아웃할까요?')) return;
     setMenuOpen(false);
-    alerts.forget();
+    void alerts.forget();
     await mobile.logout();
     signedOut('');
   };

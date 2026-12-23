@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FirestoreConflictError, buildCommitWrite, buildOrderedQuery, retryOnContention } from '../app/api/manager/_firestore-rest.ts';
-import { createChatStore, personId } from '../app/api/manager/_site-chat-core.ts';
+import { answerWithin, createChatStore, personId } from '../app/api/manager/_site-chat-core.ts';
 
 // A small Firestore: documents by path, versions checked at the commit of a transaction, server-side transforms.
 function memoryDb() {
@@ -121,6 +121,23 @@ test('the same message sent again after a lost answer is saved once', async () =
   assert.deepEqual([again.already, again.message.no], [true, 1]);
   assert.equal((await store.openRoom(kim, 's1', site)).messages.length, 1);
   await assert.rejects(send(park, 1), (error) => error.status === 409);
+});
+
+test('a message saved although the store never answered counts as sent now, so its alert still goes out', async () => {
+  const memory = memoryDb();
+  let broken = 'after';
+  const transaction = async (work) => {
+    if (broken === 'before') throw new Error('socket hang up');
+    const result = await memory.db.transaction(work);
+    if (broken === 'after') throw new Error('socket hang up');
+    return result;
+  };
+  const store = createChatStore({ ...memory.db, transaction });
+  const sent = await store.send(kim, 's1', { id: cm(1), text: '글', photos: [] }, site.title);
+  assert.deepEqual([sent.already, sent.message.no, sent.message.text], [false, 1, '글']);
+  await assert.rejects(store.send(kim, 's1', { id: cm(1), text: '글', photos: [] }, site.title), /socket/, 'sent before: not a new message');
+  broken = 'before';
+  await assert.rejects(store.send(kim, 's1', { id: cm(2), text: '글', photos: [] }, site.title), /socket/);
 });
 
 test('the same message sent twice at once is saved once', async () => {
@@ -268,10 +285,38 @@ test('a permanently deleted site takes its room, messages and photos with it', a
   await send(kim, 1, '글', 's1', [photo]);
   for (let n = 2; n <= 230; n += 1) await send(kim, n);
   await send(kim, 500, '남는 글', 's2');
-  assert.deepEqual(await store.deleteRoom('s1'), [photo.pathname]);
+  const gone = [];
+  await store.deleteRoom('s1', (pathnames) => gone.push(...pathnames));
+  assert.deepEqual(gone, [photo.pathname]);
   assert.deepEqual([...docs.keys()].filter((id) => id.includes('/s1')), []);
   assert.deepEqual((await store.summary(kim)).rooms.map((room) => room.id), ['all', 's2']);
-  assert.deepEqual(await store.deleteRoom('never-used'), []);
+  await store.deleteRoom('never-used', () => assert.fail('no photos'));
+});
+
+test('a permanent delete that stops part way has already handed over the photos of what it erased', async () => {
+  const memory = memoryDb();
+  let commits = Infinity;
+  const store = createChatStore({
+    ...memory.db,
+    commit: async (writes) => {
+      if ((commits -= 1) < 0) throw new Error('socket hang up');
+      return memory.db.commit(writes);
+    },
+  });
+  await store.send(kim, 's1', { id: cm(1), text: '', photos: [photo] }, site.title);
+  commits = 1;
+  const gone = [];
+  await assert.rejects(store.deleteRoom('s1', (pathnames) => gone.push(...pathnames)), /socket/);
+  assert.deepEqual([gone, memory.docs.has(`siteChatRooms/s1/messages/${cm(1)}`), memory.docs.has('siteChatRooms/s1')], [[photo.pathname], false, true]);
+  commits = Infinity;
+  await store.deleteRoom('s1', (pathnames) => gone.push(...pathnames));
+  assert.deepEqual([gone, memory.docs.has('siteChatRooms/s1')], [[photo.pathname], false]);
+});
+
+test('a slow answer is given up, so what waits for it can go on', async () => {
+  assert.equal(await answerWithin(20, new Promise(() => {})), null);
+  assert.equal(await answerWithin(1000, Promise.resolve(7)), 7);
+  await assert.rejects(answerWithin(1000, Promise.reject(new Error('x'))), /x/);
 });
 
 test('older messages come 50 at a time', async () => {

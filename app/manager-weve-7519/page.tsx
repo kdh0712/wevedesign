@@ -1000,7 +1000,7 @@ export default function ManagerPage() {
   const authHeadersRef = useRef(authHeaders);
   authHeadersRef.current = authHeaders;
   const chatRequest = useMemo(() => fetchWithHeaders(() => authHeadersRef.current()), []);
-  const chatClient = useChatClient(chatRequest, currentUser?.loginId || '');
+  const chatClient = useChatClient(chatRequest, currentUser?.id || '');
   const [chatRoom, setChatRoom] = useState<string | null>(null);
 
   // A login, a restore, a logout or an expired session starts over: the version map is forgotten and answers to
@@ -1018,6 +1018,8 @@ export default function ManagerPage() {
     setFirebaseToken('');
     setCurrentUser(null);
     setIsUnlocked(false);
+    // Whoever logs in next must not find this person's room open, and read its messages by that.
+    setChatRoom(null);
     setError(SESSION_EXPIRED_MESSAGE);
   };
 

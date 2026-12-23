@@ -31,7 +31,7 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
   const [openId, setOpenId] = useState('');
   const [error, setError] = useState('');
   // What the box looked like at the last draw, to keep the same message in place when older ones are added above.
-  const drawnRef = useRef({ first: 0, height: 0, placed: false, outgoing: 0 });
+  const drawnRef = useRef({ first: 0, height: 0, placed: false, outgoing: 0, firstUnread: 0 });
 
   useEffect(() => {
     room.enter();
@@ -60,8 +60,10 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
     if (!box || status !== 'ready') return;
     const drawn = drawnRef.current;
     const first = messages[0]?.no ?? 0;
-    if (!drawn.placed) {
-      // Opened: at the first unread message, or at the end when everything had been read.
+    const newUnread = firstUnread > 0 && firstUnread !== drawn.firstUnread;
+    if (!drawn.placed || (newUnread && atBottomRef.current)) {
+      // Opened, or came back to the room or the page: at the first unread message, or at the end when everything had been read.
+      // Going to the end instead would count messages as read that were never on screen.
       drawn.placed = true;
       const divider = box.querySelector<HTMLElement>('[data-first-unread]');
       box.scrollTop = divider ? divider.offsetTop - 12 : box.scrollHeight;
@@ -71,8 +73,8 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
     } else if (atBottomRef.current || outbox.length > drawn.outgoing) {
       toBottom();
     }
-    Object.assign(drawn, { first, height: box.scrollHeight, outgoing: outbox.length });
-  }, [messages, outbox, status, noteBottom, toBottom]);
+    Object.assign(drawn, { first, height: box.scrollHeight, outgoing: outbox.length, firstUnread });
+  }, [messages, outbox, status, firstUnread, noteBottom, toBottom]);
 
   useEffect(() => {
     markSeen();
@@ -118,6 +120,7 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
       <div
         ref={boxRef}
         onScroll={onScroll}
+        onPointerDown={room.used}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
         style={{ overflowAnchor: 'none' }}
         role="log"
@@ -161,7 +164,11 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
                 people={people}
                 opened={openId === message.id}
                 showUnread={message.id === lastOwn}
-                onToggle={() => setOpenId((current) => (current === message.id ? '' : message.id))}
+                onToggle={() => {
+                  // Who has read it may have changed since the room went quiet.
+                  room.used();
+                  setOpenId((current) => (current === message.id ? '' : message.id));
+                }}
                 onDelete={canDeleteMessage(message, { person: me, role }) ? () => void remove(message.id) : undefined}
                 onOpenPhotos={onOpenPhotos}
                 onPhotoError={() => void room.refreshPhotos(message.id)}

@@ -210,6 +210,35 @@ test('coming back to a room marks where the new messages start', async () => {
   assert.deepEqual([server.messages.length, room.getState().messages.length, room.getState().firstUnread], [6, 6, 4]);
 });
 
+test('what was left unread is still marked on coming back, and what was read is not', async () => {
+  const { client } = setup({ messages: 5, myRead: 1 });
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  assert.equal(room.getState().firstUnread, 2);
+  room.leave();
+  assert.equal(room.getState().firstUnread, 2, 'left without reading to the end');
+  room.enter();
+  await flush();
+  assert.equal(room.getState().firstUnread, 2);
+  room.seen(5);
+  room.leave();
+  assert.equal(room.getState().firstUnread, 0, 'read, although the server has not answered yet');
+});
+
+test('coming back to the page marks where the messages missed meanwhile start', async () => {
+  const { client, land } = setup();
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  client.setVisible(false);
+  land('pOther');
+  land('pOther');
+  client.setVisible(true);
+  await flush();
+  assert.equal(room.getState().firstUnread, 4);
+});
+
 test('a read mark that failed goes again with the next request', async () => {
   const { client, server, advance } = setup({ messages: 5, myRead: 2 });
   const room = client.room('s1');
@@ -441,6 +470,44 @@ test('the list follows the open room at once, and a first message puts its room 
   fresh.enter();
   await flush();
   assert.equal(server.calls.filter((call) => call === 'summary').length, before + 1);
+});
+
+test('deleting the last message takes its text off the list at once', async () => {
+  const { client } = setup();
+  await client.loadRooms();
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  room.send('잘못 쓴 글', []);
+  await flush();
+  assert.equal(client.getState().rooms[1].lastLine, 'pMe: 잘못 쓴 글');
+  await room.remove(room.getState().messages[0].id);
+  assert.equal(client.getState().rooms[1].lastLine, 'pMe: 잘못 쓴 글', 'an earlier message is not the line');
+  await room.remove(room.getState().messages.at(-1).id);
+  assert.equal(client.getState().rooms[1].lastLine, '지운 메시지입니다');
+});
+
+test('a logout lets go of the pictures that were not sent', async () => {
+  const { client, server } = setup();
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  server.fail = new Error('x');
+  room.send('실패', [{ key: 'a', previewUrl: '' }]);
+  await flush();
+  room.draftPhotos = [{ key: 'b', previewUrl: '' }];
+  client.end();
+  assert.deepEqual(server.released.sort(), ['a', 'b']);
+});
+
+test('a phone alert while the app is hidden asks for nothing', async () => {
+  const { client, server } = setup();
+  await client.loadRooms();
+  client.setVisible(false);
+  server.calls.length = 0;
+  client.alertArrived('s1');
+  await flush();
+  assert.deepEqual(server.calls, []);
 });
 
 test('after a logout nothing more is sent', async () => {
