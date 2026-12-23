@@ -249,7 +249,7 @@ export function ProgressLinkPanel({ siteId, authHeaders }: { siteId: string; aut
           {link.createdAt && <p className="text-xs text-[#87949c]">지금 링크를 만든 때: {formatSeoulDateTime(link.createdAt)}</p>}
           {link.code && (
             <p className="text-xs text-[#60717d]">
-              고객이 마지막으로 들어온 때: {link.lastOkAt ? formatSeoulDateTime(link.lastOkAt) : '아직 없음'}
+              고객이 마지막으로 들어온 때: {link.lastVisitAt ? formatSeoulDateTime(link.lastVisitAt) : '아직 없음'}
             </p>
           )}
           {link.lockedUntil && (

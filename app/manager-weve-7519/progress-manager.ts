@@ -4,9 +4,9 @@
 import { decideLinkOnUpload, type AutoLinkDecision } from '../api/manager/_progress-link-rules.ts';
 import type { CustomerProgressView, NotifyLogEntry, ProgressUpdate, ProgressUpdateView, StoredProgressPhoto } from '../lib/site-progress.ts';
 
-// lockedUntil: set while wrong numbers have locked the link; lastOkAt: when the customer last got in (both may be missing
-// from an older server answer).
-export type ProgressLink = { enabled: boolean; code: string; url: string; createdAt: string; lockedUntil?: string; lastOkAt?: string };
+// lockedUntil: set while wrong numbers have locked the link; lastVisitAt: when the customer last had the page open (both
+// may be missing from an older server answer).
+export type ProgressLink = { enabled: boolean; code: string; url: string; createdAt: string; lockedUntil?: string; lastVisitAt?: string };
 
 // Every answer that carries records carries their photos as signed URLs. When the server could not make them, each photo
 // has an empty url and photosUnavailable is true (the record and its photo count are still right).
@@ -101,6 +101,18 @@ export function notifyStatus(update: Pick<ProgressUpdate, 'notifyLog'>): NotifyS
 export function lastNotifyError(update: Pick<ProgressUpdate, 'notifyLog'>): string {
   const failed = (update.notifyLog ?? []).filter((entry) => !entry.ok);
   return failed[failed.length - 1]?.error || '';
+}
+
+export type SeenBadge = { seen: boolean; text: string; title: string };
+
+// 읽음 표시 for one record: when the customer first had it on the screen, or that they have not yet. Null for a record posted
+// before this was tracked, since nobody knows whether it was read. Not called '고객 확인', which here means the phone check.
+export function customerSeenBadge(update: Pick<ProgressUpdate, 'customerSeenAt'>): SeenBadge | null {
+  if (update.customerSeenAt === undefined) return null;
+  const at = formatSeoulDateTime(update.customerSeenAt);
+  return at
+    ? { seen: true, text: `고객 읽음 ${at.slice(5)}`, title: `고객이 처음 본 때: ${at}` }
+    : { seen: false, text: '아직 안 읽음', title: '고객이 현황 사진 화면을 아직 열지 않았습니다.' };
 }
 
 // Why a send would be refused, from what the screen already knows; null when it may go. The server still decides

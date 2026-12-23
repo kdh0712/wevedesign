@@ -2,12 +2,13 @@
 // none of them can revert a staff edit to the rest of the site:
 // - /api/manager/progress: setLink (on, off, new link) and the link created by the first upload;
 // - /api/progress/verify: progressAccess (failed attempts and the lock);
+// - /progress/<code>/seen: progressLastVisitAt (when the customer last had the page open);
 // - the office site save: closes the link (progressEnabled = false) when a site moves into 완료.
 // The office site save itself masks them out, so a staff edit never writes them. Every site record sent to a browser drops
 // them, and every site record received from a browser drops them before it is merged over the stored one, so a stale form
 // can neither read the secret link code nor overwrite or revive it.
 // Pure, with no imports, so tests can load it directly.
-export const SERVER_OWNED_SITE_FIELDS = ['progressCode', 'progressEnabled', 'progressCodeCreatedAt', 'progressAccess'] as const;
+export const SERVER_OWNED_SITE_FIELDS = ['progressCode', 'progressEnabled', 'progressCodeCreatedAt', 'progressAccess', 'progressLastVisitAt'] as const;
 
 // Fields the server writes that are not secret: browsers may read them, but a site save never writes them.
 // - acquisition (유입 경로): /api/progress/acquisition (the customer) and /api/manager/acquisition (staff).

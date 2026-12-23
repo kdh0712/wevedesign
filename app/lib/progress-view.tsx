@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { Check, Phone } from 'lucide-react';
-import { PROGRESS_CONTACT_PHONE, PROGRESS_PHOTOS_UNAVAILABLE_MESSAGE } from './progress-public';
+import { MAX_SEEN_IDS, PROGRESS_CONTACT_PHONE, PROGRESS_PHOTOS_UNAVAILABLE_MESSAGE } from './progress-public';
 import { ProgressMenu } from './progress-menu';
 import { ProgressPhotoGallery } from './progress-photo-gallery';
 import { ProgressScheduleCalendar } from './progress-schedule-calendar';
+import { ProgressSeen } from './progress-seen';
 import type { CustomerProgressView, CustomerSchedule, ProgressTaskView } from './site-progress';
 
 // Display-only pieces of the customer progress page. No hooks and no server-only imports: the same components render in the
 // server-rendered customer page and inside the manager's client-side preview. Interactivity lives in ProgressMenu (which
-// section is shown), ProgressScheduleCalendar (which month) and ProgressPhotoGallery.
+// section is shown), ProgressScheduleCalendar (which month), ProgressPhotoGallery and ProgressSeen (the 읽음 report).
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -212,9 +213,11 @@ function NoScheduleSection() {
   );
 }
 
-function RecordsSection({ view }: { view: CustomerProgressView }) {
+function RecordsSection({ view, seenCode }: { view: CustomerProgressView; seenCode?: string }) {
   return (
     <section className={sectionClass} aria-labelledby="progress-records-title">
+      {/* Newest first, so any past the limit are old. Without their photos the records were not really seen. */}
+      {seenCode && !view.photosUnavailable && view.updates.length > 0 && <ProgressSeen code={seenCode} updateIds={view.updates.slice(0, MAX_SEEN_IDS).map((update) => update.id)} />}
       <SectionTitle id="progress-records-title">현황 사진</SectionTitle>
       {view.photosUnavailable && (
         <p role="status" className="mb-3 rounded-lg bg-[#fff8e6] px-3 py-2.5 text-sm font-semibold text-[#8b6420]">
@@ -254,11 +257,14 @@ function RecordsSection({ view }: { view: CustomerProgressView }) {
 // schedule) is the home view, and other sections such as 현황 사진 are picked from the menu. New customer features belong
 // in the menu as further sections. The contact button stays under every section.
 // It renders the content column only; the public page wraps it in ProgressShell and keeps the section in the address.
-export function ProgressView({ view, syncHash = false }: { view: CustomerProgressView; syncHash?: boolean }) {
+// seenCode (the public page only) reports what the customer looks at, for the 읽음 표시 staff see; the manager's preview
+// leaves it out, so staff looking at the preview never counts as the customer.
+export function ProgressView({ view, syncHash = false, seenCode }: { view: CustomerProgressView; syncHash?: boolean; seenCode?: string }) {
   const heading = view.customerName ? `${view.customerName} 고객님의 공사 진행 현황` : '고객님의 공사 진행 현황';
 
   return (
     <div className={columnClass}>
+      {seenCode && <ProgressSeen code={seenCode} updateIds={[]} />}
       <ProgressMenu
         syncHash={syncHash}
         header={
@@ -270,7 +276,7 @@ export function ProgressView({ view, syncHash = false }: { view: CustomerProgres
         }
         sections={[
           { key: 'schedule', label: '공사 일정', content: view.schedule ? <ScheduleSection schedule={view.schedule} /> : <NoScheduleSection /> },
-          { key: 'photos', label: '현황 사진', count: view.updates.length, content: <RecordsSection view={view} /> },
+          { key: 'photos', label: '현황 사진', count: view.updates.length, content: <RecordsSection view={view} seenCode={seenCode} /> },
         ]}
         footer={
           <section className={sectionClass} aria-labelledby="progress-contact-title">
