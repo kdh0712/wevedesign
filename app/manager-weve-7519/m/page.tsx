@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } fr
 import type { PushTopic } from '../../lib/push-topics';
 import { visibleMobileTabs, type MobileConsultation, type MobileOverview, type MobileTab } from '../../lib/mobile-overview';
 import type { CustomerEstimateView } from '../../lib/mobile-estimate';
-import { withSiteTodos, withTodoDone, type SiteNote } from '../../lib/site-notes';
+import { withNewTicks, withSiteTodos, withTodoDone, type SiteNote, type TodoTick } from '../../lib/site-notes';
 import type { ProgressUpdateView } from '../../lib/site-progress';
 import { createProgressApi } from '../progress-manager';
 import { createPhoneWorkLineApi, createReceiptApi } from '../receipt-api';
@@ -176,11 +176,16 @@ export default function StaffAppPage() {
     [mobile, signedOut, applySession],
   );
 
+  const ticksRef = useRef(new Map<string, TodoTick>());
   const loadOverview = useCallback(async () => {
     setLoading(true);
+    const askedAt = Date.now();
     try {
       const data = (await authedFetch('/api/manager/mobile/overview')) as unknown as MobileOverview;
-      setOverview(data);
+      // 할 일 that could not be read this time stay as they were.
+      setOverview((current) =>
+        withNewTicks(data.todosFailed && current ? { ...data, openTodoCounts: current.openTodoCounts, myTodos: current.myTodos } : data, ticksRef.current, askedAt),
+      );
       setLoadError('');
       loadedAtRef.current = Date.now();
       setNowMs(Date.now());
@@ -393,6 +398,7 @@ export default function StaffAppPage() {
       // The 할 일 the alert is about came after the last load.
       if (goTo === 'today') void loadOverview();
     }
+    if (type === 'weve-todo-alert') void loadOverview();
     if (typeof room !== 'string' || !tabs.includes('chat')) return;
     if (type === 'weve-open-chat') {
       setMenuOpen(false);
@@ -481,9 +487,12 @@ export default function StaffAppPage() {
     async (id: string, done: boolean) => {
       const show = (value: boolean) => setOverview((current) => current && withTodoDone(current, id, value));
       show(done);
+      ticksRef.current.set(id, { done });
       try {
         await notesApi.setDone(id, done);
+        ticksRef.current.set(id, { done, savedAt: Date.now() });
       } catch (error) {
+        ticksRef.current.delete(id);
         show(!done);
         throw error;
       }

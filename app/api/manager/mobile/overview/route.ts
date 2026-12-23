@@ -41,11 +41,11 @@ export async function GET(request: Request) {
       canSites ? listFirestoreCollection<Record<string, unknown>>(officeFirestoreCollections.site) : Promise.resolve([]),
       canSites ? listFirestoreCollection<Record<string, unknown>>('siteEstimates', undefined, 1000, ESTIMATE_FIELDS) : Promise.resolve([]),
       canConsult ? listFirestoreCollection<Record<string, unknown>>(officeFirestoreCollections.consultation) : Promise.resolve(null),
-      // Only the open 할 일 (one equality query). The counts are a hint on 오늘, so a failed read shows none.
+      // Only the open 할 일 (one equality query). A failed read does not take the other screens down; 오늘 says so.
       canSites
         ? listOpenTodoRecords().catch((error) => {
             console.warn('Open site todos could not be read:', error);
-            return [];
+            return null;
           })
         : Promise.resolve([]),
     ]);
@@ -60,8 +60,9 @@ export async function GET(request: Request) {
       activeSiteIds,
       tomorrow: tomorrowTasks(sites, activeSiteIds, nextDay(today)),
       ...(consultations ? { consultations: listedConsultations(consultations, nowMs) } : {}),
-      openTodoCounts: countOpenTodos(openTodos),
-      myTodos: myOpenTodos(openTodos, chatViewer(session).person, liveSites),
+      openTodoCounts: countOpenTodos(openTodos ?? []),
+      ...(openTodos ? {} : { todosFailed: true as const }),
+      myTodos: myOpenTodos(openTodos ?? [], chatViewer(session).person, liveSites),
       canViewEstimates: hasAnyPermission(session, ['estimates']),
     };
     return NextResponse.json(overview, { headers: { 'Cache-Control': 'no-store' } });

@@ -281,7 +281,11 @@ export function createChatClient(api: ChatApi, env: ChatEnv) {
       rev = answer.rev;
       if (answer.messages.length > 0) {
         lastUse = env.now();
-        take(answer.messages);
+        // A change to a message above the loaded ones waits until the talk is loaded up to there: put in now, it would be the
+        // oldest one here, and everything between would never be asked for.
+        const { messages: shown, more } = getState();
+        const oldest = more ? (shown[0]?.no ?? 0) : 0;
+        take(answer.messages.filter((message) => message.no >= oldest));
       }
       // The line above what is new, for the messages that came while the room was closed.
       if (cameBack) set({ firstUnread: unreadStart(getState().messages, getState().me) });

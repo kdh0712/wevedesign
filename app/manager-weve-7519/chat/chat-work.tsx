@@ -61,6 +61,12 @@ export function KeepForm({ room, message, kind, look, onClose }: { room: ChatRoo
   return (
     <form
       className="space-y-2"
+      // Escape leaves this form only, not the whole 대화 panel around it.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.stopPropagation();
+        if (!saving) onClose();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         void save();

@@ -13,12 +13,14 @@ const TODOS_SHOWN = 5;
 // The 할 일 given to this person, of every site. A ticked one stays until the next load, so a wrong tick can be taken back.
 function MyTodos({
   todos,
+  failed,
   userName,
   canOpen,
   onOpenSite,
   onDone,
 }: {
   todos: MobileTodo[];
+  failed: boolean;
   userName: string;
   canOpen: (siteId: string) => boolean;
   onOpenSite: (siteId: string) => void;
@@ -40,6 +42,7 @@ function MyTodos({
   return (
     <section className="rounded-2xl border border-[#eadfcd] bg-white px-4 py-3">
       <h2 className="font-bold text-[#171512]">내 할 일 {open > 0 ? open : ''}</h2>
+      {failed && <p className="mt-1 text-sm text-[#8a1f17]">할 일을 새로 읽지 못했어요. 새로고침해 주세요.</p>}
       {error && (
         <p className="mt-1 text-sm text-[#8a1f17]" role="alert">
           {error}
@@ -141,7 +144,9 @@ export function TodayTab({
         </button>
       )}
 
-      {overview.myTodos.length > 0 && <MyTodos todos={overview.myTodos} userName={userName} canOpen={(id) => byId.has(id)} onOpenSite={onOpenSite} onDone={onTodoDone} />}
+      {(overview.myTodos.length > 0 || overview.todosFailed) && (
+        <MyTodos todos={overview.myTodos} failed={Boolean(overview.todosFailed)} userName={userName} canOpen={(id) => byId.has(id)} onOpenSite={onOpenSite} onDone={onTodoDone} />
+      )}
 
       {delayed.length > 0 && (
         <div className="rounded-2xl border border-[#f3c9a6] bg-[#fff4ea] px-4 py-3 text-[#7c2d12]">

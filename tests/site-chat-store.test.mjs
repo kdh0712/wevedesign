@@ -452,6 +452,26 @@ test('a message goes to 할 일 once and to 현장 기록 once', async () => {
   assert.deepEqual([...docs.keys()].filter((key) => key.startsWith('siteNotes/')), [`siteNotes/${sn(1)}`, `siteNotes/${sn(8)}`]);
 });
 
+test('a 할 일 saved although the store never answered counts as saved, so its 담당자 still gets the alert', async () => {
+  const memory = memoryDb();
+  let broken = false;
+  const store = createChatStore({
+    ...memory.db,
+    transaction: async (work) => {
+      const result = await memory.db.transaction(work);
+      if (broken) throw new Error('socket hang up');
+      return result;
+    },
+  });
+  await store.send(kim, 's1', { id: cm(1), text: '글', photos: [] }, site.title);
+  broken = true;
+  const kept = await keep(store, kim, 1, { assignee: kim.person });
+  assert.deepEqual([kept.message.todo, kept.note.id, kept.note.assignee], [true, sn(1), kim.person]);
+  await assert.rejects(keep(store, kim, 1, { noteId: sn(2) }), /이미/);
+  const down = createChatStore({ ...memory.db, transaction: async () => Promise.reject(new Error('socket hang up')) });
+  await assert.rejects(keep(down, kim, 1, { noteId: sn(3), kind: 'note' }), /socket/);
+});
+
 test('two people sending the same message to 할 일 at once leave one', async () => {
   const { store, send, docs } = setup();
   await send(kim, 1);

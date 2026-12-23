@@ -561,6 +561,28 @@ test('a phone alert makes the open room read at once, and never opens a room by 
   assert.deepEqual([...new Set(server.calls)], ['summary']);
 });
 
+test('a change to an old message not loaded yet leaves no gap in the talk', async () => {
+  const { client, server, advance } = setup({ messages: 120, myRead: 120 });
+  const room = client.room('s1');
+  room.enter();
+  await flush();
+  const mark = (no) => {
+    server.rev += 1;
+    server.messages[no - 1] = { rev: server.rev, message: { ...server.messages[no - 1].message, todo: true } };
+  };
+  mark(10);
+  mark(100);
+  await advance(5000);
+  assert.deepEqual([room.getState().messages[0].no, room.getState().messages.find((message) => message.no === 100).todo], [71, true]);
+  await room.loadOlder();
+  await room.loadOlder();
+  assert.deepEqual(room.getState().messages.map((message) => message.no), Array.from({ length: 120 }, (_, index) => index + 1));
+  assert.equal(room.getState().messages[9].todo, true);
+  mark(1);
+  await advance(5000);
+  assert.equal(room.getState().messages[0].todo, true);
+});
+
 test('a message sent to 할 일 carries its mark at once; a refusal reaches the caller', async () => {
   const { client, server } = setup();
   const room = client.room('s1');

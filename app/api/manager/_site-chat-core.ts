@@ -293,7 +293,10 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
     if (room === ALL_ROOM) throw new ChatError(ALL_ROOM_KEEPS_NOTHING, 400);
     const { id, noteId, kind, text, author } = input;
     const mark = kind === 'todo' ? 'todoId' : 'noteId';
-    return db.transaction(async (get) => {
+    // Set when this very call wrote it.
+    let written: { message: ChatMessage; note: SiteNote } | null = null;
+    const saving = db.transaction<{ message: ChatMessage; note: SiteNote }>(async (get) => {
+      written = null;
       const [stored, roomRow, index, person] = await get([messagePath(room, id), roomPath(room), INDEX, personPath(input.assignee || viewer.person)]);
       const current = stored ? toChatMessage(stored) : null;
       if (!stored || !current || current.deleted) throw new ChatError(MESSAGE_NOT_FOUND, 404);
@@ -303,14 +306,23 @@ export function createChatStore(db: ChatDb, options: { nowMs?: () => number } = 
       if (input.assignee && !assignee) throw new ChatError('담당자를 찾지 못했어요. 다시 골라 주세요.', 400);
 
       const { _id, ...record } = newSiteNoteRecord({ id: noteId, siteId: room, kind, text, assignee, fromName: current.byName }, author, nowIso());
+      const result = { message: toChatMessage({ ...stored, [mark]: noteId }) as ChatMessage, note: toSiteNoteView({ _id, ...record }) as SiteNote };
+      written = result;
       return {
         writes: [
           { path: [SITE_NOTES_COLLECTION, noteId], set: Object.entries(record).map(([key, value]) => [[key], value]), exists: false },
           { path: messagePath(room, id), set: [[[mark], noteId], [['rev'], count(roomRow?.rev) + 1]], exists: true },
           ...changedRoom(room, [roomRow, index]),
         ],
-        result: { message: toChatMessage({ ...stored, [mark]: noteId }) as ChatMessage, note: toSiteNoteView({ _id, ...record }) as SiteNote },
+        result,
       };
+    });
+    return saving.catch(async (error) => {
+      if (!written || error instanceof ChatError || isFirestoreConflictError(error)) throw error;
+      // As in send: saved, and only the answer got lost. Its 담당자 would never hear of it.
+      const [stored] = await db.get([messagePath(room, id)]).catch(() => [null]);
+      if (stored?.[mark] !== noteId) throw error;
+      return written;
     });
   }
 

@@ -22,6 +22,7 @@ self.addEventListener('push', (event) => {
     // Not JSON: show the fallback text.
   }
   const room = chatRoomOf(message.url);
+  const news = room ? { type: 'weve-chat-alert', room } : message.url.includes('tab=today') ? { type: 'weve-todo-alert' } : null;
   event.waitUntil(
     Promise.all([
       // Always shown, even with the room open: iPhone ends a subscription whose pushes show nothing.
@@ -33,8 +34,8 @@ self.addEventListener('push', (event) => {
         renotify: message.renotify === true,
         data: { url: message.url },
       }),
-      // An open app reads the new message at once.
-      room ? appWindows().then((windows) => windows.forEach((client) => client.postMessage({ type: 'weve-chat-alert', room }))).catch(() => undefined) : undefined,
+      // An open app reads the new message or 할 일 at once.
+      news ? appWindows().then((windows) => windows.forEach((client) => client.postMessage(news))).catch(() => undefined) : undefined,
     ]),
   );
 });

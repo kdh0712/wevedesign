@@ -16,6 +16,7 @@ import {
   siteAcceptsNotes,
   sortSiteNotes,
   toSiteNoteView,
+  withNewTicks,
   withSiteTodos,
   withTodoDone,
 } from '../app/lib/site-notes.ts';
@@ -179,4 +180,13 @@ test('오늘 follows what was changed on a site, and a tick on 오늘', () => {
   const back = withTodoDone(ticked, mine, false);
   assert.deepEqual([back.openTodoCounts, back.myTodos.map((todo) => Boolean(todo.done))], [{ s1: 1, s2: 1 }, [false, false]]);
   assert.equal(withTodoDone(ticked, mine, true), ticked, 'told twice');
+});
+
+test('an overview asked for before a tick was saved does not undo the tick', () => {
+  const [first, second] = [`sn-${'1'.repeat(24)}`, `sn-${'3'.repeat(24)}`];
+  const answer = { sites, openTodoCounts: { s1: 1, s2: 1 }, myTodos: myOpenTodos([openTodo(1, 's1', person), openTodo(3, 's2', person)], person, sites) };
+  const shown = (ticks) => withNewTicks(answer, new Map(ticks), 1000).myTodos.filter((todo) => todo.done).map((todo) => todo.id);
+  assert.deepEqual(shown([[first, { done: true }]]), [first], 'still being saved');
+  assert.deepEqual(shown([[first, { done: true, savedAt: 1000 }], [second, { done: true, savedAt: 999 }]]), [first], 'the answer knows what was saved before');
+  assert.deepEqual(shown([[first, { done: false, savedAt: 2000 }]]), []);
 });

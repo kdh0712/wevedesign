@@ -72,8 +72,11 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
       noteBottom();
     } else if (first < drawn.first) {
       box.scrollTop += box.scrollHeight - drawn.height;
-    } else if (atBottomRef.current || outbox.length > drawn.outgoing) {
+    } else if (outbox.length > drawn.outgoing || (atBottomRef.current && !box.querySelector('form'))) {
       toBottom();
+    } else if (atBottomRef.current) {
+      // A message is being made a 할 일 or 기록: that form stays where it is, and what came waits below.
+      noteBottom();
     }
     Object.assign(drawn, { first, height: box.scrollHeight, outgoing: outbox.length, firstUnread });
   }, [messages, outbox, status, firstUnread, noteBottom, toBottom]);
@@ -89,7 +92,9 @@ export function ChatRoom({ room, look, role, onOpenPhotos }: { room: ChatRoomCli
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (atBottomRef.current) box.scrollTop = box.scrollHeight;
+      const form = box.querySelector('form');
+      if (form?.contains(document.activeElement)) document.activeElement?.scrollIntoView({ block: 'nearest' });
+      else if (atBottomRef.current && !form) box.scrollTop = box.scrollHeight;
     });
     observer.observe(box);
     return () => observer.disconnect();

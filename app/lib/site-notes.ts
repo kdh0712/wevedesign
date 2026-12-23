@@ -195,6 +195,13 @@ export function withTodoDone<T extends TodoOverview>(overview: T, id: string, do
   };
 }
 
+// A tick on 오늘; savedAt is missing while it is being saved.
+export type TodoTick = { done: boolean; savedAt?: number };
+
+// An overview asked for before a tick was saved does not know it yet, and must not undo it on the screen.
+export const withNewTicks = <T extends TodoOverview>(overview: T, ticks: ReadonlyMap<string, TodoTick>, askedAt: number): T =>
+  [...ticks].reduce((current, [id, tick]) => (tick.savedAt !== undefined && tick.savedAt < askedAt ? current : withTodoDone(current, id, tick.done)), overview);
+
 // "10/21" in Korea time.
 export function shortSeoulDate(iso: string): string {
   const ms = Date.parse(iso);

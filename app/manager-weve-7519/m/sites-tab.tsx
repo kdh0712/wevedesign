@@ -323,7 +323,7 @@ function SiteDetail({
         <EmptyText>견적에 공정표가 없어요.</EmptyText>
       )}
 
-      <SiteNotesSection siteId={site.id} api={notesApi} viewer={viewer} onNotesChange={onNotesChange} />
+      <SiteNotesSection key={site.id} siteId={site.id} api={notesApi} viewer={viewer} onNotesChange={onNotesChange} />
 
       <SectionTitle>최근 보고</SectionTitle>
       {reportError ? (

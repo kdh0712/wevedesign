@@ -60,6 +60,8 @@ export type MobileOverview = {
   // Open 할 일 per site id (sites with none are left out).
   openTodoCounts: Record<string, number>;
   myTodos: MobileTodo[];
+  // The 할 일 could not be read: the counts and 내 할 일 are empty for that reason only.
+  todosFailed?: true;
   // The phone shows the 견적 button only with the estimates permission; the estimate API checks it again.
   canViewEstimates: boolean;
 };
