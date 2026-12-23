@@ -269,8 +269,14 @@ function Message({
   if (!opened && keeping) setKeeping(null);
   // Opened at the end of the talk, it would otherwise be below the edge.
   const detailRef = useRef<HTMLDivElement>(null);
+  const shownRef = useRef(keeping);
   useEffect(() => {
-    if (opened) detailRef.current?.scrollIntoView({ block: 'nearest' });
+    const changed = shownRef.current !== keeping;
+    shownRef.current = keeping;
+    if (!opened) return;
+    // The button that opened or closed the form is gone: the keyboard goes on from here, not from the top of the page.
+    if (changed && document.activeElement === document.body) detailRef.current?.focus({ preventScroll: true });
+    detailRef.current?.scrollIntoView({ block: 'nearest' });
   }, [opened, keeping]);
   const action = `min-h-10 rounded-full border px-3 text-xs! font-semibold! ${style.line} ${style.ink}`;
 
@@ -344,7 +350,7 @@ function Message({
         </button>
       )}
       {opened && !message.deleted && (
-        <div ref={detailRef} className={`mt-1 rounded-xl border px-3 py-2 text-xs leading-relaxed ${keeping ? 'w-full max-w-md' : 'max-w-[85%]'} ${style.line} ${style.soft}`}>
+        <div ref={detailRef} tabIndex={-1} className={`mt-1 outline-none rounded-xl border px-3 py-2 text-xs leading-relaxed ${keeping ? 'w-full max-w-md' : 'max-w-[85%]'} ${style.line} ${style.soft}`}>
           {others === 0 && <p>아직 다른 직원이 대화를 쓰지 않아요.</p>}
           {read.length > 0 && <p>읽음: {read.join(', ')}</p>}
           {unread.length > 0 && <p className={style.accent}>안 읽음: {unread.join(', ')}</p>}
