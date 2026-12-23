@@ -425,7 +425,7 @@ function Composer({ room, look, disabled }: { room: ChatRoomClient; look: ChatLo
         </p>
       )}
       {photos.length > 0 && (
-        <ul className="flex gap-2 overflow-x-auto px-2 pb-2 pt-1" aria-label="보낼 사진">
+        <ul className="flex gap-2.5 overflow-x-auto px-2 pb-2 pt-2" aria-label="보낼 사진">
           {photos.map((photo, index) => (
             <li key={photo.key} className="relative shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}

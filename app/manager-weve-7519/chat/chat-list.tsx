@@ -25,7 +25,8 @@ export function ChatList({
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found = sites.filter((site) => words.every((word) => `${site.title} ${site.detail}`.toLowerCase().includes(word)));
+  // The rooms above are left out until something is searched for.
+  const found = sites.filter((site) => (words.length > 0 || !rooms.some((room) => room.id === site.id)) && words.every((word) => `${site.title} ${site.detail}`.toLowerCase().includes(word)));
   const row = `flex w-full items-center gap-3 border-b px-4 py-3 text-left ${style.line} ${style.row}`;
 
   return (

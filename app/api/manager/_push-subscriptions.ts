@@ -1,7 +1,7 @@
 import { PUSH_SUBSCRIPTIONS_COLLECTION, pushSubscriptionId, subscriptionTopics } from '../../lib/push-rules';
 import type { PushTopic } from '../../lib/push-topics';
 import type { MobileDeviceRecord } from './_mobile-device-rules';
-import { deleteFirestoreDocument, getFirestoreDocument, listFirestoreCollection, patchFirestoreFields } from './firestore';
+import { deleteFirestoreDocument, getFirestoreDocument, listFirestoreCollection, patchFirestoreFields, queryFirestoreCollectionByField } from './firestore';
 
 // Web push subscriptions, one per phone login (spec 2026-10-21 staff push §2). Server service account only; the Firestore
 // security rules keep browsers out, as with managerDevices.
@@ -41,6 +41,12 @@ export async function savePushSubscription(
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
   });
+  // This browser belongs to its newest login. An earlier login's record would make one message sound twice here, or bring
+  // another person's alerts.
+  if (existing?.endpoint === subscription.endpoint) return;
+  await queryFirestoreCollectionByField<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS_COLLECTION, 'endpoint', subscription.endpoint)
+    .then((rows) => Promise.all(rows.filter((row) => row._id !== id).map((row) => deleteFirestoreDocument(PUSH_SUBSCRIPTIONS_COLLECTION, row._id))))
+    .catch((error) => console.error('Earlier push subscriptions of this phone not removed:', error instanceof Error ? error.message : error));
 }
 
 export async function getPushTopics(deviceId: string): Promise<Record<PushTopic, boolean>> {
