@@ -8,6 +8,7 @@ import {
   Check,
   ClipboardList,
   ExternalLink,
+  FlaskConical,
   FolderUp,
   Home,
   Image as ImageIcon,
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react';
 import { formatKoreanMobile } from '../lib/alert-phones';
 import { MANAGER_PERMISSIONS, effectivePermissions, hasAnyPermission, type ManagerPermission } from '../lib/manager-permissions';
+import { LAB_TAB_PERMISSIONS } from '../lib/manager-lab';
 import { clearStoredSession, readStoredSession, saveStoredSession } from '../lib/manager-session-storage';
 import { mergeOfficeLists, officeRefreshVersionsParam, shouldApplyOfficeRefresh, type OfficeVersions } from '../lib/office-changes';
 import { todayInSeoul } from '../lib/site-progress';
@@ -60,6 +62,7 @@ import { NotificationBell } from './notification-bell';
 import { ProgressLinkPanel } from './progress-link-panel';
 import { AcquisitionPanel } from './acquisition-panel';
 import { AcquisitionTab } from './acquisition-tab';
+import { LabTab } from './lab-tab';
 import { createSiteNotesApi, fetchWithHeaders } from './site-notes-api';
 import { SiteNotesSection } from './site-notes-section';
 import { CommaTextInput } from './comma-text-input';
@@ -111,6 +114,7 @@ type TabKey =
   | 'vendors'
   | 'portfolio'
   | 'integrations'
+  | 'lab'
   | 'accounts'
   | 'trash';
 
@@ -517,14 +521,19 @@ const tabs: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
   { key: 'vendors', label: '협력업체', icon: <Building2 size={16} /> },
   { key: 'portfolio', label: '홈페이지', icon: <FolderUp size={16} /> },
   { key: 'integrations', label: '외부 채널', icon: <Link2 size={16} /> },
+  { key: 'lab', label: '실험실', icon: <FlaskConical size={16} /> },
   { key: 'accounts', label: '계정 권한', icon: <KeyRound size={16} /> },
   // Admin only: not offered as an account permission.
   { key: 'trash', label: '휴지통', icon: <Trash2 size={16} /> },
 ];
 
 // A tab that is not itself an account permission opens with this permission (tabs are otherwise named after their permission).
-// The merged 고객·현장 tab opens with either the customers or the sites permission.
-const TAB_PERMISSION: Partial<Record<TabKey, readonly ManagerPermission[]>> = { sites: ['sites', 'customers'], acquisition: ['sites'] };
+// The merged 고객·현장 tab opens with either the customers or the sites permission; 실험실 with any menu permission.
+const TAB_PERMISSION: Partial<Record<TabKey, readonly ManagerPermission[]>> = {
+  sites: ['sites', 'customers'],
+  acquisition: ['sites'],
+  lab: LAB_TAB_PERMISSIONS,
+};
 
 // Account permission checkboxes come from the permission list, not the tab list: 고객 정보 has no tab of its own any more.
 const PERMISSION_LABELS: Record<ManagerPermission, string> = {
@@ -547,6 +556,7 @@ const managerSections: Array<{ key: string; label: string; icon: React.ReactNode
   { key: 'estimate-work', label: '견적 관리', icon: <ClipboardList size={17} />, tabs: ['estimates'] },
   { key: 'resources', label: '자재·협력업체', icon: <Boxes size={17} />, tabs: ['inventory', 'vendors'] },
   { key: 'website', label: '홈페이지·채널', icon: <FolderUp size={17} />, tabs: ['portfolio', 'integrations'] },
+  { key: 'lab', label: '실험실', icon: <FlaskConical size={17} />, tabs: ['lab'] },
   { key: 'accounts', label: '계정 권한', icon: <KeyRound size={17} />, tabs: ['accounts'] },
   { key: 'trash', label: '휴지통', icon: <Trash2 size={17} />, tabs: ['trash'] },
 ];
@@ -2242,6 +2252,7 @@ export default function ManagerPage() {
                     {pendingSignups}
                   </span>
                 )}
+                {section.key === 'lab' && <span className="ml-auto rounded-full bg-[#fff1d6] px-2 text-xs font-bold text-[#8a5a00]">베타</span>}
               </button>
             ))}
           </nav>
@@ -2330,6 +2341,7 @@ export default function ManagerPage() {
                         {pendingSignups}
                       </span>
                     )}
+                    {section.key === 'lab' && <span className="rounded-full bg-[#fff1d6] px-2 text-xs font-bold text-[#8a5a00]">베타</span>}
                   </button>
                 ))}
               </div>
@@ -2614,6 +2626,8 @@ export default function ManagerPage() {
             authHeaders={() => authHeaders()}
           />
         )}
+
+        {activeTab === 'lab' && <LabTab />}
 
         {activeTab === 'inventory' && (
           <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr] xl:items-start">
