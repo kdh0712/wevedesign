@@ -51,7 +51,7 @@ import {
 } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
-import { historyLatestYear, readHistoryItems } from '@/app/lib/history-wall-rules';
+import { historyLatestYear, readHistoryItems, splitBarTitle } from '@/app/lib/history-wall-rules';
 
 type Category = {
   title: string;
@@ -765,6 +765,9 @@ const firstProjects = (list: Project[] | undefined, project: Project | undefined
   return list.some((item) => item.id === project.id) ? list.map((item) => (item.id === project.id ? project : item)) : [project, ...list];
 };
 
+/** Where the header menu can go on the homepage. */
+type MenuSection = 'home' | 'about' | 'history' | 'work-method' | 'faq' | 'location' | 'contact';
+
 const sectionPaths: Record<LandingSection, string> = {
   home: '/',
   statement: '/introduction',
@@ -881,6 +884,7 @@ export default function WeveDesignLanding({
   // 연혁 벽: shown only once the manager has written at least one year (홈페이지 관리 > 연혁).
   const historyItems = useMemo(() => readHistoryItems(settings.historyItems), [settings.historyItems]);
   const historyStartYear = settings.historyStartYear || settings.companyStartYear || '2006';
+  const historyTitle = splitBarTitle(settings.historyTitle || defaultSettings.historyTitle || '');
   const historyEndYear = settings.historyEndYear || historyLatestYear(historyItems, String(new Date().getFullYear()));
   const homepagePopups = useMemo(() => normalizeHomepagePopups(settings), [settings]);
   const visibleHomepagePopups = useMemo(
@@ -1239,12 +1243,13 @@ export default function WeveDesignLanding({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const scrollToSection = (sectionId: 'home' | 'about' | 'work-method' | 'faq' | 'location' | 'contact') => {
+  const scrollToSection = (sectionId: MenuSection) => {
     setViewMode('main');
     setSelectedProjectId(null);
     setMobileNavOpen(false);
-    setActiveSection(sectionId === 'work-method' || sectionId === 'faq' ? 'about' : sectionId);
-    window.history.pushState(null, '', sectionPaths[sectionId]);
+    setActiveSection(sectionId === 'history' || sectionId === 'work-method' || sectionId === 'faq' ? 'about' : sectionId);
+    // 연혁 has no page of its own: it is part of 회사 소개, as it is when scrolled past.
+    window.history.pushState(null, '', sectionPaths[sectionId === 'history' ? 'about' : sectionId]);
 
     window.setTimeout(() => {
       document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1611,10 +1616,11 @@ export default function WeveDesignLanding({
           socialLinks={socialLinks}
           overlay={false}
           scrolled={isHeaderScrolled}
+          hasHistory={historyItems.length > 0}
           onLogoClick={handleLogoClick}
           onPortfolioClick={showPortfolio}
           onSectionClick={scrollToSection}
-          onMenuClick={() => setMobileNavOpen((value) => !value)}
+          onMenuChange={setMobileNavOpen}
         />
         <main className="pb-24">
           <section className="relative flex min-h-[420px] items-center justify-center overflow-hidden px-5 pt-28 text-center text-white md:px-8">
@@ -1765,10 +1771,11 @@ export default function WeveDesignLanding({
           socialLinks={socialLinks}
           overlay={viewMode === 'main'}
           scrolled={isHeaderScrolled}
+          hasHistory={historyItems.length > 0}
           onLogoClick={handleLogoClick}
           onPortfolioClick={showPortfolio}
           onSectionClick={scrollToSection}
-        onMenuClick={() => setMobileNavOpen((value) => !value)}
+          onMenuChange={setMobileNavOpen}
       />
       {initialSection === 'home' && !selectedProject && (
         <HomepagePopupWindows popups={visibleHomepagePopups} onClose={closeHomepagePopup} onCloseAll={closeAllHomepagePopups} onPortfolioClick={showPortfolio} onContactClick={() => scrollToSection('contact')} />
@@ -1875,7 +1882,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="statement" className="bg-white px-4 py-16 md:px-8 md:py-24">
+        <section id="statement" className="scroll-mt-8 bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12">
             <div className="aspect-[16/10] overflow-hidden rounded-[10px] bg-[#eadfcd] lg:aspect-[16/11]">
               <img src="/hero-kitchen-bright.webp" width={1600} height={1000} alt="WEVE DESIGN 밝은 주방 인테리어" className="h-full w-full object-cover" loading="lazy" />
@@ -1891,7 +1898,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="portfolio-preview" className="bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
+        <section id="portfolio-preview" className="scroll-mt-8 bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="mb-7 flex flex-col justify-between gap-4 md:mb-10 md:flex-row md:items-end md:gap-6">
               <h2 data-preview-target="projectSectionTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
@@ -1951,7 +1958,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="about" className="bg-white px-4 py-16 md:px-8 md:py-24">
+        <section id="about" className="scroll-mt-8 bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <AboutShowcase
               slots={aboutSlots(settings)}
@@ -1975,10 +1982,11 @@ export default function WeveDesignLanding({
         </section>
 
         {historyItems.length > 0 && (
-          <section id="history" className="bg-[#f7f4ee] px-4 py-16 md:px-8 md:py-24">
+          <section id="history" className="scroll-mt-8 bg-[#f7f4ee] px-4 py-16 md:px-8 md:py-24">
             <div className="mx-auto max-w-7xl">
               <h2 data-preview-target="historyTitle" className="text-3xl font-semibold leading-tight tracking-normal text-balance md:text-[44px]">
-                {settings.historyTitle || defaultSettings.historyTitle}
+                {historyTitle.lead && <span className="hidden sm:inline">{historyTitle.lead}</span>}
+                {historyTitle.main}
               </h2>
               <p data-preview-target="historyBody" className="mt-4 max-w-3xl text-base leading-7 text-[#625d54] md:text-lg md:leading-8">
                 {settings.historyBody || `${historyStartYear}년부터 지금까지, 해마다 시공한 현장을 한 줄 위에 놓았습니다.`}
@@ -1998,7 +2006,7 @@ export default function WeveDesignLanding({
           </section>
         )}
 
-        <section ref={methodSectionRef} id="work-method" className="bg-[#fffaf2] px-4 py-16 text-[#171512] md:px-8 md:py-24">
+        <section ref={methodSectionRef} id="work-method" className="scroll-mt-8 bg-[#fffaf2] px-4 py-16 text-[#171512] md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:items-end lg:gap-12">
               <div>
@@ -2143,7 +2151,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="process" className="bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
+        <section id="process" className="scroll-mt-8 bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <h2 data-preview-target="processTitle" className="mb-8 max-w-3xl text-3xl font-semibold tracking-normal text-balance md:mb-12 md:text-[44px] md:leading-tight">
               {settings.processTitle || defaultSettings.processTitle}
@@ -2160,7 +2168,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="location" className="bg-white px-4 py-16 md:px-8 md:py-24">
+        <section id="location" className="scroll-mt-8 bg-white px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
               <h2 data-preview-target="locationTitle" className="text-3xl font-semibold tracking-normal text-balance md:text-[44px] md:leading-tight">
@@ -2176,12 +2184,25 @@ export default function WeveDesignLanding({
                 </p>
                 <p className="flex gap-3">
                   <Phone className="mt-1 shrink-0 text-[#8f6f43]" size={20} />
-                  <span data-preview-target="safePhone">{safePhone}</span>
+                  <a href={`tel:${safePhone}`} data-preview-target="safePhone" className="-my-3 inline-block py-3 underline-offset-4 hover:underline">
+                    {safePhone}
+                  </a>
                 </p>
               </div>
               <p className="mt-6 rounded-[10px] border border-[#eadfcd] bg-[#fffaf0] p-4 text-sm leading-6 text-[#625d54] md:mt-10 md:p-5 md:text-base md:leading-7">
                 방문 상담은 일정 확인이 필요하니 오시기 전에 연락 부탁드립니다.
               </p>
+              {/* Phones and tablets: the two things people do here, without hunting for the small link on the map. */}
+              <div className="mt-4 grid max-w-md grid-cols-2 gap-2.5 lg:hidden">
+                <a href={`tel:${safePhone}`} className="btn btn-secondary h-[50px] border-[#d8d1c5] text-[15px] font-bold">
+                  <Phone size={18} />
+                  전화하기
+                </a>
+                <a href={getNaverDirectionsUrl()} target="_blank" rel="noreferrer" className="btn btn-secondary h-[50px] border-[#d8d1c5] text-[15px] font-bold">
+                  <MapPin size={18} />
+                  길찾기
+                </a>
+              </div>
             </div>
             <div className="relative">
               <div id="map" className="h-[300px] overflow-hidden rounded-[10px] border border-[#eadfcd] bg-[#f3ecdf] md:h-[440px]" />
@@ -2194,7 +2215,7 @@ export default function WeveDesignLanding({
           </div>
         </section>
 
-        <section id="faq" className="bg-[#fffdf8] px-4 py-16 md:px-8 md:py-24">
+        <section id="faq" className="scroll-mt-8 bg-[#fffdf8] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-4 lg:grid-cols-[0.48fr_1fr] lg:items-end lg:gap-10">
               <div>
@@ -2227,7 +2248,7 @@ export default function WeveDesignLanding({
 
         <section
           id="contact"
-          className={`min-h-[calc(100svh-72px)] scroll-mt-[72px] bg-white px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-8 md:pb-28 ${isDirectConsultation ? 'pt-7 md:pt-14 lg:pt-28' : 'pt-10 md:pt-28'}`}
+          className={`scroll-mt-[72px] bg-white px-4 pb-16 md:px-8 md:pb-24 ${isDirectConsultation ? 'pt-7 md:pt-14 lg:pt-28' : 'pt-10 md:pt-28'}`}
         >
           <div className="mx-auto grid max-w-7xl gap-7 lg:grid-cols-[0.72fr_1.28fr] lg:items-start lg:gap-12">
             {/* What the form costs and what happens next, on every screen size: phone visitors are most of the visitors. */}
@@ -2631,7 +2652,12 @@ export default function WeveDesignLanding({
                 {' | '}
                 <span data-preview-target="representativeName">대표자 {representativeName}</span>
               </p>
-              <p data-preview-target="companyPhone">대표전화 {companyPhone}</p>
+              <p data-preview-target="companyPhone">
+                대표전화{' '}
+                <a href={`tel:${companyPhone}`} className="-my-3 inline-block py-3 transition hover:text-white">
+                  {companyPhone}
+                </a>
+              </p>
               {(settings.businessNumber || defaultSettings.businessNumber) && (
                 <p data-preview-target="businessNumber">사업자등록번호 {settings.businessNumber || defaultSettings.businessNumber}</p>
               )}
@@ -3075,10 +3101,11 @@ function Header({
   socialLinks,
   overlay,
   scrolled,
+  hasHistory,
   onLogoClick,
   onPortfolioClick,
   onSectionClick,
-  onMenuClick,
+  onMenuChange,
 }: {
   mobileNavOpen: boolean;
   activeSection: 'home' | 'about' | 'portfolio' | 'location' | 'contact';
@@ -3086,22 +3113,52 @@ function Header({
   socialLinks: { key: string; label: string; href?: string }[];
   overlay: boolean;
   scrolled: boolean;
+  /** 연혁 is in the menu only while the homepage has the section (it stays out until a year is saved in the manager). */
+  hasHistory: boolean;
   onLogoClick: () => void;
   onPortfolioClick: () => void;
-  onSectionClick: (sectionId: 'home' | 'about' | 'work-method' | 'faq' | 'location' | 'contact') => void;
-  onMenuClick: () => void;
+  onSectionClick: (sectionId: MenuSection) => void;
+  onMenuChange: (open: boolean) => void;
 }) {
+  // The open phone menu covers the screen: the page behind stays put, Esc closes it, and so does turning to a wide screen.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
+    const wide = window.matchMedia('(min-width: 768px)');
+    const closeWhenWide = () => {
+      if (wide.matches) onMenuChange(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onMenuChange(false);
+    };
+    wide.addEventListener('change', closeWhenWide);
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      root.style.overflow = previousOverflow;
+      wide.removeEventListener('change', closeWhenWide);
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileNavOpen, onMenuChange]);
+
   const onDarkHeader = overlay;
   const solidOverlay = overlay && scrolled;
   const navClass = (section: 'home' | 'about' | 'portfolio' | 'location') =>
     `nav-link ${onDarkHeader ? 'nav-link-on-dark' : ''} ${activeSection === section ? 'nav-link-active' : ''}`;
-  const headerTone = overlay
+  const headerTone = mobileNavOpen
+    ? overlay
+      ? 'border-white/12 bg-[#171512] text-white'
+      : 'border-[#eadfcd] bg-[#fffdf8] text-[#171512]'
+    : overlay
     ? solidOverlay
       ? 'border-white/12 bg-[#171512]/84 text-white shadow-[0_16px_45px_rgba(23,21,18,0.18)] backdrop-blur-xl'
       : 'border-white/20 bg-transparent text-white'
     : 'border-[#eadfcd] bg-[#fffdf8]/92 text-[#171512] backdrop-blur';
   const mutedTone = onDarkHeader ? 'text-white/84' : 'text-[#514c43]';
   const activeContact = activeSection === 'contact';
+  const mobileMenuLine = onDarkHeader ? 'border-white/14' : 'border-[#eadfcd]';
+  const mobileMenuRowClass = `flex min-h-[54px] w-full items-center border-b text-left ${mobileMenuLine}`;
   const introMenuItemClass = `w-full rounded px-3 py-2.5 text-left text-sm font-semibold transition ${
     onDarkHeader ? 'text-white/86 hover:bg-white/12 hover:text-white' : 'text-[#514c43] hover:bg-[#fff6e3] hover:text-[#171512]'
   }`;
@@ -3135,6 +3192,11 @@ function Header({
               <button onClick={() => onSectionClick('about')} className={introMenuItemClass}>
                 회사 소개
               </button>
+              {hasHistory && (
+                <button onClick={() => onSectionClick('history')} className={introMenuItemClass}>
+                  연혁
+                </button>
+              )}
               <button onClick={() => onSectionClick('work-method')} className={introMenuItemClass}>
                 진행 방식
               </button>
@@ -3167,62 +3229,73 @@ function Header({
           </a>
         </nav>
         <button
-          onClick={onMenuClick}
+          onClick={() => onMenuChange(!mobileNavOpen)}
           className={`inline-flex h-11 w-11 items-center justify-center rounded-[10px] border md:hidden ${
             overlay ? 'border-white/34 text-white' : 'border-[#d8d1c5] text-[#171512]'
           }`}
-          aria-label="메뉴 열기"
+          aria-label={mobileNavOpen ? '메뉴 닫기' : '메뉴 열기'}
+          aria-expanded={mobileNavOpen}
+          aria-controls="mobile-menu"
         >
           {mobileNavOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
       </div>
+      {/* absolute, not fixed: the header's backdrop blur makes a fixed child measure from the header anyway.
+          Text sizes sit on the wrappers because globals.css makes every <button> inherit its font. */}
       {mobileNavOpen && (
         <nav
-          className={`mx-auto grid max-w-[1600px] gap-2 border-t py-4 text-base font-semibold md:hidden ${
-            onDarkHeader ? 'border-white/20 bg-[#15120d]/72 text-white backdrop-blur' : 'border-[#eadfcd] text-[#171512]'
+          id="mobile-menu"
+          aria-label="메뉴"
+          className={`absolute inset-x-0 top-full h-[calc(100dvh-72px)] overflow-y-auto overscroll-contain px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] text-lg font-semibold sm:px-8 md:hidden ${
+            onDarkHeader ? 'bg-[#171512] text-white' : 'bg-[#fffdf8] text-[#171512]'
           }`}
         >
-          <button onClick={() => onSectionClick('home')} className="py-2 text-left">
+          <button onClick={() => onSectionClick('home')} className={mobileMenuRowClass}>
             홈
           </button>
-          <button onClick={() => onSectionClick('about')} className="py-2 text-left">
-            소개
-          </button>
-          <div className={`grid gap-1 border-l pl-4 ${onDarkHeader ? 'border-white/18' : 'border-[#eadfcd]'}`}>
-            <button onClick={() => onSectionClick('about')} className="py-1.5 text-left text-sm font-medium opacity-80">
-              회사 소개
+          <div className={`border-b pb-2 ${mobileMenuLine}`}>
+            <button onClick={() => onSectionClick('about')} className="flex min-h-[52px] w-full items-center text-left">
+              소개
             </button>
-            <button onClick={() => onSectionClick('work-method')} className="py-1.5 text-left text-sm font-medium opacity-80">
-              진행 방식
-            </button>
-            <button onClick={() => onSectionClick('faq')} className="py-1.5 text-left text-sm font-medium opacity-80">
-              FAQ
-            </button>
+            <div className="grid grid-cols-2 text-[15px] font-medium opacity-85">
+              <button onClick={() => onSectionClick('about')} className="min-h-11 text-left">
+                회사 소개
+              </button>
+              {hasHistory && (
+                <button onClick={() => onSectionClick('history')} className="min-h-11 text-left">
+                  연혁
+                </button>
+              )}
+              <button onClick={() => onSectionClick('work-method')} className="min-h-11 text-left">
+                진행 방식
+              </button>
+              <button onClick={() => onSectionClick('faq')} className="min-h-11 text-left">
+                FAQ
+              </button>
+            </div>
           </div>
-          <button onClick={onPortfolioClick} className="py-2 text-left">
+          <button onClick={onPortfolioClick} className={mobileMenuRowClass}>
             시공 사례
           </button>
-          <button onClick={() => onSectionClick('location')} className="py-2 text-left">
+          <button onClick={() => onSectionClick('location')} className={mobileMenuRowClass}>
             오시는 길
           </button>
-          <button onClick={() => onSectionClick('contact')} className="py-2 text-left">
+          <button onClick={() => onSectionClick('contact')} className={mobileMenuRowClass}>
             상담 문의
           </button>
-          <div className={`mt-2 grid gap-3 border-t pt-4 text-sm font-medium ${onDarkHeader ? 'border-white/18' : 'border-[#eadfcd]'}`}>
-            <a href={`tel:${phone}`} className="inline-flex items-center gap-2 py-1 text-base font-semibold">
-              <Phone size={17} />
-              {phone}
-            </a>
-            {socialLinks.length > 0 && (
-              <div className="flex flex-wrap gap-x-5 gap-y-2 opacity-85">
-                {socialLinks.map((link) => (
-                  <a key={link.key} href={link.href} target="_blank" rel="noreferrer" className="py-1">
-                    {link.label}
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
+          <a href={`tel:${phone}`} className="mt-5 inline-flex min-h-11 items-center gap-2.5 text-xl">
+            <Phone size={19} />
+            {phone}
+          </a>
+          {socialLinks.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-x-6 text-[15px] font-medium opacity-85">
+              {socialLinks.map((link) => (
+                <a key={link.key} href={link.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center">
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          )}
         </nav>
       )}
     </header>

@@ -132,7 +132,7 @@ export function HistoryWallEditor({
       <div className="grid gap-2 text-xs leading-5 text-[#60717d] md:grid-cols-3">
         <p className="rounded-md bg-white px-3 py-2">1. 연도 블록을 마우스로 끌어 옮깁니다. 선 위·아래와 세로선 길이도 함께 바뀝니다.</p>
         <p className="rounded-md bg-white px-3 py-2">2. 블록을 누르면 아래 칸에서 연도 · 현장명 · 사진을 고칩니다.</p>
-        <p className="rounded-md bg-white px-3 py-2">3. 왼쪽부터 오른쪽 순서가 휴대폰에서는 위에서 아래 순서가 됩니다.</p>
+        <p className="rounded-md bg-white px-3 py-2">3. 왼쪽부터 오른쪽 순서가 태블릿과 휴대폰에서는 위에서 아래 순서가 됩니다.</p>
       </div>
 
       <div className="rounded-lg border border-[#d5dde2] bg-[#f7f4ee] p-5">
@@ -277,7 +277,7 @@ export function HistoryWallEditor({
 
         <div className="rounded-lg border border-[#d5dde2] bg-white p-4">
           <h4 className="font-semibold">휴대폰 미리보기</h4>
-          <p className="mt-1 text-xs leading-5 text-[#60717d]">휴대폰에서는 가운데 선을 두고 위에서 아래로 내려갑니다.</p>
+          <p className="mt-1 text-xs leading-5 text-[#60717d]">휴대폰에서는 가운데 선을 두고 좌우로 번갈아 내려갑니다. 제목에 ‘|’가 있으면 휴대폰에서는 그 뒤쪽만 보입니다.</p>
           <div className="mx-auto mt-3 max-h-[640px] w-[320px] max-w-full overflow-y-auto rounded-[22px] border-[6px] border-[#26221d] bg-[#f7f4ee] px-3 py-5">
             {items.length > 0 ? (
               <HistoryWall

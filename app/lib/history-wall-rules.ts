@@ -142,6 +142,42 @@ export function historyLatestYear(items: HistoryItem[], fallback: string): strin
   return years.length ? String(Math.max(...years)) : fallback;
 }
 
+/** A year's block as drawn on the wide wall, in px: `left` is its thin line, `width` reaches the end of its text. */
+export type MeasuredBlock = { side: HistorySide; left: number; width: number; len: number; height: number };
+
+/** Gap between the main line and the big years at both ends (.hw-end in globals.css). */
+export const HISTORY_END_GAP = 18;
+
+/**
+ * The big year at the right end hangs below the line, unless years placed there run into it: then it goes to the side
+ * where they cover it less. Years are placed by hand in the manager, so either side can be the crowded one.
+ */
+export function historyEndSide(blocks: MeasuredBlock[], wallWidth: number, end: { width: number; height: number }): HistorySide {
+  const clear = 12;
+  const endLeft = wallWidth - end.width - clear;
+  const endReach = HISTORY_END_GAP + end.height + clear;
+  const covered = { up: 0, down: 0 };
+  for (const block of blocks) {
+    const across = Math.min(block.left + block.width, wallWidth) - Math.max(block.left, endLeft);
+    // Left of the end year only the text can touch it; a thin line inside its area always crosses it.
+    const from = block.left >= endLeft ? 0 : block.len;
+    const along = Math.min(block.len + block.height, endReach) - from;
+    if (across > 0 && along > 0) covered[block.side] += across * along;
+  }
+  return covered.down > covered.up ? 'up' : 'down';
+}
+
+/**
+ * 'OUR HISTORY | 우리의 발자취' is one title said twice. On a phone it breaks right before the bar, so only `main` shows
+ * there and `lead` joins it from tablets up.
+ */
+export function splitBarTitle(title: string): { lead: string; main: string } {
+  const at = title.lastIndexOf('|');
+  const main = title.slice(at + 1).trim();
+  if (at <= 0 || !main) return { lead: '', main: title };
+  return { lead: `${title.slice(0, at).trim()} | `, main };
+}
+
 /** [+ 연도 추가]: a new empty year in the widest gap on the wall, on the side that has fewer years. */
 export function newHistoryItem(items: HistoryItem[], key: string): HistoryItem {
   const xs = [0, ...historyInReadingOrder(items).map((item) => item.x), HISTORY_X_MAX].sort((a, b) => a - b);

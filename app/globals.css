@@ -514,8 +514,9 @@ img {
 }
 
 /* Homepage 연혁 벽 (app/lib/history-wall.tsx, 시안 I). Wide: one horizontal line, past on the left and now on the right;
-   each year hangs above or below it on a thin line. On the homepage (.is-responsive) a wall narrower than 900px turns
-   into a vertical line down the middle, years alternating left and right, oldest at the top. */
+   each year hangs above or below it on a thin line. On the homepage (.is-responsive) a narrower wall changes shape, oldest
+   at the top: under 1180px (tablets) a list with the years in their own column, because years placed by hand on the wide
+   wall run into each other there; under 640px (phones) a line down the middle, years alternating right and left. */
 .history-wall {
   --hw-bg: #f7f4ee;
   --hw-ink: #171512;
@@ -558,6 +559,13 @@ img {
   position: absolute;
   top: calc(var(--hw-top) + 18px);
   line-height: 1;
+  pointer-events: none;
+}
+
+/* historyEndSide(): the right end goes above the line when years below would run into it. */
+.hw-now.up {
+  top: auto;
+  bottom: calc(100% - var(--hw-top) + 18px);
 }
 
 .hw-end b {
@@ -705,7 +713,92 @@ img {
   color: #9aa7ae;
 }
 
-@container (max-width: 899px) {
+@container (min-width: 640px) and (max-width: 1179px) {
+  .hw-scroll {
+    overflow: visible;
+  }
+
+  .hw-board {
+    min-width: 0;
+    height: auto;
+  }
+
+  .hw-axis {
+    display: none;
+  }
+
+  /* .history-wall prefix: beats the wide wall's .up/.down offsets. */
+  .history-wall .hw-end {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    text-align: left;
+  }
+
+  .hw-end b {
+    flex: none;
+    width: 190px;
+    font-size: 44px;
+  }
+
+  .history-wall .hw-end span {
+    max-width: none;
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .hw-start {
+    padding-bottom: 18px;
+    border-bottom: 2px solid var(--hw-ink);
+  }
+
+  .hw-now {
+    padding-top: 22px;
+    border-top: 2px solid var(--hw-ink);
+  }
+
+  .history-wall .hw-item {
+    position: static;
+    width: auto;
+    padding: 16px 0;
+    border-left: 0;
+  }
+
+  .hw-item + .hw-item {
+    border-top: 1px solid #ddd5c6;
+  }
+
+  .history-wall .hw-item::after {
+    display: none;
+  }
+
+  .hw-blk {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 24px;
+    padding-left: 190px;
+  }
+
+  .hw-year {
+    position: absolute;
+    top: 2px;
+    left: 0;
+  }
+
+  .hw-site {
+    font-size: 16px;
+    line-height: 1.7;
+  }
+
+  /* Takes a whole row, under the names. */
+  .hw-blk img {
+    order: 9;
+    margin: 8px calc(100% - 150px) 4px 0;
+  }
+}
+
+@container (max-width: 639px) {
   .hw-scroll {
     overflow: visible;
   }
@@ -770,7 +863,12 @@ img {
     flex-direction: column;
   }
 
-  /* .history-wall prefix: beats the desktop .hw-item.up/.down offsets so items stack in reading order. */
+  .history-wall .hw-now {
+    bottom: auto;
+  }
+
+  /* .history-wall prefix: beats the desktop .hw-item.up/.down offsets so items stack in reading order. Sides alternate by
+     order, not by up/down: several years in a row above the wide wall's line would all land on the same side here. */
   .history-wall .hw-item {
     position: relative;
     left: auto !important;
@@ -786,15 +884,15 @@ img {
     margin-top: -6px;
   }
 
-  .hw-item.up {
+  .hw-item:nth-child(odd) {
+    align-self: flex-end;
+    padding-left: 24px !important;
+  }
+
+  .hw-item:nth-child(even) {
     align-self: flex-start;
     padding-right: 24px !important;
     text-align: right;
-  }
-
-  .hw-item.down {
-    align-self: flex-end;
-    padding-left: 24px !important;
   }
 
   .hw-item::before {
@@ -805,12 +903,12 @@ img {
     content: "";
   }
 
-  .hw-item.up::before {
-    right: 0;
+  .hw-item:nth-child(odd)::before {
+    left: 0;
   }
 
-  .hw-item.down::before {
-    left: 0;
+  .hw-item:nth-child(even)::before {
+    right: 0;
   }
 
   .hw-item::after,
@@ -820,20 +918,20 @@ img {
     bottom: auto;
   }
 
-  .hw-item.up::after {
-    left: auto;
-    right: -5px;
+  .hw-item:nth-child(odd)::after {
+    left: -4px;
   }
 
-  .hw-item.down::after {
-    left: -4px;
+  .hw-item:nth-child(even)::after {
+    left: auto;
+    right: -5px;
   }
 
   .hw-blk {
     padding-left: 0;
   }
 
-  .hw-item.up .hw-blk {
+  .hw-item:nth-child(even) .hw-blk {
     justify-items: end;
   }
 

@@ -5,6 +5,7 @@ import {
   HISTORY_LEN_MIN,
   HISTORY_MAX_ITEMS,
   HISTORY_X_MAX,
+  historyEndSide,
   historyFromProjects,
   historyInReadingOrder,
   historyLatestYear,
@@ -12,6 +13,7 @@ import {
   newHistoryItem,
   placeDraggedBlock,
   readHistoryItems,
+  splitBarTitle,
   toStoredHistoryItems,
 } from '../app/lib/history-wall-rules.ts';
 
@@ -96,4 +98,36 @@ test('dragging: the block middle above the line puts it above, the gap becomes t
   const close = placeDraggedBlock({ blockLeft: 5000, blockTop: 300, blockHeight: 80, wallWidth: 1280, axisY: 360 });
   assert.equal(close.x, HISTORY_X_MAX);
   assert.equal(close.len, HISTORY_LEN_MIN);
+});
+
+// 오른쪽 끝의 큰 연도(폭 150 · 높이 95)와 1280px 벽.
+const END = { width: 150, height: 95 };
+
+test('the end year moves above the line when the last years below run into it', () => {
+  // 운영에 저장된 배치: 위 2026 '사무실 이전'은 짧고, 아래 2026은 현장 6곳이 끝 연도까지 닿는다.
+  const above = { side: 'up', left: 0.755 * 1280, width: 80, len: 52, height: 48 };
+  const below = { side: 'down', left: 0.785 * 1280, width: 150, len: 48, height: 175 };
+  assert.equal(historyEndSide([above, below], 1280, END), 'up');
+  assert.equal(historyEndSide([above], 1280, END), 'down');
+  assert.equal(historyEndSide([], 1280, END), 'down');
+});
+
+test('a year far enough down does not push the end year away, but its thin line does when it crosses', () => {
+  const beside = { side: 'down', left: 1000, width: 170, len: 200, height: 100 };
+  assert.equal(historyEndSide([beside], 1280, END), 'down');
+  assert.equal(historyEndSide([{ ...beside, left: 1150 }], 1280, END), 'up');
+});
+
+test('with both sides taken the end year goes where less of it is covered', () => {
+  const below = { side: 'down', left: 1000, width: 200, len: 30, height: 150 };
+  const above = { side: 'up', left: 1000, width: 130, len: 30, height: 150 };
+  assert.equal(historyEndSide([below, above], 1280, END), 'up');
+  assert.equal(historyEndSide([{ ...below, side: 'up' }, { ...above, side: 'down' }], 1280, END), 'down');
+});
+
+test('a title with a bar shows only its last part on phones', () => {
+  assert.deepEqual(splitBarTitle('OUR HISTORY | 우리의 발자취'), { lead: 'OUR HISTORY | ', main: '우리의 발자취' });
+  assert.deepEqual(splitBarTitle('위브디자인 연혁'), { lead: '', main: '위브디자인 연혁' });
+  assert.deepEqual(splitBarTitle('연혁 |'), { lead: '', main: '연혁 |' });
+  assert.deepEqual(splitBarTitle('| 연혁'), { lead: '', main: '| 연혁' });
 });
