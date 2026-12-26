@@ -14,7 +14,8 @@ collecting, not about margin.
 - '실제 마진' is now **현재 마진** = 견적 금액 − 실행 내역서 지출 − 추가 사항 비용, shown only once a 지출 is recorded
   ('미작성' before). Its line shows the rate and **예산 N% 사용** (지출 ÷ 견적 예상원가) *(my call)*.
 - Above the 실행 내역서: **받은 금액** (수입 합계), **남은 받을 금액** (견적 금액 × 1.1 − 받은 금액: what comes in includes
-  부가세; minus when more came in), **지출 합계** (with 미결제), **현장 잔액** (받은 금액 − 지출), **현재 마진**.
+  부가세; minus when more came in; since 2026-12-26 the 부가세 follows the site's own setting,
+  `2026-12-26-site-vat-and-purchase-row-order-design.md`), **지출 합계** (with 미결제), **현장 잔액** (받은 금액 − 지출), **현재 마진**.
 - The estimate save stores the 현재 마진 the same way (`workLineTotals`), so a version without 지출 stores 0, not the 견적 금액.
 - The office page's '예상 마진' cards (현장 card, 견적 기준 예상 sum) and '실행 원가 · 자재·공정 예상 비용' showed that stored
   실행 내역서 margin and cost; they now show the estimate's own 예상 마진 and 예상 원가 (`estimatedMarginAmount`,

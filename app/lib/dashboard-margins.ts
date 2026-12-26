@@ -75,6 +75,8 @@ export function estimateMargins(estimate: MarginEstimate): MarginFigures {
   const money = workLedgerMoney(
     { customerEstimateTotal: customerTotal, estimateExecutionCostTotal: estimatedCost, additionalCostTotal: additionalCost },
     { income: 0, expense, unpaid: 0 },
+    // Only 남은 받을 금액 depends on 부가세, and the graph does not show it.
+    'excluded',
   );
   return {
     customerTotal,

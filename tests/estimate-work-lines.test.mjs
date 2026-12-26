@@ -250,13 +250,15 @@ test('workLineTotals: no margin is worked out before a 지출 is recorded (수�
   assert.equal(workLineTotals([{ expense: 0 }, { expense: 250000 }], base).actualMarginAmount, 750000);
 });
 
-test('workLedgerMoney: 받은 금액, 남은 받을 금액 (with 부가세), 현장 잔액, 현재 마진 and how much of the budget is used', () => {
+test('workLedgerMoney: 받은 금액, 남은 받을 금액 (부가세 포함 현장), 현장 잔액, 현재 마진 and how much of the budget is used', () => {
   const money = workLedgerMoney(
     { customerEstimateTotal: 32_980_600, estimateExecutionCostTotal: 31_450_000, additionalCostTotal: 0 },
     { income: 15_000_000, expense: 11_800_000, unpaid: 2_800_000 },
+    'included',
   );
   assert.deepEqual(money, {
     received: 15_000_000,
+    vat: 3_298_060,
     receivable: 21_278_660,
     expense: 11_800_000,
     unpaid: 2_800_000,
@@ -269,12 +271,29 @@ test('workLedgerMoney: 받은 금액, 남은 받을 금액 (with 부가세), 현
 
 test('workLedgerMoney: before any 지출 the 현재 마진 is not worked out; 추가 비용 comes off it once it is', () => {
   const base = { customerEstimateTotal: 1_000_000, estimateExecutionCostTotal: 0, additionalCostTotal: 100_000 };
-  const none = workLedgerMoney(base, { income: 0, expense: 0, unpaid: 0 });
+  const none = workLedgerMoney(base, { income: 0, expense: 0, unpaid: 0 }, 'included');
   assert.equal(none.currentMargin, null);
   assert.equal(none.currentMarginRate, null);
   assert.equal(none.budgetUsedRate, null);
   assert.equal(none.receivable, 1_100_000);
   assert.equal(none.cashOnHand, 0);
-  assert.equal(workLedgerMoney(base, { income: 0, expense: 300_000, unpaid: 0 }).currentMargin, 600_000);
-  assert.equal(workLedgerMoney(base, { income: 2_000_000, expense: 300_000, unpaid: 0 }).receivable, -900_000, 'more received than owed shows as minus');
+  assert.equal(workLedgerMoney(base, { income: 0, expense: 300_000, unpaid: 0 }, 'included').currentMargin, 600_000);
+  assert.equal(workLedgerMoney(base, { income: 2_000_000, expense: 300_000, unpaid: 0 }, 'included').receivable, -900_000, 'more received than owed shows as minus');
+});
+
+test('workLedgerMoney: a 부가세 별도 site is owed the 견적 금액 alone, and only 남은 받을 금액 depends on the setting', () => {
+  const estimate = { customerEstimateTotal: 32_980_600, estimateExecutionCostTotal: 31_450_000, additionalCostTotal: 0 };
+  const sums = { income: 15_000_000, expense: 11_800_000, unpaid: 2_800_000 };
+  const excluded = workLedgerMoney(estimate, sums, 'excluded');
+  assert.equal(excluded.vat, 0);
+  assert.equal(excluded.receivable, 17_980_600);
+  const { vat: _a, receivable: _b, ...restExcluded } = excluded;
+  const { vat: _c, receivable: _d, ...restIncluded } = workLedgerMoney(estimate, sums, 'included');
+  assert.deepEqual(restExcluded, restIncluded);
+});
+
+test('workLedgerMoney: 부가세 is cut below one won, as on the 계약서 and the printed estimate', () => {
+  const money = workLedgerMoney({ customerEstimateTotal: 1_000_009, estimateExecutionCostTotal: 0, additionalCostTotal: 0 }, { income: 0, expense: 0, unpaid: 0 }, 'included');
+  assert.equal(money.vat, 100_000);
+  assert.equal(money.receivable, 1_100_009);
 });

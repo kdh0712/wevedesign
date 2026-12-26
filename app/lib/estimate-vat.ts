@@ -4,6 +4,16 @@
 
 export type VatMode = 'excluded' | 'included';
 
+export function isVatMode(value: unknown): value is VatMode {
+  return value === 'excluded' || value === 'included';
+}
+
+// 현장 부가세 (officeSites.vatMode, set in 실행 내역서 and written only by /api/manager/site-vat): whether the site's customer
+// pays 부가세 on top of the 견적 금액. A site not set yet follows the opened version's 계약서 (별도 unless it was switched).
+export function siteVatMode(siteVat: unknown, contractVat: VatMode): VatMode {
+  return isVatMode(siteVat) ? siteVat : contractVat;
+}
+
 // 세액: 10% of the amount at the won it shows as, cut below one won toward zero (원 미만 절사), so a discount line gets a
 // negative 세액 of the same size. A total's 세액 is 10% of the total, not the sum of its rows' 세액.
 export function vatAmount(amount: number): number {
