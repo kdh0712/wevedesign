@@ -1,6 +1,6 @@
 // 발주서 줄 순서 바꾸기 (spec docs/superpowers/specs/2026-12-26-site-vat-and-purchase-row-order-design.md): ⋮⋮ drag and ↑ ↓
 // on every 발주서 form. A row moves among its neighbours, and a row at the edge of its 구분 takes the whole 구분 past the next
-// one, so nothing merged is ever split. Pure, so the tests load it directly.
+// one, so a 구분 (a room, a shared 수량) is never split. Pure, so the tests load it directly.
 import type { BathRow, DoorRow, FinishRow } from './purchase-forms.ts';
 
 // Whether two neighbouring rows (upper, lower) belong together.

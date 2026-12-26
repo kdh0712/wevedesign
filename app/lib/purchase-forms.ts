@@ -365,14 +365,14 @@ function normalizeBathForm(value: unknown, makeId: MakeId): BathForm {
     siteLine: typed(source.siteLine),
     arrival: typed(source.arrival),
     rows: Array.isArray(source.rows)
-      ? list(source.rows).map((row) => ({
+      ? list(source.rows).map((row, index) => ({
           id: idOf(row.id, makeId),
           group: text(row.group, 40),
           item: text(row.item, 60),
           kind: text(row.kind, 60),
           qty: text(row.qty, 20),
           unit: text(row.unit, 10),
-          shareQty: row.shareQty === true,
+          shareQty: index > 0 && row.shareQty === true,
           fixedKind: row.fixedKind === true,
         }))
       : base.rows,

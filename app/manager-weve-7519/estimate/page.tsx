@@ -1485,9 +1485,10 @@ export default function EstimateWorkspacePage() {
   };
 
   // 현장 부가세: saved to the site at once (not with the estimate version), shown right away and put back if it is not saved.
+  // The side already shown is saved too: another computer may have changed it since this page loaded the site.
   const changeSiteVat = async (vatMode: VatMode) => {
     const site = selectedSite;
-    if (!site || savingSiteVat || site.vatMode === vatMode) return;
+    if (!site || savingSiteVat) return;
     const show = (value: VatMode | undefined) => setSites((current) => current.map((item) => (item._id === site._id ? { ...item, vatMode: value } : item)));
     setSavingSiteVat(true);
     setError('');
