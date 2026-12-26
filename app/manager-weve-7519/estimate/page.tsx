@@ -76,7 +76,7 @@ import {
 import { estimateWorkbook } from '../../lib/estimate-workbook';
 import { COLLAPSED_CATEGORY_CHIPS, visibleCategoryChips } from '../../lib/category-chips';
 import { DEFAULT_OVERHEAD_RATE, initialOverheadRate, normalizeOverheadRate, overheadAmount, overheadLabel } from '../../lib/estimate-overhead';
-import { vatAmount, vatModeLabel, vatTotal, type VatMode } from '../../lib/estimate-vat';
+import { isVatMode, siteVatMode, vatAmount, vatModeLabel, vatTotal, type VatMode } from '../../lib/estimate-vat';
 import { headlineAmount } from '../../lib/estimate-headline-amount';
 import { siteAreaLabel } from '../../lib/site-area';
 import { EstimateSitePicker } from './site-picker';
@@ -91,7 +91,7 @@ import { ReceiptPanel, type ReceiptLineDraft } from './receipt-panel';
 import { NumberTextInput } from './number-text-input';
 import { CommonOptionPicker, CommonOptionsField } from './common-options';
 import { PickedItemsPanel } from './picked-items-panel';
-import { ContractPrintPages, ContractTermsPanel, useContractStamp } from './contract-document';
+import { ContractPrintPages, ContractTermsPanel, VatSwitch, useContractStamp } from './contract-document';
 import { SiteNoticePanel, SiteNoticePrintPage } from './site-notice-document';
 import { ServiceItemsPanel } from './service-items-panel';
 import { normalizeServiceItems, type ServiceItem } from '../../lib/estimate-service-items';
@@ -99,6 +99,8 @@ import { PurchaseFormEditor, PurchaseFormPrintPage, makePurchaseFormId } from '.
 import { DocumentGroup } from './document-group';
 import { ScheduleSmsDialog } from './schedule-sms-dialog';
 import { PurchaseStartCards } from './purchase-start-cards';
+import { useRowOrder, type RowOrder } from './row-order';
+import { MERGED_CATEGORY_RULES, PLAIN_ROW_RULES, gatherPurchaseItems } from '../../lib/purchase-row-order';
 import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm, purchaseDocumentTitle, purchaseFormTitle, type PurchaseFormData, type PurchaseFormKind } from '../../lib/purchase-forms';
 import { demolitionDays, emptyNoticeTerms, estimateWorkNames, normalizeNoticeTerms, noticeFields, noticeNoiseText, type NoticeFields, type NoticeTerms } from '../../lib/site-notice';
 import { contractFields, emptyContractTerms, normalizeContractTerms, type ContractFields, type ContractTerms } from '../../lib/contract-document';
@@ -119,6 +121,8 @@ type Site = {
   address?: string;
   status?: string;
   memo?: string;
+  // 현장 부가세, what the 실행 내역서's 남은 받을 금액 counts on (server-written by /api/manager/site-vat; siteVatMode).
+  vatMode?: VatMode;
 };
 
 type Material = {
@@ -818,6 +822,7 @@ export default function EstimateWorkspacePage() {
   // 서류 출력: the 표지, 갑지 and 세부내역서 print 부가세 별도 (as always) or 부가세 포함, one switch for all three (and for
   // 여러 서류 선택 출력). Starts at 별도 each time; not saved.
   const [vatMode, setVatMode] = useState<VatMode>('excluded');
+  const [savingSiteVat, setSavingSiteVat] = useState(false);
   // 견적서 tab (spec 2026-10-23 §3): 공간 보기 filter, the two side panels, and a 'DB에 저장' request from a line menu.
   const [lineSpaceFilter, setLineSpaceFilter] = useState('');
   const [isDbPanelOpen, setIsDbPanelOpen] = useState(true);
@@ -877,6 +882,14 @@ export default function EstimateWorkspacePage() {
   const selectedPurchaseOrderVisibleColumns = selectedPurchaseOrder ? getPurchaseOrderVisibleColumns(selectedPurchaseOrder) : defaultPurchaseOrderVisibleColumns.modelSpec;
   const hiddenPurchaseOrderColumns = purchaseOrderColumnKeys.filter((key) => !selectedPurchaseOrderVisibleColumns.includes(key));
   const selectedPurchaseOrderInputColumns = selectedPurchaseOrderVisibleColumns.filter((column) => column !== 'amount' && column !== 'note');
+  // The rows of a 기타 발주서 as its table shows them (gathered by 구분 when it merges them), and their ⋮⋮ ↑ ↓ once there are two.
+  const mergesPurchaseCategories = Boolean(selectedPurchaseOrder?.mergeSameCategory) && selectedPurchaseOrder?.templateKey !== 'doorSet';
+  const purchaseItemRows = useMemo(() => {
+    const items = selectedPurchaseOrder?.items ?? [];
+    return mergesPurchaseCategories ? gatherPurchaseItems(items) : items;
+  }, [mergesPurchaseCategories, selectedPurchaseOrder]);
+  const purchaseItemRowOrder = useRowOrder(purchaseItemRows, mergesPurchaseCategories ? MERGED_CATEGORY_RULES : PLAIN_ROW_RULES, (items) => updatePurchaseOrder(selectedPurchaseOrderId, { items }));
+  const purchaseItemOrder = purchaseItemRows.length > 1 ? purchaseItemRowOrder : undefined;
   const purchaseCategoryOptions = useMemo(
     () => {
       const existing = Array.from(new Set((selectedPurchaseOrder?.items || []).map((item) => item.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'));
@@ -1049,7 +1062,8 @@ export default function EstimateWorkspacePage() {
     [workLines],
   );
   // 현재 마진 and the 수금 cards (workLedgerMoney): the margin waits for the first 지출, then follows every one.
-  const ledgerMoney = useMemo(() => workLedgerMoney(totals, workLedgerTotals), [totals, workLedgerTotals]);
+  const siteVat = siteVatMode(selectedSite?.vatMode, contractTerms.vat);
+  const ledgerMoney = useMemo(() => workLedgerMoney(totals, workLedgerTotals, siteVat), [totals, workLedgerTotals, siteVat]);
   const currentMarginSub =
     ledgerMoney.currentMargin === null
       ? '지출을 적으면 계산돼요'
@@ -1468,6 +1482,31 @@ export default function EstimateWorkspacePage() {
     else if (synced.length) setStatus(`현장 정보와 고객 정보를 저장하고 다른 현장 ${synced.length}곳에도 반영했습니다.`);
     else setStatus(Object.keys(plan.site.data).length || plan.customer ? '현장 정보를 저장했습니다.' : '바뀐 내용이 없습니다.');
     return '';
+  };
+
+  // 현장 부가세: saved to the site at once (not with the estimate version), shown right away and put back if it is not saved.
+  const changeSiteVat = async (vatMode: VatMode) => {
+    const site = selectedSite;
+    if (!site || savingSiteVat || site.vatMode === vatMode) return;
+    const show = (value: VatMode | undefined) => setSites((current) => current.map((item) => (item._id === site._id ? { ...item, vatMode: value } : item)));
+    setSavingSiteVat(true);
+    setError('');
+    show(vatMode);
+    try {
+      const response = await managerFetch('/api/manager/site-vat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ siteId: site._id, vatMode }),
+      });
+      const result = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(result.error || '현장 부가세를 저장하지 못했습니다.');
+      setStatus(`${site.title || '현장'}을 ${vatModeLabel(vatMode).slice(1, -1)} 현장으로 저장했습니다.`);
+    } catch (caught) {
+      show(site.vatMode);
+      setError(caught instanceof Error ? caught.message : '현장 부가세를 저장하지 못했습니다.');
+    } finally {
+      setSavingSiteVat(false);
+    }
   };
 
   const postEstimateApi = (body: Record<string, unknown>) =>
@@ -3478,11 +3517,24 @@ export default function EstimateWorkspacePage() {
               </div>
             </div>
 
+            {selectedSite && (
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[#d5dde2] bg-[#f8fbfc] px-4 py-2.5 text-sm">
+                <span className="font-semibold">현장 부가세</span>
+                <VatSwitch label="현장 부가세" value={siteVat} onChange={changeSiteVat} disabled={savingSiteVat} />
+                <span className="min-w-0 text-xs leading-5 text-[#60717d]">
+                  {isVatMode(selectedSite.vatMode)
+                    ? '남은 받을 금액을 이 기준으로 계산해요. 이 현장의 모든 견적 버전에 적용되고, 고르면 바로 저장돼요.'
+                    : `아직 고르지 않아 계약서 설정(${vatModeLabel(contractTerms.vat).slice(1, -1)})을 따르고 있어요. 고르면 이 현장의 모든 견적 버전에 바로 적용돼요.`}
+                </span>
+              </div>
+            )}
+
             <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <CompactMetric title="받은 금액" value={formatMoney(ledgerMoney.received)} sub="수입 합계" />
               <CompactMetric
                 title="남은 받을 금액"
                 value={formatMoney(ledgerMoney.receivable)}
+                sub={siteVat === 'included' ? `부가세 ${formatMoney(ledgerMoney.vat)} 포함` : '부가세 별도'}
                 tone={ledgerMoney.receivable < 0 ? 'negative' : 'default'}
               />
               <CompactMetric title="지출 합계" value={formatMoney(ledgerMoney.expense)} sub={`미결제 ${formatMoney(ledgerMoney.unpaid)}`} />
@@ -4579,16 +4631,17 @@ export default function EstimateWorkspacePage() {
                       <div className="border-l border-[#171512] px-6 py-3 font-semibold">위브디자인</div>
                     </div>
                     {selectedPurchaseOrder.templateKey === 'doorSet' ? (
-                      <DoorPurchaseOrderTable order={selectedPurchaseOrder} onEdit={editPurchaseOrderItem} />
+                      <DoorPurchaseOrderTable order={selectedPurchaseOrder} onEdit={editPurchaseOrderItem} rowOrder={purchaseItemOrder} />
                     ) : (
                       <table className="w-full table-fixed border-collapse text-sm">
                         <colgroup>
                           {selectedPurchaseOrderVisibleColumns.map((column) => (
-                            <col key={column} className={purchaseOrderColumnWidths[column]} style={{ width: `${purchaseOrderColumnWidth(selectedPurchaseOrder, column)}%` }} />
+                            <col key={column} className={purchaseOrderColumnWidths[column]} style={{ width: `${purchaseOrderColumnWidth(selectedPurchaseOrder, column) * (purchaseItemOrder ? 1 - ORDER_COLUMN_SHARE : 1)}%` }} />
                           ))}
+                          {purchaseItemOrder && <col style={{ width: `${ORDER_COLUMN_SHARE * 100}%` }} />}
                         </colgroup>
                         <thead className="bg-[#f3f1ec]">
-                          {renderPurchaseOrderHeaderRows(selectedPurchaseOrder, selectedPurchaseOrderLabels, selectedPurchaseOrderVisibleColumns)}
+                          {renderPurchaseOrderHeaderRows(selectedPurchaseOrder, selectedPurchaseOrderLabels, selectedPurchaseOrderVisibleColumns, undefined, Boolean(purchaseItemOrder))}
                         </thead>
                         <tbody>
                           {selectedPurchaseOrder.items.length === 0 ? (
@@ -4596,22 +4649,32 @@ export default function EstimateWorkspacePage() {
                               <td className="border border-[#171512] px-3 py-8 text-center text-[#60717d]" colSpan={selectedPurchaseOrderVisibleColumns.length}>작성된 발주 항목이 없습니다.</td>
                             </tr>
                           ) : selectedPurchaseOrder.mergeSameCategory ? (
-                            renderGroupedPurchaseRows(selectedPurchaseOrder.items, editPurchaseOrderItem, selectedPurchaseOrderVisibleColumns, selectedPurchaseOrder)
+                            renderGroupedPurchaseRows(purchaseItemRows, editPurchaseOrderItem, selectedPurchaseOrderVisibleColumns, selectedPurchaseOrder, purchaseItemOrder)
                           ) : (
-                            selectedPurchaseOrder.items.map((item) => (
-                              <tr key={`summary-${item.id}`} onDoubleClick={() => editPurchaseOrderItem(item)} className="cursor-pointer hover:bg-[#fff8e8]">
-                                {selectedPurchaseOrderVisibleColumns.map((column) => (
-                                  <td key={`${item.id}-${column}`} className={purchaseOrderCellClass(column, selectedPurchaseOrder)}>
-                                    {renderPurchaseOrderCell(item, column)}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))
+                            purchaseItemRows.map((item, index) => {
+                              const { className = '', ...dropProps } = purchaseItemOrder?.row(index) ?? {};
+                              return (
+                                <tr key={`summary-${item.id}`} {...dropProps} onDoubleClick={() => editPurchaseOrderItem(item)} className={`cursor-pointer hover:bg-[#fff8e8] ${className}`}>
+                                  {selectedPurchaseOrderVisibleColumns.map((column) => (
+                                    <td key={`${item.id}-${column}`} className={purchaseOrderCellClass(column, selectedPurchaseOrder)}>
+                                      {renderPurchaseOrderCell(item, column)}
+                                    </td>
+                                  ))}
+                                  {purchaseItemOrder && <td className={ORDER_CELL}>{purchaseItemOrder.controls(index, purchaseItemName(item, index))}</td>}
+                                </tr>
+                              );
+                            })
                           )}
                         </tbody>
                       </table>
                     )}
                   </div>
+                  {purchaseItemRows.length > 0 && (
+                    <p className="mt-2 text-xs leading-5 text-[#8a979f]">
+                      줄을 두 번 누르면 수정합니다.
+                      {purchaseItemOrder ? ` 오른쪽 ⋮⋮를 끌거나 ↑ ↓를 눌러 순서를 바꿉니다${mergesPurchaseCategories ? '. 구분의 맨 위·맨 아래 줄에서 더 옮기면 구분이 통째로 옮겨집니다' : ''}. 순서 칸은 인쇄되지 않아요.` : ''}
+                    </p>
+                  )}
                   </>
                   )}
                     </div>
@@ -6293,7 +6356,7 @@ function SchedulePrintHeader({ title, subtitle, site }: { title: string; subtitl
   );
 }
 
-function DoorPurchaseOrderTable({ order, onEdit }: { order: PurchaseOrder; onEdit?: (item: PurchaseOrderItem) => void }) {
+function DoorPurchaseOrderTable({ order, onEdit, rowOrder }: { order: PurchaseOrder; onEdit?: (item: PurchaseOrderItem) => void; rowOrder?: RowOrder }) {
   const cellClass = 'break-words border border-[#171512] px-3 py-2 align-middle';
   const centerClass = `${cellClass} text-center`;
   const items = order.items || [];
@@ -6303,11 +6366,10 @@ function DoorPurchaseOrderTable({ order, onEdit }: { order: PurchaseOrder; onEdi
   return (
     <table className="w-full table-fixed border-collapse text-sm">
       <colgroup>
-        <col style={{ width: '20%' }} />
-        <col style={{ width: '28%' }} />
-        <col style={{ width: '24%' }} />
-        <col style={{ width: '14%' }} />
-        <col style={{ width: '14%' }} />
+        {[20, 28, 24, 14, 14].map((width, index) => (
+          <col key={index} style={{ width: `${width * (rowOrder ? 1 - ORDER_COLUMN_SHARE : 1)}%` }} />
+        ))}
+        {rowOrder && <col style={{ width: `${ORDER_COLUMN_SHARE * 100}%` }} />}
       </colgroup>
       <thead className="bg-[#f3f1ec]">
         <tr>
@@ -6316,6 +6378,7 @@ function DoorPurchaseOrderTable({ order, onEdit }: { order: PurchaseOrder; onEdi
           <td className={`${centerClass} font-semibold`}>{order.doorModelName || '-'}</td>
           <th className={centerClass}>{order.doorFinish || '필름'}</th>
           <td className={centerClass}>{order.doorBrand || order.vendorName || '-'}</td>
+          {rowOrder && <th className={ORDER_HEAD}>순서</th>}
         </tr>
       </thead>
       <tbody>
@@ -6324,7 +6387,7 @@ function DoorPurchaseOrderTable({ order, onEdit }: { order: PurchaseOrder; onEdi
             <td className="border border-[#171512] px-3 py-8 text-center text-[#60717d]" colSpan={5}>작성된 도어 발주 항목이 없습니다.</td>
           </tr>
         ) : (
-          items.map((item, index) => renderDoorPurchaseOrderRows(item, index, items[index - 1], onEdit, order))
+          items.map((item, index) => renderDoorPurchaseOrderRows(item, index, items[index - 1], onEdit, order, rowOrder))
         )}
         {Array.from({ length: fillerRows }).map((_, index) => (
           <tr key={`door-filler-${index}`}>
@@ -6340,7 +6403,7 @@ function DoorPurchaseOrderTable({ order, onEdit }: { order: PurchaseOrder; onEdi
   );
 }
 
-function renderDoorPurchaseOrderRows(item: PurchaseOrderItem, index: number, previousItem?: PurchaseOrderItem, onEdit?: (item: PurchaseOrderItem) => void, order?: PurchaseOrder) {
+function renderDoorPurchaseOrderRows(item: PurchaseOrderItem, index: number, previousItem?: PurchaseOrderItem, onEdit?: (item: PurchaseOrderItem) => void, order?: PurchaseOrder, rowOrder?: RowOrder) {
   const cellClass = 'break-words border border-[#171512] px-3 py-2 align-middle';
   const centerClass = `${cellClass} text-center`;
   const rowClass = `${onEdit ? 'cursor-pointer hover:bg-[#fff8e8]' : ''} ${isDoorGroupBreak(item, previousItem) ? '[&>td]:border-t-2 [&>td]:border-t-[#171512]' : ''}`;
@@ -6350,14 +6413,17 @@ function renderDoorPurchaseOrderRows(item: PurchaseOrderItem, index: number, pre
   const explicitLabel = (numberedMatch?.[2] || '').trim();
   const accessoryLabel = rawCategory || item.modelName || `항목 ${index + 1}`;
   const quantityLabel = formatQuantityWithUnit(item.quantity, item.unit);
+  const { className: orderClass = '', ...dropProps } = rowOrder?.row(index) ?? {};
+  const orderCell = (rows = 1) => rowOrder && <td rowSpan={rows} className={ORDER_CELL}>{rowOrder.controls(index, purchaseItemName(item, index))}</td>;
 
   if (isDoorEtcItem(item)) {
     return (
-      <tr key={`door-extra-${item.id}`} onDoubleClick={() => onEdit?.(item)} className={rowClass}>
+      <tr key={`door-extra-${item.id}`} {...dropProps} onDoubleClick={() => onEdit?.(item)} className={`${rowClass} ${orderClass}`}>
         <td className={cellClass} colSpan={5}>
           <span className="mr-4 font-semibold">기타</span>
           {item.note || item.modelName || item.spec || item.unit}
         </td>
+        {orderCell()}
       </tr>
     );
   }
@@ -6367,14 +6433,15 @@ function renderDoorPurchaseOrderRows(item: PurchaseOrderItem, index: number, pre
     const itemModelName = (item.vendorName || order?.doorModelName || '').trim();
     return (
       <Fragment key={`door-pair-${item.id}`}>
-        <tr onDoubleClick={() => onEdit?.(item)} className={rowClass}>
+        <tr {...dropProps} onDoubleClick={() => onEdit?.(item)} className={`${rowClass} ${rowOrder?.row(index, 'first').className ?? ''}`}>
           <td className={cellClass}>{numberLabel}. 프레임</td>
           <td className={centerClass}>{item.modelName}</td>
           <td className={centerClass}>{itemModelName}</td>
           <td className={centerClass}>{item.unit}</td>
           <td className={centerClass}>{setQuantity}</td>
+          {orderCell(2)}
         </tr>
-        <tr onDoubleClick={() => onEdit?.(item)} className={onEdit ? 'cursor-pointer hover:bg-[#fff8e8]' : ''}>
+        <tr {...dropProps} onDoubleClick={() => onEdit?.(item)} className={`${onEdit ? 'cursor-pointer hover:bg-[#fff8e8]' : ''} ${rowOrder?.row(index, 'last').className ?? ''}`}>
           <td className={cellClass}>{numberLabel}. 도어</td>
           <td className={centerClass}>{item.spec}</td>
           <td className={centerClass} colSpan={3}>{item.note}</td>
@@ -6385,11 +6452,12 @@ function renderDoorPurchaseOrderRows(item: PurchaseOrderItem, index: number, pre
 
   if (isDoorSingleSpecItem(item)) {
     return (
-      <tr key={`door-single-spec-${item.id}`} onDoubleClick={() => onEdit?.(item)} className={rowClass}>
+      <tr key={`door-single-spec-${item.id}`} {...dropProps} onDoubleClick={() => onEdit?.(item)} className={`${rowClass} ${orderClass}`}>
         <td className={cellClass}>{accessoryLabel}</td>
         <td className={centerClass} colSpan={2}>{item.modelName || item.spec}</td>
         <td className={centerClass}>{item.note}</td>
         <td className={centerClass}>{quantityLabel}</td>
+        {orderCell()}
       </tr>
     );
   }
@@ -6397,12 +6465,13 @@ function renderDoorPurchaseOrderRows(item: PurchaseOrderItem, index: number, pre
   {
     const label = explicitLabel ? `${numberLabel}. ${explicitLabel}` : accessoryLabel;
     return (
-      <tr key={`door-single-${item.id}`} onDoubleClick={() => onEdit?.(item)} className={rowClass}>
+      <tr key={`door-single-${item.id}`} {...dropProps} onDoubleClick={() => onEdit?.(item)} className={`${rowClass} ${orderClass}`}>
         <td className={cellClass}>{label}</td>
         <td className={centerClass}>{item.modelName}</td>
         <td className={centerClass}>{item.spec}</td>
         <td className={centerClass}>{item.unit}</td>
         <td className={centerClass}>{item.note || quantityLabel}</td>
+        {orderCell()}
       </tr>
     );
   }
@@ -8634,8 +8703,10 @@ function renderPurchaseOrderHeaderRows(
   labels: PurchaseOrderColumnLabels,
   visibleColumns: PurchaseOrderTableColumn[],
   className = 'border border-[#171512] px-3 py-2 text-center',
+  withOrder = false,
 ) {
   const mergeRange = purchaseOrderHeaderMergeRange(order, visibleColumns);
+  const orderHead = withOrder && <th className={ORDER_HEAD}>순서</th>;
   if (!mergeRange) {
     return (
       <tr>
@@ -8644,6 +8715,7 @@ function renderPurchaseOrderHeaderRows(
             {purchaseOrderColumnLabel(labels, column)}
           </th>
         ))}
+        {orderHead}
       </tr>
     );
   }
@@ -8665,6 +8737,7 @@ function renderPurchaseOrderHeaderRows(
           </th>
         );
       })}
+      {orderHead}
     </tr>
   );
 }
@@ -8721,15 +8794,23 @@ function purchaseOrderColumnRowSpan(groupItems: PurchaseOrderItem[], index: numb
   return span;
 }
 
-function renderGroupedPurchaseRows(items: PurchaseOrderItem[], onEdit: (item: PurchaseOrderItem) => void, visibleColumns: PurchaseOrderTableColumn[], order: Partial<PurchaseOrder> = {}) {
-  const groups: Array<{ category: string; items: PurchaseOrderItem[] }> = [];
-  const groupMap = new Map<string, { category: string; items: PurchaseOrderItem[] }>();
+// The 순서 column of a 기타 발주서 table on the edit screen, its share of the table's width.
+const ORDER_COLUMN_SHARE = 0.12;
+const ORDER_HEAD = 'bg-white px-1 py-2 text-center text-xs font-semibold text-[#60717d]';
+const ORDER_CELL = 'bg-white px-1 py-1 text-center align-middle';
+
+const purchaseItemName = (item: PurchaseOrderItem, index: number) => item.modelName || item.spec || item.category || `${index + 1}번째 줄`;
+
+// With rowOrder, items must come gathered by 구분 (gatherPurchaseItems), as the table draws them.
+function renderGroupedPurchaseRows(items: PurchaseOrderItem[], onEdit: (item: PurchaseOrderItem) => void, visibleColumns: PurchaseOrderTableColumn[], order: Partial<PurchaseOrder> = {}, rowOrder?: RowOrder) {
+  const groups: Array<{ key: string; category: string; items: PurchaseOrderItem[] }> = [];
+  const groupMap = new Map<string, { key: string; category: string; items: PurchaseOrderItem[] }>();
   items.forEach((item) => {
     const category = item.category.trim() || '미분류';
     const key = category.toLocaleLowerCase('ko-KR');
     let group = groupMap.get(key);
     if (!group) {
-      group = { category, items: [] };
+      group = { key, category, items: [] };
       groupMap.set(key, group);
       groups.push(group);
     }
@@ -8737,28 +8818,33 @@ function renderGroupedPurchaseRows(items: PurchaseOrderItem[], onEdit: (item: Pu
   });
 
   return groups.map((group) => (
-    <Fragment key={`${group.category}-${group.items[0]?.id}`}>
-      {group.items.map((item, index) => (
-        <tr key={`summary-${item.id}`} onDoubleClick={() => onEdit(item)} className="cursor-pointer hover:bg-[#fff8e8]">
-          {visibleColumns.map((column) => {
-            if (column === 'category') {
-              if (index > 0) return null;
+    <Fragment key={group.key}>
+      {group.items.map((item, index) => {
+        const at = items.indexOf(item);
+        const { className = '', ...dropProps } = rowOrder?.row(at) ?? {};
+        return (
+          <tr key={`summary-${item.id}`} {...dropProps} onDoubleClick={() => onEdit(item)} className={`cursor-pointer hover:bg-[#fff8e8] ${className}`}>
+            {visibleColumns.map((column) => {
+              if (column === 'category') {
+                if (index > 0) return null;
+                return (
+                  <td key={`${item.id}-${column}`} rowSpan={group.items.length} className="break-words border border-[#171512] px-3 py-2 text-center font-semibold">
+                    {group.category}
+                  </td>
+                );
+              }
+              const rowSpan = purchaseOrderColumnRowSpan(group.items, index, column);
+              if (rowSpan === 0) return null;
               return (
-                <td key={`${item.id}-${column}`} rowSpan={group.items.length} className="break-words border border-[#171512] px-3 py-2 text-center font-semibold">
-                  {group.category}
+                <td key={`${item.id}-${column}`} rowSpan={rowSpan > 1 ? rowSpan : undefined} className={purchaseOrderCellClass(column, order)}>
+                  {renderPurchaseOrderCell(item, column)}
                 </td>
               );
-            }
-            const rowSpan = purchaseOrderColumnRowSpan(group.items, index, column);
-            if (rowSpan === 0) return null;
-            return (
-              <td key={`${item.id}-${column}`} rowSpan={rowSpan > 1 ? rowSpan : undefined} className={purchaseOrderCellClass(column, order)}>
-                {renderPurchaseOrderCell(item, column)}
-              </td>
-            );
-          })}
-        </tr>
-      ))}
+            })}
+            {rowOrder && <td className={ORDER_CELL}>{rowOrder.controls(at, purchaseItemName(item, index))}</td>}
+          </tr>
+        );
+      })}
     </Fragment>
   ));
 }

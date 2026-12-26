@@ -66,8 +66,9 @@ export function applyDoorCalc(pairs: DoorPair[], calc: DoorCalc, no: number, mak
   return [...pairs, { id: makeId(), ...values }];
 }
 
-// The rows under the pairs: 평판, 걸레받이 and two blank ones (구분, 규격, 옵션, 수량).
-export type DoorRow = { id: string; label: string; spec: string; option: string; qty: string };
+// The rows under the pairs: 평판, 걸레받이 and two blank ones (구분, 규격, 옵션, 수량). shareQty: the row has no 수량 cell of
+// its own and is covered by the one above (F10:F11 in the file).
+export type DoorRow = { id: string; label: string; spec: string; option: string; qty: string; shareQty: boolean };
 
 export type DoorForm = {
   modelName: string;
@@ -89,10 +90,10 @@ export function defaultDoorForm(makeId: MakeId): DoorForm {
     calc: defaultDoorCalc(),
     pairs: [],
     rows: [
-      { id: makeId(), label: '평판', spec: '40*12', option: '', qty: '' },
-      { id: makeId(), label: '걸레받이', spec: '40', option: '', qty: '' },
-      { id: makeId(), label: '', spec: '', option: '', qty: '' },
-      { id: makeId(), label: '', spec: '', option: '', qty: '' },
+      { id: makeId(), label: '평판', spec: '40*12', option: '', qty: '', shareQty: false },
+      { id: makeId(), label: '걸레받이', spec: '40', option: '', qty: '', shareQty: false },
+      { id: makeId(), label: '', spec: '', option: '', qty: '', shareQty: false },
+      { id: makeId(), label: '', spec: '', option: '', qty: '', shareQty: true },
     ],
     note: '',
     noteCells: ['', '', '', ''],
@@ -123,7 +124,15 @@ function normalizeDoorForm(value: unknown, makeId: MakeId): DoorForm {
     doorOption: text(pair.doorOption, 40),
   }));
   const rows = Array.isArray(source.rows)
-    ? list(source.rows).map((row) => ({ id: idOf(row.id, makeId), label: text(row.label, 40), spec: text(row.spec, 40), option: text(row.option, 40), qty: text(row.qty, 20) }))
+    ? list(source.rows).map((row, index, all) => ({
+        id: idOf(row.id, makeId),
+        label: text(row.label, 40),
+        spec: text(row.spec, 40),
+        option: text(row.option, 40),
+        qty: text(row.qty, 20),
+        // Saved before rows could be moved: the last of the four shared the 수량 above it.
+        shareQty: index > 0 && ('shareQty' in row ? row.shareQty === true : index === 3 && all.length === 4),
+      }))
     : base.rows;
   const cells = Array.isArray(source.noteCells) ? source.noteCells : [];
   return {

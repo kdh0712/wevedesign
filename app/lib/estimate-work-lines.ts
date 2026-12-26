@@ -4,6 +4,7 @@ import { isOfficeRecordId } from './mobile-overview.ts';
 import { parseReceiptAmount } from './site-receipts.ts';
 import { normalizeReceiptId } from './site-receipts.ts';
 import { isActiveEstimate } from './site-estimate-trash.ts';
+import { vatTotal, type VatMode } from './estimate-vat.ts';
 
 export type WorkLineInput = {
   id?: string;
@@ -268,23 +269,24 @@ export function parsePaidCell(value: unknown): boolean {
   return true;
 }
 
-// 받는 돈에는 부가세가 들어 있어서, 남은 받을 금액은 견적 금액 (부가세 별도) + 10%에서 셈한다.
-const VAT_RATE = 0.1;
-
 // The money cards above the 실행 내역서 (spec docs/superpowers/specs/2026-11-26-current-margin-design.md): 받은 금액 (수입),
-// 남은 받을 금액 (견적 금액 + 부가세 − 받은 금액; minus when more came in), 현장 잔액 (받은 금액 − 지출), and the 현재 마진
-// (견적 금액 − 지출 − 추가 비용) with how much of the 견적 예상원가 is spent. Before any 지출 the margin is null (미작성).
+// 남은 받을 금액 (견적 금액 − 받은 금액, plus the 부가세 when the site is 부가세 포함; minus when more came in), 현장 잔액
+// (받은 금액 − 지출), and the 현재 마진 (견적 금액 − 지출 − 추가 비용) with how much of the 견적 예상원가 is spent. Before any 지출
+// the margin is null (미작성). vat is the site's setting (siteVatMode); only 남은 받을 금액 depends on it.
 export function workLedgerMoney(
   estimate: { customerEstimateTotal: number; estimateExecutionCostTotal: number; additionalCostTotal: number },
   sums: { income: number; expense: number; unpaid: number },
+  vat: VatMode,
 ) {
   const customer = Number(estimate.customerEstimateTotal) || 0;
+  const billed = vatTotal(customer, vat);
   const budget = Number(estimate.estimateExecutionCostTotal) || 0;
   const hasExpense = sums.expense !== 0;
   const currentMargin = hasExpense ? customer - sums.expense - (Number(estimate.additionalCostTotal) || 0) : null;
   return {
     received: sums.income,
-    receivable: Math.round(customer * (1 + VAT_RATE)) - sums.income,
+    vat: billed - customer,
+    receivable: Math.round(billed) - sums.income,
     expense: sums.expense,
     unpaid: sums.unpaid,
     cashOnHand: sums.income - sums.expense,

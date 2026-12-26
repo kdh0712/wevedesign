@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vatAmount, vatModeLabel, vatTotal } from '../app/lib/estimate-vat.ts';
+import { isVatMode, siteVatMode, vatAmount, vatModeLabel, vatTotal } from '../app/lib/estimate-vat.ts';
 
 // 세액 on the 부가세 포함 documents: 10% of the amount, cut below one won (원 미만 절사).
 test('vatAmount is 10% of the amount, cut below one won', () => {
@@ -38,4 +38,19 @@ test('vatTotal adds the total own 10% when 부가세 포함, and leaves it as is
 test('vatModeLabel names the version', () => {
   assert.equal(vatModeLabel('excluded'), '(부가세 별도)');
   assert.equal(vatModeLabel('included'), '(부가세 포함)');
+});
+
+// 현장 부가세 (officeSites.vatMode): what the 실행 내역서's 남은 받을 금액 counts on.
+test('siteVatMode: the site setting wins; a site not set yet follows the contract', () => {
+  assert.equal(siteVatMode('excluded', 'included'), 'excluded');
+  assert.equal(siteVatMode('included', 'excluded'), 'included');
+  assert.equal(siteVatMode(undefined, 'included'), 'included');
+  assert.equal(siteVatMode(undefined, 'excluded'), 'excluded');
+  for (const odd of ['', null, 'yes', true, 1]) assert.equal(siteVatMode(odd, 'excluded'), 'excluded');
+});
+
+test('isVatMode takes the two settings only', () => {
+  assert.equal(isVatMode('excluded'), true);
+  assert.equal(isVatMode('included'), true);
+  for (const odd of ['', 'both', undefined, null, true]) assert.equal(isVatMode(odd), false);
 });

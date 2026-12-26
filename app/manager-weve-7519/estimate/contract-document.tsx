@@ -357,24 +357,26 @@ function gapText(gap: number): { text: string; tone: string } {
   return { text: `${won(gap)} 넘칩니다`, tone: 'border-red-200 bg-red-50 text-red-600' };
 }
 
-// The contract's own 부가세 별도 | 포함 switch, saved with its terms (spec docs/superpowers/specs/2026-12-15-contract-vat-design.md).
+// A saved 부가세 별도 | 포함 switch: the contract's own (spec docs/superpowers/specs/2026-12-15-contract-vat-design.md) and the
+// site's in 실행 내역서 (spec 2026-12-26-site-vat-and-purchase-row-order-design.md).
 // The text size sits on the group: the global button rule resets a button's own font.
-function ContractVatSwitch({ value, onChange }: { value: VatMode; onChange: (mode: VatMode) => void }) {
+export function VatSwitch({ label, value, onChange, disabled }: { label: string; value: VatMode; onChange: (mode: VatMode) => void; disabled?: boolean }) {
   const options: Array<[VatMode, string]> = [
     ['excluded', '부가세 별도'],
     ['included', '부가세 포함'],
   ];
   return (
-    <div role="group" aria-label="계약서 부가세" className="grid grid-cols-2 gap-1 rounded-full border border-[#d5dde2] bg-white p-1 text-sm font-semibold">
-      {options.map(([mode, label]) => (
+    <div role="group" aria-label={label} className="grid grid-cols-2 gap-1 rounded-full border border-[#d5dde2] bg-white p-1 text-sm font-semibold">
+      {options.map(([mode, text]) => (
         <button
           key={mode}
           type="button"
+          disabled={disabled}
           aria-pressed={value === mode}
           onClick={() => onChange(mode)}
-          className={`rounded-full px-3 py-1.5 text-center ${value === mode ? 'bg-[#171512] text-white' : 'text-[#4d5d66] hover:bg-[#eef3f5]'}`}
+          className={`rounded-full px-3 py-1.5 text-center ${value === mode ? 'bg-[#171512] text-white' : 'text-[#4d5d66] hover:bg-[#eef3f5]'} disabled:cursor-wait disabled:opacity-60`}
         >
-          {label}
+          {text}
         </button>
       ))}
     </div>
@@ -422,7 +424,7 @@ export function ContractTermsPanel({
   return (
     <div className="mt-5 grid gap-2 rounded-md border border-[#d5dde2] bg-[#f8fbfc] p-3 text-sm">
       <p className="font-bold text-[#171512]">계약 조건</p>
-      <ContractVatSwitch value={terms.vat} onChange={switchVat} />
+      <VatSwitch label="계약서 부가세" value={terms.vat} onChange={switchVat} />
       {vatCleared && vatUndo && (
         <p className="text-xs font-semibold text-[#b9741c]">직접 넣은 금액은 자동 계산으로 돌아갔어요. {vatModeLabel(vatUndo.from.vat).slice(1, -1)}를 다시 누르면 되돌아가요.</p>
       )}
