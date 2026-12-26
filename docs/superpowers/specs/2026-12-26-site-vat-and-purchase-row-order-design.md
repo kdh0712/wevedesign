@@ -24,8 +24,10 @@ Considered: reading the contract's setting alone (a version setting, and the 대
 
 ## 2. 발주서 줄 순서
 
-Every 발주서 table on the edit screen has ⋮⋮ (drag, mouse only) and ↑ ↓ (touch and keyboard) beside each row; none of it is
-printed. The rules are in `app/lib/purchase-row-order.ts`:
+[순서 변경] beside "발주서 작성" turns on a mode ("순서 변경모드에서 위치 변경 가능하게", 2026-12-26). In it every row has ⋮⋮ (drag,
+mouse only) and ↑ ↓ (touch and keyboard) in place of its × and +, a 기타 발주서's 항목 입력 box is put away and its rows do not
+open for 수정. [순서 변경 완료], or opening another 발주서, turns it off; outside it the sheets look as they did before. None of it
+is printed. The rules are in `app/lib/purchase-row-order.ts`:
 
 - A row changes places inside its 구분. At the top or bottom of its 구분, one more step (or a drop on another 구분) moves the
   whole 구분, so a merged 구분 cell is never split.

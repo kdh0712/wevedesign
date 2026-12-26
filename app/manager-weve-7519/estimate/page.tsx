@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileSpreadsheet, GripVertical, Loader2, MessageSquareText, Plus, Printer, Save, Search, Trash2, UploadCloud, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, FileSpreadsheet, GripVertical, Loader2, MessageSquareText, Plus, Printer, Save, Search, Trash2, UploadCloud, X } from 'lucide-react';
 import { hasAnyPermission } from '../../lib/manager-permissions';
 import { clearStoredSession, readStoredSession, saveStoredSession, type StoredManagerUser } from '../../lib/manager-session-storage';
 import { ManagerLoadingScreen } from '@/app/lib/manager-loading-screen';
@@ -752,6 +752,8 @@ export default function EstimateWorkspacePage() {
   const [purchaseItemDraft, setPurchaseItemDraft] = useState<PurchaseOrderItem>(() => emptyPurchaseOrderItem());
   const [editingPurchaseItemId, setEditingPurchaseItemId] = useState('');
   const [isPurchaseTemplateEditorOpen, setIsPurchaseTemplateEditorOpen] = useState(false);
+  // 발주서's 순서 변경 mode: ⋮⋮ ↑ ↓ on the rows, with adding, editing and deleting them put away.
+  const [isPurchaseOrdering, setIsPurchaseOrdering] = useState(false);
   const [purchaseOrderTemplatePresets, setPurchaseOrderTemplatePresets] = useState<PurchaseOrderTemplatePreset[]>(defaultPurchaseOrderTemplatePresets);
   const [selectedPurchaseTemplatePresetId, setSelectedPurchaseTemplatePresetId] = useState(defaultPurchaseOrderTemplatePresets[0].id);
   const [purchaseTemplateNameDraft, setPurchaseTemplateNameDraft] = useState('');
@@ -882,14 +884,16 @@ export default function EstimateWorkspacePage() {
   const selectedPurchaseOrderVisibleColumns = selectedPurchaseOrder ? getPurchaseOrderVisibleColumns(selectedPurchaseOrder) : defaultPurchaseOrderVisibleColumns.modelSpec;
   const hiddenPurchaseOrderColumns = purchaseOrderColumnKeys.filter((key) => !selectedPurchaseOrderVisibleColumns.includes(key));
   const selectedPurchaseOrderInputColumns = selectedPurchaseOrderVisibleColumns.filter((column) => column !== 'amount' && column !== 'note');
-  // The rows of a 기타 발주서 as its table shows them (gathered by 구분 when it merges them), and their ⋮⋮ ↑ ↓ once there are two.
+  // The rows of a 기타 발주서 as its table shows them (gathered by 구분 when it merges them), and their ⋮⋮ ↑ ↓ in 순서 변경.
   const mergesPurchaseCategories = Boolean(selectedPurchaseOrder?.mergeSameCategory) && selectedPurchaseOrder?.templateKey !== 'doorSet';
   const purchaseItemRows = useMemo(() => {
     const items = selectedPurchaseOrder?.items ?? [];
     return mergesPurchaseCategories ? gatherPurchaseItems(items) : items;
   }, [mergesPurchaseCategories, selectedPurchaseOrder]);
   const purchaseItemRowOrder = useRowOrder(purchaseItemRows, mergesPurchaseCategories ? MERGED_CATEGORY_RULES : PLAIN_ROW_RULES, (items) => updatePurchaseOrder(selectedPurchaseOrderId, { items }));
-  const purchaseItemOrder = purchaseItemRows.length > 1 ? purchaseItemRowOrder : undefined;
+  const canOrderPurchase = Boolean(selectedPurchaseOrder?.formKind) || purchaseItemRows.length > 1;
+  const orderingPurchase = isPurchaseOrdering && canOrderPurchase;
+  const purchaseItemOrder = orderingPurchase ? purchaseItemRowOrder : undefined;
   const purchaseCategoryOptions = useMemo(
     () => {
       const existing = Array.from(new Set((selectedPurchaseOrder?.items || []).map((item) => item.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'));
@@ -1336,6 +1340,8 @@ export default function EstimateWorkspacePage() {
     setEditingPurchaseItemId('');
     setIsPurchaseTemplateEditorOpen(false);
   }, [selectedPurchaseOrderId]);
+  // A copied version keeps the ids of its 발주서, so the version ends 순서 변경 too.
+  useEffect(() => setIsPurchaseOrdering(false), [selectedPurchaseOrderId, selectedEstimateId, selectedSiteId]);
 
   const authHeaders = (nextPassword = password, nextFirebaseToken = firebaseToken) => ({
     Authorization: `Bearer ${nextPassword}`,
@@ -4512,7 +4518,24 @@ export default function EstimateWorkspacePage() {
                           : '모델명, 업체명, 규격, 개수, 날짜를 입력하면 아래 발주 틀에 정리됩니다.'}
                       </p>
                     </div>
+                    {canOrderPurchase && (
+                      <button
+                        type="button"
+                        aria-pressed={orderingPurchase}
+                        onClick={() => setIsPurchaseOrdering(!orderingPurchase)}
+                        className={`inline-flex shrink-0 items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold ${orderingPurchase ? 'border-[#171512] bg-[#171512] text-white' : 'border-[#d5dde2] bg-white'}`}
+                      >
+                        {orderingPurchase ? <Check size={16} /> : <ArrowUpDown size={16} />}
+                        {orderingPurchase ? '순서 변경 완료' : '순서 변경'}
+                      </button>
+                    )}
                   </div>
+                  {orderingPurchase && (
+                    <p role="status" className="mt-3 rounded-md border border-[#b9dfe7] bg-[#edf8fb] px-4 py-2.5 text-sm leading-6 text-[#1d6d7b]">
+                      <b>순서 변경 중</b> · 줄 오른쪽의 <span className="pointer-coarse:hidden">⋮⋮를 끌거나 </span>↑ ↓를 눌러 옮기세요.
+                      {selectedPurchaseOrder.formKind === 'finish' || selectedPurchaseOrder.formKind === 'bath' || mergesPurchaseCategories ? ' 구분의 맨 위·맨 아래 줄에서 더 옮기면 구분이 통째로 옮겨집니다.' : ''} 위쪽 [저장]을 눌러야 바뀐 순서가 저장됩니다.
+                    </p>
+                  )}
 
                   <div className="mt-4 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="min-w-0">
@@ -4520,11 +4543,12 @@ export default function EstimateWorkspacePage() {
                     <PurchaseFormEditor
                       order={selectedPurchaseOrder}
                       siteName={selectedSite?.title || ''}
+                      ordering={orderingPurchase}
                       onChange={(form) => updatePurchaseOrder(selectedPurchaseOrder.id, { form })}
                     />
                   ) : (
                   <>
-                  <div className="mt-4 rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-3">
+                  <div hidden={orderingPurchase} className="mt-4 rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="font-semibold">{editingPurchaseItemId ? '발주 항목 수정' : '발주 항목 입력'}</h3>
@@ -4632,7 +4656,7 @@ export default function EstimateWorkspacePage() {
                       <div className="border-l border-[#171512] px-6 py-3 font-semibold">위브디자인</div>
                     </div>
                     {selectedPurchaseOrder.templateKey === 'doorSet' ? (
-                      <DoorPurchaseOrderTable order={selectedPurchaseOrder} onEdit={editPurchaseOrderItem} rowOrder={purchaseItemOrder} />
+                      <DoorPurchaseOrderTable order={selectedPurchaseOrder} onEdit={orderingPurchase ? undefined : editPurchaseOrderItem} rowOrder={purchaseItemOrder} />
                     ) : (
                       <table className="w-full table-fixed border-collapse text-sm">
                         <colgroup>
@@ -4650,12 +4674,12 @@ export default function EstimateWorkspacePage() {
                               <td className="border border-[#171512] px-3 py-8 text-center text-[#60717d]" colSpan={selectedPurchaseOrderVisibleColumns.length}>작성된 발주 항목이 없습니다.</td>
                             </tr>
                           ) : selectedPurchaseOrder.mergeSameCategory ? (
-                            renderGroupedPurchaseRows(purchaseItemRows, editPurchaseOrderItem, selectedPurchaseOrderVisibleColumns, selectedPurchaseOrder, purchaseItemOrder)
+                            renderGroupedPurchaseRows(purchaseItemRows, orderingPurchase ? undefined : editPurchaseOrderItem, selectedPurchaseOrderVisibleColumns, selectedPurchaseOrder, purchaseItemOrder)
                           ) : (
                             purchaseItemRows.map((item, index) => {
                               const { className = '', ...dropProps } = purchaseItemOrder?.row(index) ?? {};
                               return (
-                                <tr key={`summary-${item.id}`} {...dropProps} onDoubleClick={() => editPurchaseOrderItem(item)} className={`cursor-pointer hover:bg-[#fff8e8] ${className}`}>
+                                <tr key={`summary-${item.id}`} {...dropProps} onDoubleClick={orderingPurchase ? undefined : () => editPurchaseOrderItem(item)} className={orderingPurchase ? className : 'cursor-pointer hover:bg-[#fff8e8]'}>
                                   {selectedPurchaseOrderVisibleColumns.map((column) => (
                                     <td key={`${item.id}-${column}`} className={purchaseOrderCellClass(column, selectedPurchaseOrder)}>
                                       {renderPurchaseOrderCell(item, column)}
@@ -4670,12 +4694,6 @@ export default function EstimateWorkspacePage() {
                       </table>
                     )}
                   </div>
-                  {purchaseItemRows.length > 0 && (
-                    <p className="mt-2 text-xs leading-5 text-[#8a979f]">
-                      줄을 두 번 누르면 수정합니다.
-                      {purchaseItemOrder ? ` 오른쪽 ⋮⋮를 끌거나 ↑ ↓를 눌러 순서를 바꿉니다${mergesPurchaseCategories ? '. 구분의 맨 위·맨 아래 줄에서 더 옮기면 구분이 통째로 옮겨집니다' : ''}. 순서 칸은 인쇄되지 않아요.` : ''}
-                    </p>
-                  )}
                   </>
                   )}
                     </div>
@@ -8795,7 +8813,7 @@ function purchaseOrderColumnRowSpan(groupItems: PurchaseOrderItem[], index: numb
   return span;
 }
 
-// The 순서 column of a 기타 발주서 table on the edit screen, its share of the table's width.
+// The 순서 column of a 기타 발주서 table in 순서 변경, its share of the table's width.
 const ORDER_COLUMN_SHARE = 0.12;
 const ORDER_HEAD = 'bg-white px-1 py-2 text-center text-xs font-semibold text-[#60717d]';
 const ORDER_CELL = 'bg-white px-1 py-1 text-center align-middle';
@@ -8803,7 +8821,7 @@ const ORDER_CELL = 'bg-white px-1 py-1 text-center align-middle';
 const purchaseItemName = (item: PurchaseOrderItem, index: number) => item.modelName || item.spec || item.category || `${index + 1}번째 줄`;
 
 // With rowOrder, items must come gathered by 구분 (gatherPurchaseItems), as the table draws them.
-function renderGroupedPurchaseRows(items: PurchaseOrderItem[], onEdit: (item: PurchaseOrderItem) => void, visibleColumns: PurchaseOrderTableColumn[], order: Partial<PurchaseOrder> = {}, rowOrder?: RowOrder) {
+function renderGroupedPurchaseRows(items: PurchaseOrderItem[], onEdit: ((item: PurchaseOrderItem) => void) | undefined, visibleColumns: PurchaseOrderTableColumn[], order: Partial<PurchaseOrder> = {}, rowOrder?: RowOrder) {
   const groups: Array<{ key: string; category: string; items: PurchaseOrderItem[] }> = [];
   const groupMap = new Map<string, { key: string; category: string; items: PurchaseOrderItem[] }>();
   items.forEach((item) => {
@@ -8824,7 +8842,7 @@ function renderGroupedPurchaseRows(items: PurchaseOrderItem[], onEdit: (item: Pu
         const at = items.indexOf(item);
         const { className = '', ...dropProps } = rowOrder?.row(at) ?? {};
         return (
-          <tr key={`summary-${item.id}`} {...dropProps} onDoubleClick={() => onEdit(item)} className={`cursor-pointer hover:bg-[#fff8e8] ${className}`}>
+          <tr key={`summary-${item.id}`} {...dropProps} onDoubleClick={() => onEdit?.(item)} className={`${onEdit ? 'cursor-pointer hover:bg-[#fff8e8]' : ''} ${className}`}>
             {visibleColumns.map((column) => {
               if (column === 'category') {
                 if (index > 0) return null;

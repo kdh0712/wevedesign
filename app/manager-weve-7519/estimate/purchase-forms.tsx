@@ -37,9 +37,9 @@ const MEDIUM = '0.5mm solid #000';
 const THIN = '0.25mm solid #000';
 const HAIR = '0.15mm solid #000';
 const YELLOW = '#fff6a8';
-// The column beside a sheet while it is edited: ⋮⋮ ↑ ↓, then × and + where rows can be added.
-const ORDER_WIDTH = '19mm';
-const EDIT_WIDTH = '32mm';
+// The column beside a sheet on screen: × and + where rows can be added, or ⋮⋮ ↑ ↓ while the order is being changed
+// (ordering, 순서 변경), so a row is never deleted by a slip.
+const EDIT_WIDTH = '18mm';
 const editCell: CSSProperties = { padding: '0 0 0 1.5mm', whiteSpace: 'nowrap' };
 
 let idCounter = 0;
@@ -86,7 +86,7 @@ const DOOR_COLUMNS = [23.2, 31.75, 16.8, 27.9, 26.4];
 const DOOR_TITLE_ROW = '13.1mm';
 const DOOR_ROW = '9.93mm';
 
-export function DoorSheet({ form, editable, onChange }: { form: DoorForm; editable: boolean; onChange?: (form: DoorForm) => void }) {
+export function DoorSheet({ form, editable, ordering, onChange }: { form: DoorForm; editable: boolean; ordering?: boolean; onChange?: (form: DoorForm) => void }) {
   const set = (patch: Partial<DoorForm>) => onChange?.({ ...form, ...patch });
   const slots = Math.max(2, form.pairs.length);
   // Typing into an empty slot makes the pairs up to it.
@@ -100,21 +100,21 @@ export function DoorSheet({ form, editable, onChange }: { form: DoorForm; editab
   const field = (value: string, change: ((value: string) => void) | undefined, label: string, options: { yellow?: boolean; placeholder?: string; align?: 'left' | 'center' } = {}) => (
     <Field value={value} onChange={change} editable={editable} yellow={options.yellow} placeholder={options.placeholder} align={options.align} label={label} />
   );
-  const pairOrder = useRowOrder(form.pairs, PLAIN_ROW_RULES, editable ? (pairs) => set({ pairs }) : undefined);
-  const rowOrder = useRowOrder(form.rows, DOOR_ROW_RULES, editable ? (rows) => set({ rows }) : undefined);
+  const pairOrder = useRowOrder(form.pairs, PLAIN_ROW_RULES, ordering ? (pairs) => set({ pairs }) : undefined);
+  const rowOrder = useRowOrder(form.rows, DOOR_ROW_RULES, ordering ? (rows) => set({ rows }) : undefined);
   const width = `${DOOR_COLUMNS.reduce((a, b) => a + b, 0)}mm`;
 
   return (
-    // The outer line is the columns' while editing, so the order buttons stand outside the sheet.
-    <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: editable ? `calc(${width} + ${ORDER_WIDTH})` : width, fontFamily: MALGUN, fontSize: '14pt', color: '#000', border: editable ? undefined : MEDIUM }}>
-      <colgroup style={editable ? { border: MEDIUM } : undefined}>
+    // The outer line is the columns' while ordering, so the order buttons stand outside the sheet.
+    <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: ordering ? `calc(${width} + ${EDIT_WIDTH})` : width, fontFamily: MALGUN, fontSize: '14pt', color: '#000', border: ordering ? undefined : MEDIUM }}>
+      <colgroup style={ordering ? { border: MEDIUM } : undefined}>
         {DOOR_COLUMNS.map((width, index) => (
           <col key={index} style={{ width: `${width}mm` }} />
         ))}
       </colgroup>
-      {editable && (
+      {ordering && (
         <colgroup>
-          <col style={{ width: ORDER_WIDTH }} />
+          <col style={{ width: EDIT_WIDTH }} />
         </colgroup>
       )}
       <tbody>
@@ -140,7 +140,7 @@ export function DoorSheet({ form, editable, onChange }: { form: DoorForm; editab
               <td colSpan={2} style={cell({ border: THIN })}>{field(pair?.frame ?? '', (frame) => setPair(index, { frame }), `${index + 1}번 프레임 규격`, { yellow: true })}</td>
               <td style={cell({ border: THIN })}>{field(pair?.frameOption ?? '', (frameOption) => setPair(index, { frameOption }), `${index + 1}번 프레임 식무/식유`, { yellow: true })}</td>
               <td style={cell({ borderLeft: THIN, borderBottom: THIN })}>{field(pair?.sets ?? '', (sets) => setPair(index, { sets }), `${index + 1}번 세트 수량`, { yellow: true })}</td>
-              {editable && pair && (
+              {ordering && pair && (
                 <td rowSpan={2} style={editCell}>
                   {pairOrder.controls(index, `${index + 1}번 후램·도어`)}
                 </td>
@@ -172,7 +172,7 @@ export function DoorSheet({ form, editable, onChange }: { form: DoorForm; editab
                   {field(row.qty, (qty) => setRow(index, { qty }), `${name} 수량`, { yellow: qtyRows === 1, placeholder: row.label === '평판' ? '9개' : row.label === '걸레받이' ? '18개' : undefined })}
                 </td>
               )}
-              {editable && <td style={editCell}>{rowOrder.controls(index, name)}</td>}
+              {ordering && <td style={editCell}>{rowOrder.controls(index, name)}</td>}
             </tr>
           );
         })}
@@ -321,7 +321,7 @@ const FINISH_SAMPLES: Record<string, Partial<Record<'color' | 'model' | 'vendor'
   커튼박스: { model: 'T3' },
 };
 
-export function FinishSheet({ rows, editable, onChange }: { rows: FinishRow[]; editable: boolean; onChange?: (rows: FinishRow[]) => void }) {
+export function FinishSheet({ rows, editable, ordering, onChange }: { rows: FinishRow[]; editable: boolean; ordering?: boolean; onChange?: (rows: FinishRow[]) => void }) {
   const spans = finishSpans(rows);
   // The file's 23.1pt rows, shorter when rows are added so the list stays on one page (with the heading, 250mm).
   const bodyHeight = Math.min(8.15, 235 / Math.max(1, rows.length));
@@ -332,7 +332,7 @@ export function FinishSheet({ rows, editable, onChange }: { rows: FinishRow[]; e
     onChange?.(rows.map((row) => (ids.has(row.id) ? { ...row, item } : row)));
   };
   const lastOfGroup = (index: number) => rows[index + 1]?.group !== rows[index].group;
-  const order = useRowOrder(rows, FINISH_ROW_RULES, editable ? onChange : undefined);
+  const order = useRowOrder(rows, FINISH_ROW_RULES, ordering ? onChange : undefined);
 
   return (
     <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed', width: editable ? `calc(186mm + ${EDIT_WIDTH})` : '186mm', fontFamily: MALGUN, fontSize: '11pt', lineHeight: 1.15, color: '#000' }}>
@@ -397,14 +397,17 @@ export function FinishSheet({ rows, editable, onChange }: { rows: FinishRow[]; e
               {valueCell('order', '발주')}
               {editable && (
                 <td style={editCell}>
-                  {/* A room's 천정 moves with its 벽체, whose buttons move both. */}
-                  <OrderSlot>{span.item > 0 && order.controls(index, row.item || row.group)}</OrderSlot>
-                  <RowButtons
-                    onRemove={() => onChange?.(finishRemoveRow(rows, row.id))}
-                    removeLabel={`${row.item || row.group} 줄 삭제`}
-                    onAdd={lastOfGroup(index) ? () => onChange?.(finishAddRow(rows, row.group, makePurchaseFormId)) : undefined}
-                    addLabel={`${row.group}에 줄 추가`}
-                  />
+                  {ordering ? (
+                    // A room's 천정 moves with its 벽체, whose buttons move both.
+                    span.item > 0 && order.controls(index, row.item || row.group)
+                  ) : (
+                    <RowButtons
+                      onRemove={() => onChange?.(finishRemoveRow(rows, row.id))}
+                      removeLabel={`${row.item || row.group} 줄 삭제`}
+                      onAdd={lastOfGroup(index) ? () => onChange?.(finishAddRow(rows, row.group, makePurchaseFormId)) : undefined}
+                      addLabel={`${row.group}에 줄 추가`}
+                    />
+                  )}
                 </td>
               )}
             </tr>
@@ -413,11 +416,6 @@ export function FinishSheet({ rows, editable, onChange }: { rows: FinishRow[]; e
       </tbody>
     </table>
   );
-}
-
-// Keeps × and + in line on a row without order buttons of its own.
-function OrderSlot({ children }: { children: ReactNode }) {
-  return <span className="mr-1 inline-block w-[70px] align-middle pointer-coarse:w-[46px]">{children}</span>;
 }
 
 function RowButtons({ onRemove, removeLabel, onAdd, addLabel }: { onRemove: () => void; removeLabel: string; onAdd?: () => void; addLabel: string }) {
@@ -473,12 +471,14 @@ const BATH_SAMPLES: Record<string, string> = {
 export function BathSheet({
   form,
   editable,
+  ordering,
   onChange,
   siteName,
   deliveryDate,
 }: {
   form: BathForm;
   editable: boolean;
+  ordering?: boolean;
   onChange?: (form: BathForm) => void;
   siteName: string;
   deliveryDate: string;
@@ -495,7 +495,7 @@ export function BathSheet({
     setRows(rows.map((row) => (ids.has(row.id) ? { ...row, item } : row)));
   };
   const lastOfGroup = (index: number) => rows[index + 1]?.group !== rows[index].group;
-  const order = useRowOrder(rows, BATH_ROW_RULES, editable ? setRows : undefined);
+  const order = useRowOrder(rows, BATH_ROW_RULES, ordering ? setRows : undefined);
   const siteLine = form.siteLine ?? siteName;
   const arrival = bathArrivalText(form.arrival, deliveryDate);
 
@@ -562,13 +562,16 @@ export function BathSheet({
               </td>
               {editable && (
                 <td style={editCell}>
-                  <OrderSlot>{order.controls(index, row.kind || row.item || row.group)}</OrderSlot>
-                  <RowButtons
-                    onRemove={() => setRows(bathRemoveRow(rows, row.id))}
-                    removeLabel={`${row.group} ${row.item || ''} 줄 삭제`}
-                    onAdd={lastOfGroup(index) ? () => setRows(bathAddRow(rows, row.group, makePurchaseFormId)) : undefined}
-                    addLabel={`${row.group}에 줄 추가`}
-                  />
+                  {ordering ? (
+                    order.controls(index, row.kind || row.item || row.group)
+                  ) : (
+                    <RowButtons
+                      onRemove={() => setRows(bathRemoveRow(rows, row.id))}
+                      removeLabel={`${row.group} ${row.item || ''} 줄 삭제`}
+                      onAdd={lastOfGroup(index) ? () => setRows(bathAddRow(rows, row.group, makePurchaseFormId)) : undefined}
+                      addLabel={`${row.group}에 줄 추가`}
+                    />
+                  )}
                 </td>
               )}
             </tr>
@@ -583,8 +586,8 @@ export function BathSheet({
 
 type FormOrder = { formKind?: PurchaseFormKind; form?: PurchaseFormData | null; deliveryDate?: string };
 
-// The 발주서 tab: the form with its yellow cells as inputs (the 도어 calculator beside it).
-export function PurchaseFormEditor({ order, siteName, onChange }: { order: FormOrder; siteName: string; onChange: (form: PurchaseFormData) => void }) {
+// The 발주서 tab: the form with its yellow cells as inputs (the 도어 calculator beside it). ordering: 순서 변경 is on.
+export function PurchaseFormEditor({ order, siteName, ordering, onChange }: { order: FormOrder; siteName: string; ordering: boolean; onChange: (form: PurchaseFormData) => void }) {
   if (!order.formKind || !order.form) return null;
   let sheet: ReactNode;
   if (order.formKind === 'door') {
@@ -592,7 +595,7 @@ export function PurchaseFormEditor({ order, siteName, onChange }: { order: FormO
     return (
       <div className="mt-4 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 overflow-x-auto rounded-lg border border-[#d5dde2] bg-white p-4">
-          <DoorSheet form={form} editable onChange={onChange} />
+          <DoorSheet form={form} editable ordering={ordering} onChange={onChange} />
           <EditorHint />
         </div>
         <DoorCalculator form={form} onChange={onChange} />
@@ -601,9 +604,9 @@ export function PurchaseFormEditor({ order, siteName, onChange }: { order: FormO
   }
   if (order.formKind === 'finish') {
     const form = order.form as { rows: FinishRow[] };
-    sheet = <FinishSheet rows={form.rows} editable onChange={(rows) => onChange({ rows })} />;
+    sheet = <FinishSheet rows={form.rows} editable ordering={ordering} onChange={(rows) => onChange({ rows })} />;
   } else {
-    sheet = <BathSheet form={order.form as BathForm} editable onChange={onChange} siteName={siteName} deliveryDate={order.deliveryDate || ''} />;
+    sheet = <BathSheet form={order.form as BathForm} editable ordering={ordering} onChange={onChange} siteName={siteName} deliveryDate={order.deliveryDate || ''} />;
   }
   return (
     <div className="mt-4 min-w-0 overflow-x-auto rounded-lg border border-[#d5dde2] bg-white p-4">
@@ -616,8 +619,7 @@ export function PurchaseFormEditor({ order, siteName, onChange }: { order: FormO
 function EditorHint({ rows }: { rows?: boolean }) {
   return (
     <p className="mt-3 text-xs leading-5 text-[#8a979f]">
-      노란 칸이 현장마다 채우는 곳입니다(노란색은 인쇄되지 않아요). 오른쪽 ⋮⋮를 끌거나 ↑ ↓를 눌러 줄 순서를 바꿉니다.
-      {rows ? ' 구분의 맨 위·맨 아래 줄에서 더 옮기면 구분이 통째로 옮겨집니다. ×로 줄을 지우고, 구분의 마지막 줄 옆 +로 줄을 더합니다.' : ''}
+      노란 칸이 현장마다 채우는 곳입니다(노란색은 인쇄되지 않아요).{rows ? ' 오른쪽 ×로 줄을 지우고, 구분의 마지막 줄 옆 +로 줄을 더합니다.' : ''}
     </p>
   );
 }

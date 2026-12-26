@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } fr
 import { moveRowTo, rowDrop, rowStepTarget, type RowRules } from '../../lib/purchase-row-order';
 
 // 발주서 줄 순서 바꾸기 on screen (app/lib/purchase-row-order.ts): ⋮⋮ to drag a row with the mouse, ↑ ↓ for touch and the
-// keyboard. Every 발주서 table uses it while it is edited; the printed ones never do.
+// keyboard. Every 발주서 table shows them in 순서 변경 mode only (onChange given); the printed ones never do.
 
 const DRAG_TYPE = 'application/x-weve-purchase-row';
 const BUTTON = 'rounded border border-[#d5dde2] bg-white p-0.5 text-[#4d5d66] hover:border-[#38a9bd] hover:text-[#1d6d7b] aria-disabled:pointer-events-none aria-disabled:opacity-30';
@@ -22,7 +22,6 @@ export type RowOrder = {
     className: string;
     onDragOver?: (event: DragEvent) => void;
     onDrop?: (event: DragEvent) => void;
-    onDoubleClickCapture?: (event: MouseEvent) => void;
   };
   // The ⋮⋮ ↑ ↓ of a row; name is read out with them.
   controls: (index: number, name: string) => React.ReactNode;
@@ -75,10 +74,6 @@ export function useRowOrder<T extends { id: string }>(rows: T[], rules: RowRules
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
         },
-        // Nor does that second click open the row it lands on (두 번 누르면 수정).
-        onDoubleClickCapture: (event) => {
-          if (clicked.current && event.timeStamp - clicked.current.at < DOUBLE_CLICK_MS) event.stopPropagation();
-        },
         onDrop: (event) => {
           if (!drag) return;
           event.preventDefault();
@@ -113,7 +108,7 @@ export function useRowOrder<T extends { id: string }>(rows: T[], rules: RowRules
       };
       return (
         // In a narrow column ↑ stands over ↓.
-        <span className="inline-flex flex-wrap items-center justify-center gap-1 align-middle" onDoubleClick={(event) => event.stopPropagation()}>
+        <span className="inline-flex flex-wrap items-center justify-center gap-1 align-middle">
           <span
             draggable
             onDragStart={(event) => {
