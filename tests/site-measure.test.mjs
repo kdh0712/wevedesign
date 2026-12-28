@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+  MEASURE_FLOORS,
+  MEASURE_ITEM_KINDS,
+  MEASURE_MAX_ITEMS,
   buildMeasureDxf,
   emptyMeasurePlan,
   isMeasureSiteId,
@@ -193,4 +197,139 @@ test('a ceiling and opening numbers still to be measured are kept', () => {
   assert.deepEqual(parsed.plan.rooms[2].todo, ['top', 'ceil']);
   assert.deepEqual(parsed.plan.ops[0].todo, ['w', 'sill']);
   assert.equal('todo' in parsed.plan.ops[1], false);
+});
+
+test('floor finishes and wall colours are kept, and anything else is dropped without refusing the plan', () => {
+  const plan = house();
+  Object.assign(plan.rooms[0], { floor: 'oak', paint: '#A9BDAE', accent: { right: '#3D4C63', top: 'red', middle: '#ffffff' } });
+  Object.assign(plan.rooms[1], { floor: 'marble', paint: 'url(#x)', accent: { left: '' } });
+  Object.assign(plan.rooms[2], { floor: 'none', accent: ['#ffffff'] });
+  const parsed = parseMeasurePlan(plan);
+  assert.equal(parsed.ok, true);
+  const [living, bed, kitchen] = parsed.plan.rooms;
+  assert.equal(living.floor, 'oak');
+  assert.equal(living.paint, '#a9bdae', 'stored in one form');
+  assert.deepEqual(living.accent, { right: '#3d4c63' });
+  for (const key of ['floor', 'paint', 'accent']) assert.equal(key in bed, false, `${key} that is not one of ours is dropped`);
+  assert.equal(kitchen.floor, 'none', 'no pattern is a choice of its own: the name no longer decides');
+  assert.equal('accent' in kitchen, false);
+});
+
+test('finishes change neither the summary nor the CAD file', () => {
+  const plain = parseMeasurePlan(house()).plan;
+  const dressed = house();
+  for (const r of dressed.rooms) Object.assign(r, { floor: 'wood', paint: '#efe4cd', accent: { top: '#3d4c63' } });
+  const plan = parseMeasurePlan(dressed).plan;
+  const meta = { title: '집', dateText: '2026. 12. 28.' };
+  assert.equal(plan.rooms[0].floor, 'wood');
+  assert.deepEqual(summarizeMeasure(plan), summarizeMeasure(plain));
+  assert.equal(buildMeasureDxf(plan, meta), buildMeasureDxf(plain, meta));
+});
+
+test('the editor page offers exactly the floor finishes a save accepts', () => {
+  const page = readFileSync(new URL('../public/manager-weve-7519/m/measure-editor.html', import.meta.url), 'utf8');
+  const block = page.slice(page.indexOf('const FLOORS={'), page.indexOf('// end of FLOORS'));
+  const keys = [...block.matchAll(/^\s*([a-z]+):\['/gm)].map((m) => m[1]);
+  assert.deepEqual([...keys, 'none'].sort(), [...MEASURE_FLOORS].sort());
+});
+
+await import('../public/manager-weve-7519/m/measure-furniture.js'); // a plain script for the editor page: it sets globalThis.WEVE_FURNITURE
+const furniture = globalThis.WEVE_FURNITURE;
+const sofa = { id: 'i1', t: 'sofa3', x: 1500, y: 700, rot: 90, w: 2200, d: 920, h: 820 };
+
+test('furniture on the plan is kept with its size, turn and colour', () => {
+  const parsed = parseMeasurePlan({ ...house(), items: [{ ...sofa, c: '#A9BDAE', flip: true, note: 'x' }, { ...sofa, id: 'i2', rot: 450, x: 10.6 }] });
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.plan.items, [
+    { ...sofa, c: '#a9bdae', flip: true },
+    { ...sofa, id: 'i2', rot: 90, x: 11 },
+  ]);
+});
+
+test('a piece that is not ours is left out and the measured plan is still saved', () => {
+  const bad = [null, 'sofa3', { ...sofa, t: 'spaceship' }, { ...sofa, w: 0 }, { ...sofa, d: 'a' }, { ...sofa, h: 99999 }, { ...sofa, x: Infinity }, { ...sofa, id: '' }, { ...sofa, id: 'a b"<' }];
+  const parsed = parseMeasurePlan({ ...house(), items: [...bad, sofa, sofa] });
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.plan.items, [sofa], 'one of each id');
+  assert.equal(parseMeasurePlan({ ...house(), items: 'x' }).ok, true);
+  const many = Array.from({ length: MEASURE_MAX_ITEMS + 5 }, (_, i) => ({ ...sofa, id: 'i' + i }));
+  assert.equal(parseMeasurePlan({ ...house(), items: many }).plan.items.length, MEASURE_MAX_ITEMS);
+});
+
+test('a plan without furniture is stored as before, and furniture never reaches the summary or the CAD file', () => {
+  const plain = parseMeasurePlan(house()).plan;
+  assert.equal('items' in plain, false);
+  assert.equal('items' in parseMeasurePlan({ ...house(), items: [] }).plan, false);
+  const furnished = parseMeasurePlan({ ...house(), items: [sofa] }).plan;
+  const meta = { title: '집', dateText: '2026. 12. 28.' };
+  assert.deepEqual(summarizeMeasure(furnished), summarizeMeasure(plain));
+  assert.equal(buildMeasureDxf(furnished, meta), buildMeasureDxf(plain, meta));
+});
+
+test('the editor offers exactly the furniture a save accepts, in groups it shows', () => {
+  assert.deepEqual(Object.keys(furniture.KINDS).sort(), [...MEASURE_ITEM_KINDS].sort());
+  const groups = furniture.GROUPS.map(([key]) => key);
+  for (const key of MEASURE_ITEM_KINDS) assert.ok(groups.includes(furniture.infoOf(key).group), key);
+});
+
+test('every piece stays inside its own box and makes a sound 3D shape, small or large', () => {
+  for (const key of MEASURE_ITEM_KINDS) {
+    const usual = furniture.make(key);
+    for (const k of [0.6, 1, 1.7]) {
+      const it = { ...usual, w: Math.round(usual.w * k), d: Math.round(usual.d * k), h: Math.round(usual.h * k), rot: 30, flip: k > 1 };
+      for (const p of furniture.partsOf(it)) {
+        assert.ok(p.w > 0 && p.d > 0 && p.h > 0, `${key} x${k}: a part has no size`);
+        assert.ok(p.x > -1 && p.z > -1 && p.x + p.w < it.w + 1 && p.z + p.d < it.d + 20, `${key} x${k}: a part sticks out`); // 20: handles
+      }
+      const solid = { p: [], n: [], c: [] };
+      const glass = { p: [], n: [], c: [] };
+      furniture.mesh(it, solid, glass, () => ({ r: 1, g: 1, b: 1 }));
+      for (const list of [solid, glass]) {
+        assert.equal(list.p.length % 9, 0);
+        assert.equal(list.n.length, list.p.length);
+        assert.ok([...list.p, ...list.n].every(Number.isFinite), key);
+      }
+      // each triangle faces the way its corners say, also when mirrored
+      for (let i = 0; i < solid.p.length; i += 9) {
+        const [a, b, c] = [0, 3, 6].map((o) => solid.p.slice(i + o, i + o + 3));
+        const u = b.map((v, n) => v - a[n]);
+        const v = c.map((q, n) => q - a[n]);
+        const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const facing = cross[0] * solid.n[i] + cross[1] * solid.n[i + 1] + cross[2] * solid.n[i + 2];
+        assert.ok(facing > -1e-9, `${key} x${k}: a triangle is inside out`);
+      }
+    }
+  }
+});
+
+// ---- the editor page itself: its script is not compiled by the build, so what the app relies on is checked here ----
+const editorPage = readFileSync(new URL('../public/manager-weve-7519/m/measure-editor.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const cut = (from, to) => { const a = editorPage.indexOf(from), b = editorPage.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return editorPage.slice(a, b); };
+
+test('the editor page loads the furniture first, and its own script can be read', () => {
+  const scripts = [...editorPage.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts[0][1].includes('src="measure-furniture.js"'));
+  assert.equal(scripts.length, 2);
+  assert.doesNotThrow(() => new Function(scripts[1][2]));
+});
+
+test('the editor stores the furniture with the plan, and no more pieces than a save accepts', () => {
+  const planOf = new Function('S', `${cut('const planOf=', '\nlet AM')};return planOf()`);
+  const S = { site: 'x', rooms: [1], ops: [2], lock: false, lines: [], homes: [], at: { a: 'r' } };
+  assert.deepEqual(planOf({ ...S, items: [sofa] }), { rooms: [1], ops: [2], lock: false, items: [sofa] });
+  assert.deepEqual(planOf({ ...S, items: [] }), { rooms: [1], ops: [2], lock: false });
+  assert.equal(Number(cut('const MAXI=', ';').slice('const MAXI='.length)), MEASURE_MAX_ITEMS);
+});
+
+test('in the editor furniture goes with its own room, also with another room laid over it, and without the furniture file', () => {
+  const look = new Function('S', 'FN', `const W=(r)=>r.w,H=(r)=>r.h,room=(id)=>S.rooms.find((r)=>r.id===id),items=()=>S.items,grpRooms=(r)=>[r],roomAt=(x,y)=>S.rooms.find((r)=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h);
+    ${cut('const homeOf=', 'function moveIn')};follow();return S`);
+  for (const FN of [furniture, undefined]) {
+    const S = { rooms: [{ id: 'a', x: 0, y: 0, w: 3000, h: 3000 }, { id: 'b', x: 0, y: 3120, w: 3000, h: 3000 }], items: [{ ...sofa, id: 'own', x: 1500, y: 4000, rot: 0 }] };
+    look(S, FN);
+    const go = (id, x, y) => { Object.assign(S.rooms.find((r) => r.id === id), { x, y }); look(S, FN); return [S.items[0].x, S.items[0].y]; };
+    assert.deepEqual(go('a', 0, 1500), [1500, 4000], 'laid over it');
+    assert.deepEqual(go('a', 0, 0), [1500, 4000], 'and taken away again');
+    assert.deepEqual(go('b', 700, 3120), [2200, 4000]);
+  }
 });

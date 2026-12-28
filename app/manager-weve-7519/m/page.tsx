@@ -1,6 +1,6 @@
 'use client';
 
-import { ClipboardPlus, LogOut, RefreshCw } from 'lucide-react';
+import { ClipboardPlus, LogOut, RefreshCw, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import type { PushTopic } from '../../lib/push-topics';
 import { visibleMobileTabs, type MobileConsultation, type MobileOverview, type MobileTab } from '../../lib/mobile-overview';
@@ -36,10 +36,10 @@ import {
 } from './mobile-session';
 import { Notice, TabBar } from './mobile-ui';
 import { clearChatAlert, createPhoneAlerts, SERVICE_WORKER_SCOPE, SERVICE_WORKER_URL } from './phone-alerts';
-import { PushPanel } from './push-panel';
 import { LEAVE_RECEIPT_CONFIRM, WorkLineSheet } from './work-line-sheet';
 import { ReportTab } from './report-tab';
 import { ScheduleTab } from './schedule-tab';
+import { SettingsScreen } from './settings-screen';
 import { SitesTab, type SiteView } from './sites-tab';
 import { TodayTab } from './today-tab';
 
@@ -101,6 +101,8 @@ export default function StaffAppPage() {
   const [reportBusy, setReportBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [menuOpen, setMenuOpen] = useState(false);
+  // 설정 (the gear beside the name): the alert switches of this phone, over every tab.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // 실행내역서 등록 (specs 2026-11-24-site-receipts, 2026-11-24-phone-work-lines): a sheet over every tab, opened by its button.
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptStateRef = useRef({ dirty: false, busy: false });
@@ -127,6 +129,7 @@ export default function StaffAppPage() {
     setReportBusy(false);
     siteOriginRef.current = null;
     setMenuOpen(false);
+    setSettingsOpen(false);
     setReceiptOpen(false);
     setChatRoomId(null);
     setChatPhotos(null);
@@ -230,7 +233,7 @@ export default function StaffAppPage() {
   }, [phase, loadOverview]);
 
   // The push alert service worker (alerts only, no cache). Registering again is harmless; a failure only shows in the
-  // alert panels, which register again when alerts are turned on.
+  // alert switches in 설정, which register again when alerts are turned on.
   useEffect(() => {
     if (phase !== 'ready' || !('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: SERVICE_WORKER_SCOPE }).catch(() => undefined);
@@ -266,11 +269,11 @@ export default function StaffAppPage() {
     () => createPhoneAlerts({ request: authedFetch, credentials: () => mobile?.deviceCredentials() ?? null, userId, storage: safeLocalStorage() }),
     [authedFetch, mobile, userId],
   );
+  const alertTopics = useMemo(() => tabs.filter((item): item is PushTopic & MobileTab => item === 'consultations' || item === 'chat'), [tabs]);
   useEffect(() => {
     if (phase !== 'ready' || !userId) return;
-    const allowed = tabs.filter((item): item is PushTopic & MobileTab => item === 'consultations' || item === 'chat');
-    void alerts.keepOn(allowed);
-  }, [phase, userId, tabs, alerts]);
+    void alerts.keepOn(alertTopics);
+  }, [phase, userId, alertTopics, alerts]);
 
   // A tapped alert opens /manager-weve-7519/m?tab=consultations, ?tab=today, ?tab=chat or ?chat=<room>: go there once, then drop the
   // parameter. The history state is passed on unchanged so the back guard and Next's own entries stay as they are.
@@ -309,11 +312,13 @@ export default function StaffAppPage() {
   // The Android back button closes the top level (estimate or 실측, then site detail) instead of the app (see createBackGuard). A
   // detail opened from 오늘 or 일정 goes back to that tab; the on-screen "현장 목록" button still goes to the site list.
   const detailOpen = phase === 'ready' && tab === 'sites' && Boolean(siteId && overview?.sites.some((site) => site.id === siteId));
-  // The top level is closed first: a photo of a 대화방, the room (a tapped alert can open it over anything), the receipt sheet.
+  // The top level is closed first: a photo of a 대화방, the room (a tapped alert can open it over anything), 설정, the receipt sheet.
   const levelOpen = siteView === 'measure' || (siteView === 'estimate' && Boolean(overview?.canViewEstimates));
-  const backDepth = (detailOpen ? (levelOpen ? 2 : 1) : 0) + (receiptOpen ? 1 : 0) + (chatRoomId ? 1 : 0) + (chatPhotos ? 1 : 0);
+  const backDepth = (detailOpen ? (levelOpen ? 2 : 1) : 0) + (receiptOpen ? 1 : 0) + (settingsOpen ? 1 : 0) + (chatRoomId ? 1 : 0) + (chatPhotos ? 1 : 0);
   const receiptOpenRef = useRef(receiptOpen);
   receiptOpenRef.current = receiptOpen;
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
   const chatLevelRef = useRef({ room: false, photos: false });
   chatLevelRef.current = { room: chatRoomId !== null, photos: chatPhotos !== null };
   const backDepthRef = useRef(backDepth);
@@ -330,6 +335,10 @@ export default function StaffAppPage() {
       }
       if (chatLevelRef.current.room) {
         setChatRoomId(null);
+        return;
+      }
+      if (settingsOpenRef.current) {
+        setSettingsOpen(false);
         return;
       }
       if (receiptOpenRef.current) {
@@ -538,8 +547,8 @@ export default function StaffAppPage() {
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    // Inside a room a pull down is a scroll through its messages.
-    pullStartRef.current = window.scrollY <= 0 && !chatRoomId ? event.touches[0].clientY : null;
+    // Inside a room a pull down is a scroll through its messages; 설정 has nothing to reload.
+    pullStartRef.current = window.scrollY <= 0 && !chatRoomId && !settingsOpen ? event.touches[0].clientY : null;
   };
   const onTouchMove = (event: TouchEvent) => {
     if (pullStartRef.current === null) return;
@@ -574,7 +583,20 @@ export default function StaffAppPage() {
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <span className="flex h-12 items-center text-sm font-bold tracking-wide text-[#8f6f43]">WEVE Staff</span>
-        <div className="relative">
+        <div className="relative flex items-center">
+          {alertTopics.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setSettingsOpen(true);
+              }}
+              aria-label="설정"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[#514c43] active:bg-[#f1ebe0]"
+            >
+              <Settings className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
           <button type="button" onClick={() => setMenuOpen((open) => !open)} className="flex h-10 items-center gap-1 rounded-full px-3 text-sm text-[#514c43]" aria-expanded={menuOpen}>
             {user?.name}
           </button>
@@ -645,7 +667,7 @@ export default function StaffAppPage() {
                 onOpenChat={setChatRoomId}
               />
             )}
-            {tab === 'chat' && <ChatTab client={chat} sites={overview.sites} onOpen={setChatRoomId} alerts={<PushPanel key="chat" alerts={alerts} topic="chat" />} />}
+            {tab === 'chat' && <ChatTab client={chat} sites={overview.sites} onOpen={setChatRoomId} />}
             {tab === 'report' && (
               <ReportTab
                 sites={overview.sites}
@@ -664,7 +686,6 @@ export default function StaffAppPage() {
                 consultations={overview.consultations || []}
                 nowMs={nowMs}
                 onSave={saveConsultation}
-                pushPanel={<PushPanel key="consultations" alerts={alerts} topic="consultations" />}
               />
             )}
           </>
@@ -703,6 +724,7 @@ export default function StaffAppPage() {
         />
       )}
       {chatPhotos && <ChatPhotoViewer viewed={chatPhotos} onClose={closeChatPhotos} />}
+      {settingsOpen && <SettingsScreen alerts={alerts} topics={alertTopics} onClose={() => setSettingsOpen(false)} />}
       {receiptOpen && overview && (
         <WorkLineSheet
           sites={overview.sites}
