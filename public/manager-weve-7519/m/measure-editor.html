@@ -254,6 +254,8 @@ let AM=false,AMc=null,EM=false;// EM: wall edit mode for the chosen space// AMc:
 function save(){const j=JSON.stringify(planOf());if(j===lastJson)return;lastJson=j;try{host.onChange&&host.onChange(JSON.parse(j))}catch(e){}}
 function toast(msg,undo=true){const el=$('toast');el.innerHTML=`<span>${msg}</span>${undo?'<button id="toastundo">되돌리기</button>':''}`;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},6000)}
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();pend=null;$('undo').disabled=false};
+// One undo step for fn, or none when it changed nothing.
+const step1=fn=>{snap();fn();if(JSON.stringify(S)===hist[hist.length-1])hist.pop()};
 const room=id=>S.rooms.find(r=>r.id===id);
 const opById=id=>S.ops.find(o=>o.id===id);
 const W=r=>(r.top+r.bottom)/2,H=r=>(r.left+r.right)/2;
@@ -434,8 +436,9 @@ function dim(hz,a0,a1,c,at,txt,size,col,weight,bg,px,attrs=''){
 }
 
 function renderPlan(){
-  const svg=$('plan'),cw=svg.clientWidth||600,ch=svg.clientHeight||400,s=V.s,px=n=>n/s;
+  const svg=$('plan'),cw=svg.clientWidth||600,ch=svg.clientHeight||400;
   if(!fitted&&svg.clientWidth){fit();fitted=true}
+  const s=V.s,px=n=>n/s;
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   const cl=view==='clean';
   let g=`<defs><pattern id="gr" width="1000" height="1000" patternUnits="userSpaceOnUse"><path d="M1000 0H0V1000" fill="none" stroke="var(--grid)" stroke-width="${px(1)}"/></pattern>${floorDefs()}</defs>`;
@@ -634,7 +637,7 @@ function stylePanel(r,sd){
   const now=paintOf(r,sd),own=!PAINTS.some(p=>p[0]===now);
   return (sd?'':`<div class="fls" role="group" aria-label="바닥재">${[...Object.keys(FLOORS),''].map(k=>`<button data-floor="${k||'none'}" aria-pressed="${floorOf(r)===k}">${swatch(k)}<span>${floorName(k)}</span></button>`).join('')}</div>`)
     +`<div class="pts" role="group" aria-label="벽 색">${PAINTS.map(([c,n])=>`<button data-paint="${c}" aria-pressed="${now===c}" aria-label="${n}" title="${n}">${dot(c)}</button>`).join('')}<label class="own${own?' on':''}" title="색 직접 고르기">${own?dot(now):''}<span>직접</span><input type="color" id="ownpaint" value="${now}" aria-label="색 직접 고르기"></label></div>`
-    +`<div class="row"><span class="hint" style="flex:1">벽 색: <b>${paintName(now)}</b>${sd?'':r.accent||mates(r).some(q=>q.accent)?' · 따로 칠한 벽은 그대로예요':' · 벽 하나만 칠하려면 그 벽을 누르세요'}</span>${sd&&r.accent&&r.accent[sd]?'<button data-paintsame="1">공간과 같게</button>':''}<button class="main" data-styleback="1">다 골랐어요</button></div>`;
+    +`<div class="row"><span class="hint" style="flex:1">벽 색: <b id="paintnow">${paintName(now)}</b>${sd?'':r.accent||mates(r).some(q=>q.accent)?' · 따로 칠한 벽은 그대로예요':' · 벽 하나만 칠하려면 그 벽을 누르세요'}</span>${sd&&r.accent&&r.accent[sd]?'<button data-paintsame="1">공간과 같게</button>':''}<button class="main" data-styleback="1">다 골랐어요</button></div>`;
 }
 const ADDROW='<button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button><button id="areatool">경계선</button>';
 function renderTools(){
@@ -642,7 +645,6 @@ function renderTools(){
   if(view!=='plan'){lookTools(el);return}
   if(AM){attachUI=false;if(AMc&&!(S.lines||[]).some(l=>JSON.stringify(l)===AMc.key))AMc=null;
     el.className=AMc?'tools two':'tools';el.innerHTML=AMc?'<button class="main" id="areafill">여기를 공간으로</button><button id="areaend">끝내기</button>':'<button class="main" id="areaend" style="grid-column:1/-1">경계선 긋기 끝내기</button>';return}
-  if(o||!r||tool)styleUI=false;
   if(!tool&&view==='plan'&&(o||r)){let head,sub,acts,del='';
     if(styleUI){const at=['.fls','.pts'].map(q=>[q,(el.querySelector(q)||{}).scrollLeft||0]);el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${esc(r.name||'이름 없음')} · ${selS?wallName(r,selS)+' 색':'바닥·벽 색'}</b><span>다른 공간이나 벽을 누르면 이어서 고를 수 있어요</span></div></div>${stylePanel(r,selS)}`;for(const [q,x] of at){const b=el.querySelector(q);if(b)b.scrollLeft=x}return}
     if(o){const rr=room(o.room),p=partner(o);head=`${no.get(o)} ${TYPE[o.t]}`;sub=`${o.todo?'<b class="q">안 잰 값 있음</b> · ':''}${fmt(o.w)}×${fmt(o.h)} · ${esc(rr.name)} ${wallName(rr,o.side)}`+(o.t==='door'?` · ${o.out?(p?esc(p.name):'바깥'):esc(rr.name)} 쪽으로 열림`:'');
@@ -671,7 +673,8 @@ try{if(!localStorage.getItem(COACH))setTimeout(()=>showCoach(true),0)}catch(e){}
 const is3=()=>view==='3d'||view==='walk';
 // Leaving the drawing puts away what is chosen there and where it was scrolled to; coming back finds both again.
 function setView(v){
-  if(v===view||(v!=='plan'&&!S.rooms.length))return;
+  if(v===view){if(is3()&&!T3)open3d();return}
+  if(v!=='plan'&&!S.rooms.length)return;
   if(view==='plan'){kept={selR,selS,selO,styleUI,V:{...V}};if(selR)W3.at=selR;W3.ready=W3.ready&&!selR;selR=selS=selO=null;styleUI=EM=AM=false;AMc=tool=null}
   view=v;fitted=false;
   if(v==='plan'&&kept){if(room(kept.selR)){selR=kept.selR;selS=kept.selS;styleUI=kept.styleUI}if(opById(kept.selO))selO=kept.selO;V=kept.V;fitted=true;kept=null}
@@ -686,10 +689,11 @@ function lookTools(el){
 }
 function renderAll(){
   if(!S.rooms.length)view='plan';
+  if(styleUI&&(selO||tool||!room(selR)))styleUI=false;
   document.body.classList.toggle('show',view!=='plan');document.body.classList.toggle('walk',view==='walk');$('pad').hidden=$('cam').hidden=view!=='walk';
   for(const b of document.querySelectorAll('[data-v]')){b.setAttribute('aria-pressed',b.dataset.v===view);b.disabled=b.dataset.v!=='plan'&&!S.rooms.length}
   $('plan').toggleAttribute('hidden',is3());$('three').toggleAttribute('hidden',!is3());$('lock').hidden=view!=='plan';
-  if(is3())open3d();else renderPlan();
+  if(is3())open3d();else{seen3='';renderPlan()}
   const lk=$('lock');lk.setAttribute('aria-pressed',!!S.lock);lk.innerHTML=(S.lock?LOCK_ON:LOCK_OFF)+`<span>${S.lock?'고정됨':'고정'}</span>`;
   const canEdit=view==='plan'&&!tool&&!AM&&!selO&&!styleUI&&!!room(selR);if(!canEdit)EM=false;
   const eb=$('editmode');eb.hidden=!canEdit;eb.setAttribute('aria-pressed',EM);eb.innerHTML=`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>${EM?'수정 끝':'수정'}</span>`;
@@ -1175,7 +1179,7 @@ $('modal').addEventListener('pointerup',mup);$('modal').addEventListener('pointe
 $('modal').addEventListener('click',e=>{
   e.stopPropagation();// the pop-up re-draws itself, so the page's own click handler must not see this click
   const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-mrot],[data-areago],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
-  if(d.coach){closeModal(false);view='plan';renderAll();showCoach(true);return}
+  if(d.coach){closeModal(false);setView('plan');renderAll();showCoach(true);return}
   if(d.pre){const [pw,ph]=d.pre.split(',').map(Number),v=elevVals();if(!v)return;
     if(pw>v.sHi-v.sLo+0.5){$('ef-warn').textContent=v.sHi-v.sLo<v.L-0.5?`이 구간(${fmt(v.sHi-v.sLo)})보다 넓어서 넣을 수 없어요. 옆 벽이 보이지 않게 이 구간 안에서만 넓혀요.`:`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
     msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);opUntodo(o,'w','h');M.size=false;renderModal();renderLight();return}
@@ -1285,8 +1289,8 @@ document.addEventListener('click',e=>{
   if(d.attachopen){attachUI=true;renderTools();return}
   if(d.styleopen){styleUI=true;attachUI=false;EM=false;renderAll();return}
   if(d.styleback){styleUI=false;renderAll();return}
-  if(d.floor&&r){snap();for(const q of grpRooms(r))q.floor=d.floor;renderAll();return}
-  if((d.paint||d.paintsame)&&r){snap();setPaint(r,selS,d.paint||'');renderAll();return}
+  if(d.floor&&r){step1(()=>{for(const q of grpRooms(r))q.floor=d.floor});renderAll();return}
+  if((d.paint||d.paintsame)&&r){step1(()=>setPaint(r,selS,d.paint||''));renderAll();return}
   if(d.attachback){attachUI=false;renderTools();return}
   if(d.attach&&r&&!S.lock){const q=room($('p-ref').value);if(!q)return;snap();attachUI=false;delete r.growL;delete r.growT;
     if(d.attach==='right'){r.x=q.x+W(q)+T;r.y=q.y}if(d.attach==='left'){r.x=q.x-T-W(r);r.y=q.y}
@@ -1324,14 +1328,20 @@ document.addEventListener('click',e=>{
     case 'p-close':selR=null;selS=null;selO=null;renderAll();break;
   }
 });
-$('tools').addEventListener('change',e=>{const r=room(selR);if(e.target.id==='ownpaint'&&r&&isPaint(e.target.value)){snap();setPaint(r,selS,e.target.value);renderAll()}});
+// Some phones report every colour tried while the picker is open. The bar stays as it is then (building it anew would close the
+// picker), and all of it is one undo step.
+$('tools').addEventListener('change',e=>{const r=room(selR),i=e.target,c=i.value;if(i.id!=='ownpaint'||!r||!isPaint(c))return;
+  if(!i.dataset.on){snap();i.dataset.on='1'}setPaint(r,selS,c);renderPlan();save();
+  const l=i.closest('.own'),o=l.querySelector('.dot');if(o)o.remove();l.insertAdjacentHTML('afterbegin',dot(c));l.classList.add('on');$('paintnow').textContent=paintName(c);
+  for(const b of $('tools').querySelectorAll('[data-paint]'))b.setAttribute('aria-pressed',b.dataset.paint===c)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(tool||AM)&&!M){tool=null;AM=false;AMc=null;renderAll()}});
 
 // ---------- 3D: the house from above, and standing in it ----------
-let T3=null,T3busy=false;
+let T3=null,T3busy=false,seen3='';// seen3: the 3D view on screen, so a redraw does not move its camera
 const loadJs=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 const loadImg=src=>new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src});
-const svgUrl=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+// A picture refuses control characters and half an emoji, which a cut-off name can hold.
+const svgUrl=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,c=>c.length===2?c:''));
 // One repeat of each floor finish as a picture for the 3D floors. A finish that fails to draw falls back to a plain floor.
 const FIMG={};let floorsReady=null;
 const loadFloors=()=>floorsReady||(floorsReady=Promise.all(Object.entries(FLOORS).map(async([k,[,w,h,g]])=>{
@@ -1358,9 +1368,11 @@ async function open3d(){
     const hemi=new THREE.HemisphereLight(0xffffff,0xf5f2ed,0.86),side=new THREE.DirectionalLight(0xffffff,0.16),side2=new THREE.DirectionalLight(0xffffff,0.09),sun=new THREE.DirectionalLight(0xfff3e0,0.5);
     side.position.set(-3,1,1);side2.position.set(1,1,-3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0005;sun.shadow.normalBias=0.02;
     const group=new THREE.Group();scene.add(hemi,side,side2,sun,sun.target,group);T3={renderer,scene,camera,controls,group,box,hemi,sun,tex:{},bin:[]};
+    // A phone may take the drawing away while another app is in front: draw it again, shadows too, when it comes back.
+    renderer.domElement.addEventListener('webglcontextrestored',()=>{if(is3())build3d(false)});
     controls.addEventListener('change',paint3d);lookAround(renderer.domElement);const ro3=new ResizeObserver(size3d);ro3.observe(box);T3.ro=ro3;
   }
-  size3d();build3d(true);
+  size3d();build3d(seen3!==view);seen3=view;
 }
 function paint3d(){if(T3)T3.renderer.render(T3.scene,T3.camera)}
 function size3d(){if(!T3)return;const w=T3.box.clientWidth,h=T3.box.clientHeight;if(!w||!h)return;T3.renderer.setSize(w,h);T3.camera.aspect=w/h;if(view==='walk')look();else{T3.camera.updateProjectionMatrix();paint3d()}}
@@ -1403,8 +1415,8 @@ function build3d(resetCam){
   for(const r of S.rooms){
     const w=W(r),h=H(r),Hc=r.ceil||2300,k=floorOf(r);
     if(k&&FIMG[k])(floors[k]||(floors[k]=[])).push(r);else brick(solid,r.x,-20,r.y,r.x+w,0,r.y+h,'#d9c9ac');
-    // Walking, a thick ceiling reaches over the walls, so no sun slips in along its edge.
-    if(walk)brick(solid,r.x-T,Hc,r.y-T,r.x+w+T,Hc+300,r.y+h+T,'#fdfcfa');
+    // Walking, a thick ceiling reaches over the walls, so no sun slips in along its edge; just short of the face next door, where it would shine through a higher wall.
+    if(walk)brick(solid,r.x-T+2,Hc,r.y-T+2,r.x+w+T-2,Hc+300,r.y+h+T-2,'#fdfcfa');
     for(const l of r.walls){const dx=l.x2-l.x1,dy=l.y2-l.y1,len=Math.hypot(dx,dy);if(len<1)continue;const wh=l.h?Math.min(l.h,Hc):Hc,x=r.x+l.x1,z=r.y+l.y1;
       brick(solid,x-WT/2,0,z-WT/2,x+len+WT/2,wh,z+WT/2,{a:paintOf(r),t:wh>=Hc&&!walk?CAP:JAMB},{x,z,a:Math.atan2(dy,dx)});W3.segs.push({x1:x,y1:z,x2:x+dx,y2:z+dy})}
     for(const sd of SIDES){
@@ -1415,7 +1427,12 @@ function build3d(resetCam){
         if(hz)for(const [e,dir] of [[p0,-1],[p1,1]]){if(!reach(r,sd,e,dir,T))continue;const h2=T/2,[cx,cz]=sidePt(r,sd,e+dir*h2,h2),key=Math.round(cx/10)+','+Math.round(cz/10);
           if(done.has(key)||strips.some(t=>cx>t.x0+1&&cx<t.x1-1&&cz>t.z0+1&&cz<t.z1-1))continue;done.add(key);
           const Hk=Math.max(Hc,...strips.filter(t=>cx+h2>=t.x0-1&&cx-h2<=t.x1+1&&cz+h2>=t.z0-1&&cz-h2<=t.z1+1).map(t=>t.H));
-          brick(solid,cx-h2,0,cz-h2,cx+h2,Hk,cz+h2,{a:OUTC,t:walk?JAMB:CAP},null,true);W3.rects.push([cx-h2,cz-h2,cx+h2,cz+h2])}
+          // Spaces measured a few cm apart: a longer wall reaches into the square, which then keeps to the part the wall leaves free.
+          const q=[cx-h2,cz-h2,cx+h2,cz+h2];
+          for(const t of strips){if(Math.min(q[2],t.x1)-Math.max(q[0],t.x0)<=0.5||Math.min(q[3],t.z1)-Math.max(q[1],t.z0)<=0.5)continue;
+            if(t.x0<=q[0]+0.5&&t.x1>=q[2]-0.5){if(t.z0<=q[1]+0.5)q[1]=t.z1;else if(t.z1>=q[3]-0.5)q[3]=t.z0}
+            else if(t.z0<=q[1]+0.5&&t.z1>=q[3]-0.5){if(t.x0<=q[0]+0.5)q[0]=t.x1;else if(t.x1>=q[2]-0.5)q[2]=t.x0}}
+          if(q[2]-q[0]>0.5&&q[3]-q[1]>0.5)brick(solid,q[0],0,q[1],q[2],Hk,q[3],{a:OUTC,t:walk?JAMB:CAP},null,true);W3.rects.push([cx-h2,cz-h2,cx+h2,cz+h2])}
         // Where a bent space turns inward two walls meet at their inner faces: each stops 1 mm short, so neither end shows through the other's colour.
         const a0=reach(r,sd,p0,-1,T)?p0:p0+1,a1=reach(r,sd,p1,1,T)?p1:p1-1;
         // split into the stretch shared with a space next door (drawn once, from the left/top space) and the rest
@@ -1456,7 +1473,7 @@ function build3d(resetCam){
   sun.position.set(cx+Math.sin(a)*R,up*R,cz+Math.cos(a)*R);sun.target.position.set(cx,0,cz);sun.intensity=walk?0.4:0.42;
   Object.assign(sun.shadow.camera,{left:-R,right:R,top:R,bottom:-R,near:0.1,far:R*4});sun.shadow.camera.updateProjectionMatrix();
   scene.background=walk?new THREE.Color(SKY):null;T3.renderer.shadowMap.needsUpdate=true;T3.controls.enabled=!walk;
-  if(walk){if(!W3.ready||!free(W3.x,W3.z))walkTo(W3.at);else look();return}
+  if(walk){if(!W3.ready||!free(W3.x,W3.z)||!S.rooms.some(r=>W3.x>r.x-T&&W3.x<r.x+W(r)+T&&W3.z>r.y-T&&W3.z<r.y+H(r)+T))walkTo(W3.at);else look();return}
   if(resetCam){const {camera:c,controls:o}=T3,at=new THREE.Vector3(cx,0.4,cz),dir=new THREE.Vector3(0.36,1.05,0.95).normalize();c.fov=32;c.updateProjectionMatrix();
     // step back until the whole house is in the picture
     for(let d=3;d<200;d*=1.05){c.position.copy(at).addScaledVector(dir,d);c.lookAt(at);c.updateMatrixWorld();
@@ -1477,6 +1494,12 @@ function look(){
   $('eyev').textContent=Math.round(W3.eye/10)+'cm';$('fovv').textContent=W3.fov+'°';$('eye').value=W3.eye;$('fov').value=W3.fov;
 }
 function markPlace(){const r=roomAt(W3.x,W3.z),id=r?(r.grp?grpMain(r):r).id:null;for(const b of document.querySelectorAll('[data-go]')){const on=b.dataset.go===id;if(on&&b.getAttribute('aria-pressed')!=='true'&&b.parentElement.scrollWidth>b.parentElement.clientWidth)b.parentElement.scrollLeft=b.offsetLeft-b.parentElement.offsetLeft-40;b.setAttribute('aria-pressed',on)}}
+// The nearest place to stand in these rectangles; the point itself when there is none (a space too narrow to stand in).
+function freeNear(rs,x,z){
+  let best=[x,z],d=Infinity;
+  for(const q of rs)for(let px=q.x+RAD+5;px<=q.x+W(q)-RAD-5;px+=60)for(let pz=q.y+RAD+5;pz<=q.y+H(q)-RAD-5;pz+=60){const e=Math.hypot(px-x,pz-z);if(e<d&&free(px,pz)){d=e;best=[px,pz]}}
+  return best;
+}
 // Go and stand in a space (the largest one without an id): opposite its largest window, a little to the side, looking at it.
 function walkTo(id){
   const main=S.rooms.filter(isMain),r=room(id)||main.reduce((a,q)=>grpArea(q)>grpArea(a)?q:a,main[0]);if(!r||!T3)return;
@@ -1487,13 +1510,16 @@ function walkTo(id){
   let x=big.x+W(big)/2,z=big.y+H(big)/2,far=0;
   for(let d=RAD+20;d<7000;d+=40){const px=b.x+b.dx*d,pz=b.z+b.dz*d;if(!inside(px,pz)||!free(px,pz))break;far=d;x=px;z=pz}
   if(far){let best=0;for(const s of [1,-1])for(let k=40;k<=900;k+=40){const px=x+b.dz*s*k,pz=z+b.dx*s*k;if(!inside(px,pz)||!free(px,pz))break;if(k>Math.abs(best))best=s*k}x+=b.dz*best;z+=b.dx*best}
+  if(!free(x,z))[x,z]=freeNear(rs,x,z);
   Object.assign(W3,{x,z,yaw:Math.atan2(x-b.x,z-b.z),pitch:far<2500?-0.25:-0.08,ready:true,at:r.id});look();markPlace();
 }
 const KEYS={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',ArrowRight:'r',KeyA:'sl',KeyD:'sr'};
 function step(dt){
   const k=c=>W3.keys.has(c)?1:0,f=clamp(k('f')-k('b')+(W3.pad?-W3.pad.y:0),-1,1),s=k('sr')-k('sl'),t=clamp(k('r')-k('l')+(W3.pad?W3.pad.x:0),-1,1);
   W3.yaw-=t*1.5*dt;const v=1500*dt,sn=Math.sin(W3.yaw),cs=Math.cos(W3.yaw),dx=(cs*s-sn*f)*v,dz=(-sn*s-cs*f)*v;
-  if(free(W3.x+dx,W3.z))W3.x+=dx;if(free(W3.x,W3.z+dz))W3.z+=dz;
+  // Where there is no room to stand one may still get out, but not through a wall.
+  const stuck=!free(W3.x,W3.z),ok=(x,z)=>free(x,z)||(stuck&&!W3.rects.some(([a,b,c,d])=>x>a&&x<c&&z>b&&z<d));
+  if(ok(W3.x+dx,W3.z))W3.x+=dx;if(ok(W3.x,W3.z+dz))W3.z+=dz;
 }
 function tick(t){
   W3.raf=0;if(view!=='walk'||!T3||!(W3.keys.size||W3.pad)){W3.t=0;return}
@@ -1512,16 +1538,16 @@ function lookAround(el){
   for(const n of ['pointerup','pointercancel'])pad.addEventListener(n,()=>{W3.pad=null;knob.style.transform=''});
   $('eye').addEventListener('input',e=>{W3.eye=+e.target.value;look()});$('fov').addEventListener('input',e=>{W3.fov=+e.target.value;look()});
   if(innerWidth>=700)$('cam').open=true;
-  document.addEventListener('keydown',e=>{const k=KEYS[e.code];if(view!=='walk'||M||!k||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return;e.preventDefault();W3.keys.add(k);go()});
+  document.addEventListener('keydown',e=>{const k=KEYS[e.code];if(view!=='walk'||M||!k||e.ctrlKey||e.metaKey||e.altKey||(e.target.tagName==='INPUT'&&e.code.startsWith('Arrow')))return;e.preventDefault();W3.keys.add(k);go()});
   document.addEventListener('keyup',e=>{if(KEYS[e.code])W3.keys.delete(KEYS[e.code])});window.addEventListener('blur',()=>W3.keys.clear());
 }
 
 // ---------- 그림 저장: what the view shows, as a picture without buttons ----------
 async function pictureOf(){
   const c=document.createElement('canvas'),x=c.getContext('2d');
-  if(is3()){if(!T3)return null;const {renderer:g,box}=T3,k=1920/Math.max(box.clientWidth,box.clientHeight),pr=g.getPixelRatio();
+  if(is3()){if(!T3||T3.renderer.getContext().isContextLost())return null;const {renderer:g,box}=T3,k=1920/Math.max(box.clientWidth,box.clientHeight),pr=g.getPixelRatio();
     c.width=Math.round(box.clientWidth*k);c.height=Math.round(box.clientHeight*k);g.setPixelRatio(1);g.setSize(c.width,c.height,false);paint3d();
-    x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);x.drawImage(g.domElement,0,0,c.width,c.height);g.setPixelRatio(pr);size3d();return c}
+    x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);x.drawImage(g.domElement,0,0,c.width,c.height);size3d();g.setPixelRatio(pr);paint3d();return c}
   // The whole plan, whatever part is on screen. A picture cannot read the page's colours by name, so they are written out.
   const b=bounds(),wide=b.x1-b.x0+1800,tall=b.y1-b.y0+1800,k=1200/Math.max(wide,tall),cw=Math.round(wide*k),ch=Math.round(tall*k),v=fitIn(cw,ch),probe=document.body.appendChild(document.createElement('i')),seen={};
   const g=planG(n=>n/v.s,v.s,null,true).replace(/var\((--[a-z]+)\)/g,(_,n)=>seen[n]||(probe.style.color=`var(${n})`,seen[n]=getComputedStyle(probe).color));probe.remove();
