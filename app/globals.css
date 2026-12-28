@@ -99,6 +99,12 @@ img {
   }
 }
 
+/* 공사 안내문: the pressed notice grows into its place beside the photos, and goes back (live-sites-view.tsx). */
+::view-transition-group(live-notice) {
+  animation-duration: 0.45s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* The one entrance on the page: a short rise from a visible default (content never waits on JavaScript to appear). */
 .fade-up {
   transform: translateY(12px);

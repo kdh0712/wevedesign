@@ -1,9 +1,10 @@
 'use client';
 
 // 홈페이지 공사 안내문: the strip along the bottom of the first screen (지금 3곳 공사 중입니다) and the row of notices under it,
-// drawn like the paper a builder puts up in the lift. A notice with photos has a button that opens them full screen
-// (photo-lightbox.tsx); the photos themselves are not on the page. What a notice may say is decided in live-sites.ts.
+// drawn like the paper a builder puts up in the lift. A pressed notice with photos grows and moves to the left,
+// with its photos on the right (photo-lightbox.tsx); the photos are not in the row. What a notice may say: live-sites.ts.
 import { useRef, useState, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   countLiveSites,
@@ -97,7 +98,7 @@ const STATES: Record<LiveSiteState, { title: string; stamp: readonly string[]; c
 function Stamp({ state }: { state: LiveSiteState }) {
   const { stamp, color } = STATES[state];
   return (
-    <span className={`absolute -right-1.5 top-0 h-[84px] w-[84px] -rotate-6 ${color}`}>
+    <span className={`absolute -right-[0.4em] top-0 h-[5.6em] w-[5.6em] -rotate-6 ${color}`}>
       <span className="sr-only">{stamp.join(' ')}</span>
       <svg viewBox="0 0 100 100" aria-hidden="true" className="h-full w-full">
         <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="4" />
@@ -112,37 +113,40 @@ function Stamp({ state }: { state: LiveSiteState }) {
   );
 }
 
-/** One notice. In the manager's preview there is no onOpenPhotos, and the photo button is only drawn. */
+/**
+ * One notice. Every measure is in em, so it is the same sheet at any size: whoever places it sets the font size (16px in the
+ * row, larger beside the photos). onOpenPhotos: the whole notice is then a button.
+ */
 export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; phone: string; onOpenPhotos?: (opener: HTMLElement) => void }) {
-  const photosText = site.photos.length > 0 && `현장 사진 ${site.photos.length}장 보기`;
-  const photosLook = 'btn btn-secondary min-h-[48px] w-full px-4';
   const rows = [
     ['장소', livePlaceText(site)],
     ['크기', site.size],
     ['기간', livePeriodText(site)],
   ].filter(([, value]) => value);
+  const row = 'flex gap-[0.75em] border-b border-[#cfcac0] py-[0.625em]';
   return (
-    <article className="flex h-full flex-col bg-white px-5 pb-5 pt-5 text-[#171512] shadow-[0_8px_22px_rgba(40,34,24,0.16)] md:px-6 md:pb-6">
-      <h3 className="border-b-[3px] border-[#171512] pb-3 text-center text-[26px] font-bold leading-tight">{STATES[site.state].title}</h3>
+    <article className="group/notice relative flex h-full flex-col bg-white px-[1.5em] pb-[1.5em] pt-[1.25em] leading-[1.5] text-[#171512] shadow-[0_8px_22px_rgba(40,34,24,0.16)]">
+      <h3 className="border-b-[3px] border-[#171512] pb-[0.46em] text-center text-[1.625em] font-bold leading-tight">{STATES[site.state].title}</h3>
       <dl>
         {rows.map(([label, value]) => (
-          <div key={label} className="flex gap-3 border-b border-[#cfcac0] py-2.5 text-base leading-6">
-            <dt className="w-11 shrink-0 text-[#625d54]">{label}</dt>
+          <div key={label} className={row}>
+            <dt className="w-[2.75em] shrink-0 text-[#625d54]">{label}</dt>
             <dd className="min-w-0 font-semibold">{value}</dd>
           </div>
         ))}
+        {site.photos.length > 0 && (
+          <div className={row}>
+            <dt className="w-[2.75em] shrink-0 text-[#625d54]">사진</dt>
+            <dd className="flex min-w-0 flex-1 items-center justify-between font-semibold">
+              <span className={onOpenPhotos && 'underline-offset-4 group-hover/notice:underline'}>{site.photos.length}장</span>
+              {onOpenPhotos && <ChevronRight size="1.25em" aria-hidden="true" />}
+            </dd>
+          </div>
+        )}
       </dl>
-      {/* Pushed to the foot, so buttons and stamps stand level in the row whatever a notice leaves out. */}
-      <div className="mt-auto pt-5">
-        {photosText &&
-          (onOpenPhotos ? (
-            <button type="button" onClick={(event) => onOpenPhotos(event.currentTarget)} aria-label={`${livePlaceText(site)} ${photosText}`} className={photosLook}>
-              <span className="text-base font-semibold">{photosText}</span>
-            </button>
-          ) : (
-            <span className={photosLook}>{photosText}</span>
-          ))}
-        <div className={`relative flex min-h-[84px] items-center text-[15px] font-semibold leading-6 ${photosText ? 'mt-4' : ''}`}>
+      {/* Pushed to the foot, so the stamps stand level in the row whatever a notice leaves out. */}
+      <div className="mt-auto pt-[1.25em]">
+        <div className="relative flex min-h-[5.6em] items-center text-[0.9375em] font-semibold leading-[1.6]">
           <p>
             {COMPANY_NAME}
             <br />
@@ -151,8 +155,28 @@ export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; ph
           <Stamp state={site.state} />
         </div>
       </div>
+      {onOpenPhotos && site.photos.length > 0 && (
+        <button
+          type="button"
+          onClick={(event) => onOpenPhotos(event.currentTarget)}
+          aria-label={`${livePlaceText(site)} 현장 사진 ${site.photos.length}장 보기`}
+          className="absolute inset-0 cursor-pointer"
+        />
+      )}
     </article>
   );
+}
+
+// The notice in the row and the one beside the photos take turns with this name, so the browser draws one growing into the other.
+const NOTICE_TRANSITION = 'live-notice';
+
+/** Runs update as a view transition; without support, or for a visitor who asked for less motion, it just runs. */
+function withTransition(update: () => void): Promise<unknown> {
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update();
+    return Promise.resolve();
+  }
+  return document.startViewTransition(update).finished;
 }
 
 const boardTitle = (sites: readonly LiveSite[]) => {
@@ -164,22 +188,34 @@ const boardTitle = (sites: readonly LiveSite[]) => {
 export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; phone: string }) {
   const rowRef = useRef<HTMLUListElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const [opened, setOpened] = useState<LightboxPhoto[] | null>(null);
+  const [opened, setOpened] = useState<{ site: LiveSite; photos: LightboxPhoto[] } | null>(null);
 
   const openPhotos = (site: LiveSite, opener: HTMLElement) => {
     openerRef.current = opener;
+    const notice = opener.closest('article');
+    const photos = site.photos.map((photo, index) => ({
+      src: livePhotoSrc(photo.id, 1600),
+      alt: `${livePlaceText(site)} 현장 사진 ${index + 1}`,
+      caption: liveDateText(photo.date),
+      width: photo.width,
+      height: photo.height,
+    }));
     pushPhotoViewerEntry();
-    setOpened(
-      site.photos.map((photo, index) => ({
-        src: livePhotoSrc(photo.id, 1600),
-        alt: `${livePlaceText(site)} 현장 사진 ${index + 1}`,
-        caption: [livePlaceText(site), liveDateText(photo.date)].filter(Boolean).join(', '),
-      })),
-    );
+    if (notice) notice.style.viewTransitionName = NOTICE_TRANSITION;
+    void withTransition(() => {
+      if (notice) notice.style.viewTransitionName = '';
+      flushSync(() => setOpened({ site, photos }));
+    });
   };
   const closed = () => {
-    setOpened(null);
-    openerRef.current?.focus();
+    const notice = openerRef.current?.closest('article');
+    void withTransition(() => {
+      flushSync(() => setOpened(null));
+      if (notice) notice.style.viewTransitionName = NOTICE_TRANSITION;
+      openerRef.current?.focus({ preventScroll: true });
+    }).finally(() => {
+      if (notice) notice.style.viewTransitionName = '';
+    });
   };
   const scrollRow = (direction: 1 | -1) => {
     const row = rowRef.current;
@@ -202,7 +238,7 @@ export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; p
           className={`portfolio-scroll -mx-4 mt-6 flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto scroll-px-4 px-4 pb-7 md:-mx-8 md:mt-7 md:gap-5 md:scroll-px-8 md:px-8 ${beside ? 'lg:mr-0 lg:mt-0 lg:shrink-0' : ''}`}
         >
           {sites.map((site) => (
-            <li key={site.key} className="w-[280px] shrink-0 snap-start md:w-[304px]">
+            <li key={site.key} className="w-[280px] shrink-0 snap-start text-base md:w-[304px]">
               <LiveSiteCard site={site} phone={phone} onOpenPhotos={(opener) => openPhotos(site, opener)} />
             </li>
           ))}
@@ -223,7 +259,19 @@ export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; p
           </div>
         )}
       </div>
-      {opened && <PhotoLightbox photos={opened} startIndex={0} onClosed={closed} />}
+      {opened && (
+        <PhotoLightbox
+          photos={opened.photos}
+          startIndex={0}
+          onClosed={closed}
+          aside={
+            // From sm up as large as the window allows: 19em wide and about 24em high.
+            <div className="text-base sm:ml-6 sm:w-[19em] sm:text-[length:clamp(14px,min(2vw,3.6vh),23px)] lg:ml-12" style={{ viewTransitionName: NOTICE_TRANSITION }}>
+              <LiveSiteCard site={opened.site} phone={phone} />
+            </div>
+          }
+        />
+      )}
     </section>
   );
 }

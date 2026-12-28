@@ -215,7 +215,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                   <div>
                     <h4 className="mb-2 text-sm font-semibold text-[#4d5d66]">안내문 미리보기</h4>
                     <div className="w-fit max-w-full rounded-lg bg-[#d8d5cf] p-4">
-                      <div className="w-[288px] max-w-full">
+                      <div className="w-[304px] max-w-full text-base">
                         <LiveSiteCard site={preview} phone={phone} />
                       </div>
                     </div>
