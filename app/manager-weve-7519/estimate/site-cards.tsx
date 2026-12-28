@@ -47,13 +47,14 @@ export function EstimateSiteCards({
   load,
   saveSalesEstimate,
   canAddSites,
-  manualButton,
+  helpButtons,
 }: {
   // Both throw an Error with the message to show.
   load: () => Promise<SiteCardData>;
   saveSalesEstimate: (siteId: string, estimateId: string) => Promise<void>;
   canAddSites: boolean;
-  manualButton: ReactNode;
+  // '사용 설명서' and '원격 지원'.
+  helpButtons: ReactNode;
 }) {
   const [data, setData] = useState<SiteCardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -175,7 +176,7 @@ export function EstimateSiteCards({
             <p className="hidden text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd] sm:block">WEVE ESTIMATE</p>
             <h1 className="text-xl font-semibold tracking-normal md:text-2xl">견적 작업</h1>
           </div>
-          {manualButton}
+          {helpButtons}
         </div>
       </header>
 

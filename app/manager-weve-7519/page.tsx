@@ -55,6 +55,7 @@ import { MobileDevicesPanel } from './mobile-devices-panel';
 import { SignupPanel } from './signup-panel';
 import { DailyReportProgress } from './daily-report-progress';
 import { ManualDownloadButton } from './manual-download-button';
+import { RemoteSupportButton } from './remote-support-button';
 import { ConsoleChat, SiteChatButton } from './chat/console-chat';
 import { useChatClient } from './chat/use-chat';
 import { NotificationBell } from './notification-bell';
@@ -2269,6 +2270,7 @@ export default function ManagerPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-3">
                   <h1 className="text-2xl font-semibold tracking-normal md:text-3xl">사무업무 통합 콘솔</h1>
                   <ManualDownloadButton book="office" authHeaders={() => authHeaders()} />
+                  <RemoteSupportButton />
                 </div>
                 <p className="mt-1 text-sm text-[#60717d]">상담, 고객, 현장, 매출, 홈페이지 관리를 한 곳에서 처리합니다.</p>
               </div>
