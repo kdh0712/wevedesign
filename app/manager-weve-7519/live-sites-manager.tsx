@@ -5,7 +5,7 @@
 // The notice itself is filled from the site and its 공정표 (app/lib/live-sites.ts); the preview is the homepage's own card.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { LIVE_SITE_MAX_PHOTOS, liveDateText, type LivePhotoPick, type LiveSite, type LiveSiteChoice } from '../lib/live-sites';
+import { LIVE_ROOMS, LIVE_SITE_MAX_PHOTOS, LIVE_WORKS, liveDateText, type LiveGroupBy, type LivePhotoPick, type LiveSite, type LiveSiteChoice } from '../lib/live-sites';
 import { LiveSiteCard } from '../lib/live-sites-view';
 import { LEAVE_UNSAVED_CONFIRM } from '../lib/unsaved-changes';
 import { statusBadgeClass } from './office-ui';
@@ -20,11 +20,16 @@ type SiteRow = {
   live: Omit<LiveSite, 'key' | 'photos'> | null;
   problem: string;
 };
-type SitePhoto = LivePhotoPick & { url: string; date: string; width: number; height: number };
+type SitePhoto = Pick<LivePhotoPick, 'updateId' | 'photoId'> & { url: string; date: string; width: number; height: number };
 
 const LIVE_SITES_API = '/api/manager/live-sites';
 const sameChoice = (a: LiveSiteChoice, b: LiveSiteChoice) =>
-  a.on === b.on && a.photos.length === b.photos.length && a.photos.every((photo) => b.photos.some((other) => other.photoId === photo.photoId));
+  a.on === b.on && a.groupBy === b.groupBy && a.photos.length === b.photos.length && a.photos.every((photo) => b.photos.some((other) => other.photoId === photo.photoId && other.room === photo.room && other.work === photo.work));
+
+const GROUPINGS: Record<LiveGroupBy, { title: string; choose: string; words: readonly string[] }> = {
+  room: { title: '위치별', choose: '위치 고르기', words: LIVE_ROOMS },
+  work: { title: '공사별', choose: '공사 고르기', words: LIVE_WORKS },
+};
 
 async function answer<T>(response: Response): Promise<T> {
   const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
@@ -36,7 +41,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Record<string, string>; phone: string }) {
   const [rows, setRows] = useState<SiteRow[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
-  const [draft, setDraft] = useState<LiveSiteChoice>({ on: false, photos: [] });
+  const [draft, setDraft] = useState<LiveSiteChoice>({ on: false, groupBy: 'room', photos: [] });
   // The photos of the chosen site; null while they load.
   const [photos, setPhotos] = useState<SitePhoto[] | null>(null);
   const [photosNote, setPhotosNote] = useState('');
@@ -106,8 +111,12 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
     setNotice(null);
     setDraft((now) => ({
       ...now,
-      photos: ticked ? picks.filter((pick) => pick.photoId !== photo.photoId) : [...picks, { updateId: photo.updateId, photoId: photo.photoId }],
+      photos: ticked ? picks.filter((pick) => pick.photoId !== photo.photoId) : [...picks, { updateId: photo.updateId, photoId: photo.photoId, room: '', work: '' }],
     }));
+  };
+  const setGroup = (photoId: string, word: string) => {
+    setNotice(null);
+    setDraft((now) => ({ ...now, photos: now.photos.map((pick) => (pick.photoId === photoId ? { ...pick, [now.groupBy]: word } : pick)) }));
   };
 
   const save = async () => {
@@ -119,7 +128,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
         await fetch(LIVE_SITES_API, {
           method: 'PUT',
           headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-          body: JSON.stringify({ siteId: selected.siteId, on: draft.on, photos: picks }),
+          body: JSON.stringify({ siteId: selected.siteId, on: draft.on, groupBy: draft.groupBy, photos: picks }),
         }),
       );
       setRows((now) => (now || []).map((row) => (row.siteId === site.siteId ? site : row)));
@@ -137,7 +146,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
     ? {
         ...selected.live,
         key: 'preview',
-        photos: (photos || []).filter((photo) => picks.some((pick) => pick.photoId === photo.photoId)).map(({ photoId, date, width, height }) => ({ id: photoId, date, width, height })),
+        photos: (photos || []).filter((photo) => picks.some((pick) => pick.photoId === photo.photoId)).map(({ photoId, date, width, height }) => ({ id: photoId, date, width, height, group: '' })),
       }
     : null;
   const onCount = rows?.filter((row) => row.choice.on && row.live).length || 0;
@@ -145,7 +154,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
   return (
     <div className="grid gap-4">
       <p className="text-sm leading-6 text-[#60717d]">
-        켠 현장만 홈페이지 첫 화면 아래 띠와 공사 안내문에 나옵니다. 장소(시·동), 종류, 평수, 기간, 오늘 공정은 현장 정보와 공정표에서 자동으로 채우고, 고객 이름과 현장명, 동·호수는 나오지 않습니다.
+        켠 현장만 홈페이지 첫 화면 아래 띠와 공사 안내문에 나옵니다. 장소(시·동), 종류, 평수, 기간은 현장 정보와 공정표에서 자동으로 채우고, 고객 이름과 현장명, 동·호수는 나오지 않습니다.
       </p>
       {rows === null && (
         <p className="flex items-center gap-2 py-8 text-sm text-[#60717d]">
@@ -215,18 +224,40 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                   <div>
                     <h4 className="mb-2 text-sm font-semibold text-[#4d5d66]">안내문 미리보기</h4>
                     <div className="w-fit max-w-full rounded-lg bg-[#d8d5cf] p-4">
-                      <div className="w-[288px] max-w-full">
-                        <LiveSiteCard site={preview} phone={phone} photoSrc={(id) => photos?.find((photo) => photo.photoId === id)?.url || ''} />
+                      <div className="w-[304px] max-w-full text-base">
+                        <LiveSiteCard site={preview} phone={phone} />
                       </div>
                     </div>
-                    {!preview.startDate && <p className="mt-2 max-w-[320px] text-xs leading-5 text-[#60717d]">공정표에 날짜를 넣으면 기간과 오늘 공정도 나옵니다.</p>}
+                    {!preview.startDate && <p className="mt-2 max-w-[320px] text-xs leading-5 text-[#60717d]">공정표에 날짜를 넣으면 기간도 나옵니다.</p>}
                   </div>
                 )}
                 <div className="min-w-0">
                   <h4 className="text-sm font-semibold text-[#4d5d66]">
                     보여 줄 진행 사진 {picks.length}장 <span className="font-normal text-[#60717d]">(최대 {LIVE_SITE_MAX_PHOTOS}장)</span>
                   </h4>
-                  <p className="mb-3 mt-1 text-sm leading-6 text-[#60717d]">고른 사진은 누구나 볼 수 있습니다. 고객 얼굴, 짐, 주소나 동·호수가 찍힌 사진은 고르지 마세요. 가장 최근 사진이 안내문에 나옵니다.</p>
+                  <p className="mb-3 mt-1 text-sm leading-6 text-[#60717d]">고른 사진은 누구나 볼 수 있습니다. 고객 얼굴, 짐, 주소나 동·호수가 찍힌 사진은 고르지 마세요.</p>
+                  {picks.length > 0 && (
+                    <fieldset className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      <legend className="float-left mr-4 font-semibold text-[#4d5d66]">홈페이지에서 사진 나누기</legend>
+                      {(['room', 'work'] as const).map((groupBy) => (
+                        <label key={groupBy} className="flex min-h-9 cursor-pointer items-center gap-2">
+                          <input
+                            type="radio"
+                            name="live-site-group-by"
+                            checked={draft.groupBy === groupBy}
+                            onChange={() => {
+                              setNotice(null);
+                              setDraft((now) => ({ ...now, groupBy }));
+                            }}
+                            className="h-4 w-4 accent-[#171512]"
+                          />
+                          <span>
+                            <span className="font-semibold">{GROUPINGS[groupBy].title}</span> <span className="text-[#60717d]">({GROUPINGS[groupBy].words.slice(0, 3).join(', ')} 등)</span>
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   {photosNote && <p className="rounded-md bg-[#fbe9df] px-3 py-2 text-sm text-[#9c3f1c]">{photosNote}</p>}
                   {photos === null && !photosNote && (
                     <p className="flex items-center gap-2 py-6 text-sm text-[#60717d]">
@@ -238,7 +269,8 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                   {photos && photos.length > 0 && !photosNote && (
                     <ul className="grid max-h-[560px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 2xl:grid-cols-4">
                       {photos.map((photo) => {
-                        const ticked = picks.some((pick) => pick.photoId === photo.photoId);
+                        const pick = picks.find((item) => item.photoId === photo.photoId);
+                        const ticked = Boolean(pick);
                         return (
                           <li key={photo.photoId}>
                             <button
@@ -254,6 +286,19 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                                 <Check size={16} strokeWidth={3} />
                               </span>
                             </button>
+                            {pick && (
+                              <select
+                                value={pick[draft.groupBy]}
+                                onChange={(event) => setGroup(photo.photoId, event.target.value)}
+                                aria-label={`${liveDateText(photo.date)} 사진 ${GROUPINGS[draft.groupBy].choose}`}
+                                className="mt-1.5 h-10 w-full rounded-md border border-[#c5d0d6] bg-white px-2 text-sm"
+                              >
+                                <option value="">{GROUPINGS[draft.groupBy].choose}</option>
+                                {GROUPINGS[draft.groupBy].words.map((word) => (
+                                  <option key={word}>{word}</option>
+                                ))}
+                              </select>
+                            )}
                           </li>
                         );
                       })}

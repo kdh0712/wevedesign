@@ -1,7 +1,7 @@
 // 홈페이지 관리 > 공사 안내문. GET: the sites that can be on the homepage, with what each notice would say. GET ?siteId=:
 // that site's progress photos to tick. PUT: turns a site on or off and saves its ticked photos.
 import { NextResponse } from 'next/server';
-import { LIVE_SITE_MAX_PHOTOS, buildLiveSite, liveSiteProblem, readPhotoPicks } from '../../../lib/live-sites';
+import { LIVE_SITE_MAX_PHOTOS, buildLiveSite, liveSiteProblem, readGroupBy, readPhotoPicks } from '../../../lib/live-sites';
 import { hasAnyPermission } from '../../../lib/manager-permissions';
 import { todayInSeoul } from '../../../lib/site-progress';
 import { readSiteSchedules, refreshLiveSites } from '../../live-sites/_data';
@@ -74,7 +74,7 @@ export async function PUT(request: Request) {
   if (access.error) return access.error;
 
   try {
-    const body = (await request.json().catch(() => null)) as { siteId?: unknown; on?: unknown; photos?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { siteId?: unknown; on?: unknown; groupBy?: unknown; photos?: unknown } | null;
     const siteId = text(body?.siteId);
     if (!body || !siteId || typeof body.on !== 'boolean') return fail('요청 형식이 올바르지 않습니다.', 400);
     if (Array.isArray(body.photos) && body.photos.length > LIVE_SITE_MAX_PHOTOS) return fail(`사진은 ${LIVE_SITE_MAX_PHOTOS}장까지 고를 수 있습니다.`, 400);
@@ -83,7 +83,7 @@ export async function PUT(request: Request) {
     const problem = body.on ? liveSiteProblem(site) : '';
     if (problem) return fail(problem, 400);
 
-    await saveLiveSiteChoice(siteId, { on: body.on, photos: readPhotoPicks(body.photos) }, access.session.name);
+    await saveLiveSiteChoice(siteId, { on: body.on, groupBy: readGroupBy(body.groupBy), photos: readPhotoPicks(body.photos) }, access.session.name);
     refreshLiveSites();
     return json({ site: await siteRow(site, todayInSeoul()) });
   } catch (error) {

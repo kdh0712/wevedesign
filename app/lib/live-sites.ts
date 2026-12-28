@@ -3,8 +3,9 @@
 // filled from the site and its 공정표.
 //
 // The homepage is public, so nothing typed freely leaves this file: the place is a 시·군·구 and a 동·읍·면 read out of the
-// address, the kind and the work are words from the lists below, and the size is a number. A site title, a customer name, a
-// phone number, an apartment name or a 동·호수 can therefore never appear.
+// address, the kind is a word from the list below, and the size is a number. A site title, a customer name, a phone number,
+// an apartment name or a 동·호수 can therefore never appear. Nor does it say how the work is going: no 공정, no count of
+// days, not even until the start (대표, 2026-12-28).
 // Pure, so Node tests load it directly. Spec: docs/superpowers/specs/2026-12-28-live-site-notices-design.md
 // (공사안내문 on the 서류 출력 tab, the paper put up for the neighbours, is app/lib/site-notice.ts.)
 import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
@@ -13,7 +14,8 @@ import { NO_REGION, siteRegion } from './site-folders.ts';
 
 export type LiveSiteState = 'working' | 'upcoming' | 'done';
 
-export type LiveSitePhoto = { id: string; date: string; width: number; height: number };
+/** group: a word of LIVE_ROOMS or LIVE_WORKS, whichever the site is sorted by, or '' when staff chose none */
+export type LiveSitePhoto = { id: string; date: string; width: number; height: number; group: string };
 
 export type LiveSite = {
   key: string;
@@ -26,16 +28,20 @@ export type LiveSite = {
   size: string;
   startDate: string;
   endDate: string;
-  /** '타일 작업': the work going on now, or '' */
-  work: string;
-  /** false on a day the work rests (주말, 휴일): the notice then does not say 오늘 */
-  workToday: boolean;
   /** Days until an upcoming site starts; null without a start date or once it has come */
   startsInDays: number | null;
   photos: LiveSitePhoto[];
 };
 
 export const LIVE_SITE_MAX_PHOTOS = 12;
+
+/**
+ * What the photos of a site can be sorted by in the popup: the place (위치별) or the kind of work (공사별). Chosen from these
+ * lists, never typed; the popup lists them in this order, the works as they follow each other on a site.
+ */
+export const LIVE_ROOMS = ['현관', '거실', '주방', '안방', '작은방', '드레스룸', '화장실', '다용도실', '베란다', '복도', '입구', '홀', '외관'];
+export const LIVE_WORKS = ['철거', '창호', '설비', '난방', '단열', '방수', '전기', '에어컨', '목공', '금속', '유리', '타일', '욕실', '필름', '도장', '도배', '바닥', '중문', '가구', '조명', '외부', '청소'];
+export type LiveGroupBy = 'room' | 'work';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
@@ -79,42 +85,8 @@ export function publicSize(area: unknown): string {
   return match && Number(match[1]) > 0 ? `${Number(match[1])}평` : '';
 }
 
-// What a 공정표 task is called in public, by the first word its name holds. Order matters: 욕실 타일 is 타일, 주방 가구 is 가구.
-const WORKS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/철거/, '철거 작업'],
-  [/샷시|샤시|새시|창호/, '창호 공사'],
-  [/방수/, '방수 작업'],
-  [/단열/, '단열 작업'],
-  [/설비|배관/, '설비 작업'],
-  [/보일러|난방/, '난방 작업'],
-  [/에어컨|냉난방/, '에어컨 작업'],
-  [/타일/, '타일 작업'],
-  [/목공|목작업/, '목공 작업'],
-  [/조명/, '조명 작업'],
-  [/전기|배선/, '전기 작업'],
-  [/필름/, '필름 작업'],
-  [/도장|페인트|탄성/, '도장 작업'],
-  [/도배/, '도배 작업'],
-  [/마루|장판|바닥/, '바닥 작업'],
-  [/중문|도어|문짝/, '문 설치'],
-  [/싱크|가구|붙박이|신발장/, '가구 설치'],
-  [/욕실|화장실|도기|위생/, '욕실 작업'],
-  [/주방/, '주방 작업'],
-  [/금속|유리/, '금속·유리 작업'],
-  [/간판|외부|외벽/, '외부 작업'],
-  [/청소/, '마무리 청소'],
-  [/실측/, '현장 실측'],
-];
-/** '' for a name with none of the known words: staff may have typed anything, so it is never passed on. */
-export function publicWork(taskName: unknown): string {
-  const name = text(taskName);
-  return WORKS.find(([pattern]) => pattern.test(name))?.[1] || '';
-}
-
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-
 function scheduleTasks(scheduleJson: unknown): ProgressScheduleTask[] {
   try {
     const parsed: unknown = JSON.parse(text(scheduleJson) || '[]');
@@ -125,22 +97,14 @@ function scheduleTasks(scheduleJson: unknown): ProgressScheduleTask[] {
 }
 
 function publicSchedule(estimates: ReadonlyArray<Record<string, unknown>>, today: string) {
-  const none = { startDate: '', endDate: '', work: '', workToday: false };
+  const none = { startDate: '', endDate: '' };
   const estimate = pickScheduleEstimate([...estimates]);
   if (!estimate) return none;
   const holidays = parseHolidays(estimate.holidaysJson);
   // Each task ends on the day the manager calendar shows, as on the customer's progress page.
   const tasks = scheduleTasks(estimate.scheduleJson).map((task) => ({ ...task, endDate: scheduleTaskEnd(task, holidays) || task.endDate }));
   const summary = summarizeSchedule(tasks, today);
-  if (!summary) return none;
-  // The task that started last among those going on today: 타일 rather than a 현장 관리 bar that runs through the whole job.
-  const current = summary.tasks.filter((task) => task.state === 'active' && publicWork(task.name)).at(-1);
-  return {
-    startDate: summary.startDate,
-    endDate: summary.endDate,
-    work: current ? publicWork(current.name) : '',
-    workToday: Boolean(current) && !holidays.includes(today) && !(current?.skipWeekends && isWeekend(today)),
-  };
+  return summary ? { startDate: summary.startDate, endDate: summary.endDate } : none;
 }
 
 type SiteRecord = Record<string, unknown> | null | undefined;
@@ -160,8 +124,6 @@ export function buildLiveSite(site: SiteRecord, estimates: ReadonlyArray<Record<
     size: publicSize(site.area),
     startDate: schedule.startDate,
     endDate: schedule.endDate,
-    work: state === 'working' ? schedule.work : '',
-    workToday: state === 'working' && schedule.workToday,
     startsInDays: ahead > 0 ? ahead : null,
   };
 }
@@ -176,10 +138,14 @@ export function liveSiteProblem(site: SiteRecord): string {
 
 const STATE_ORDER: Record<LiveSiteState, number> = { working: 0, upcoming: 1, done: 2 };
 
-/** 시공 중 first (the latest start first), then 계약 완료 (the nearest start first), then 완공 (the latest end first). */
-export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | 'endDate'>>(sites: readonly T[]): T[] {
+/**
+ * 시공 중 first (the latest start first), then 계약 완료 (the nearest start first), then 완공 (the latest end first). Within each,
+ * the sites with photos come before those without.
+ */
+export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | 'endDate'> & { photos: readonly unknown[] }>(sites: readonly T[]): T[] {
   return [...sites].sort((a, b) => {
     if (a.state !== b.state) return STATE_ORDER[a.state] - STATE_ORDER[b.state];
+    if (!a.photos.length !== !b.photos.length) return a.photos.length ? -1 : 1;
     if (a.state === 'upcoming') return (a.startDate || '9999').localeCompare(b.startDate || '9999');
     return a.state === 'working' ? b.startDate.localeCompare(a.startDate) : b.endDate.localeCompare(a.endDate);
   });
@@ -187,8 +153,12 @@ export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | '
 
 // ---- What staff chose, one record per site (Firestore homepageLiveSites/<siteId>) ----
 
-export type LivePhotoPick = { updateId: string; photoId: string };
-export type LiveSiteChoice = { on: boolean; photos: LivePhotoPick[] };
+// A photo keeps both words, so changing groupBy and back loses nothing.
+export type LivePhotoPick = { updateId: string; photoId: string; room: string; work: string };
+export type LiveSiteChoice = { on: boolean; groupBy: LiveGroupBy; photos: LivePhotoPick[] };
+
+export const readGroupBy = (value: unknown): LiveGroupBy => (value === 'work' ? 'work' : 'room');
+const known = (words: readonly string[], value: unknown) => (words.includes(text(value)) ? text(value) : '');
 
 const PICK_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -200,7 +170,7 @@ export function readPhotoPicks(value: unknown): LivePhotoPick[] {
     const updateId = text((item as LivePhotoPick | null)?.updateId);
     const photoId = text((item as LivePhotoPick | null)?.photoId);
     if (!PICK_ID.test(updateId) || !PICK_ID.test(photoId) || picks.some((pick) => pick.photoId === photoId)) continue;
-    picks.push({ updateId, photoId });
+    picks.push({ updateId, photoId, room: known(LIVE_ROOMS, item.room), work: known(LIVE_WORKS, item.work) });
   }
   return picks.slice(0, LIVE_SITE_MAX_PHOTOS);
 }
@@ -209,16 +179,28 @@ type PhotoRecord = { _id: string; siteId: string; reportDate: string; photos: Re
 export type ChosenPhoto = LiveSitePhoto & { pathname: string };
 
 /** The chosen photos that still exist in this site's own records, newest day first. pathname stays on the server. */
-export function chosenPhotos(siteId: string, picks: readonly LivePhotoPick[], updates: ReadonlyArray<PhotoRecord | null>): ChosenPhoto[] {
-  const wanted = new Set(picks.map((pick) => `${pick.updateId}/${pick.photoId}`));
+export function chosenPhotos(siteId: string, { photos: picks, groupBy }: Pick<LiveSiteChoice, 'photos' | 'groupBy'>, updates: ReadonlyArray<PhotoRecord | null>): ChosenPhoto[] {
+  const groups = new Map(picks.map((pick) => [`${pick.updateId}/${pick.photoId}`, pick[groupBy]]));
   return updates
     .filter((update): update is PhotoRecord => update !== null && update.siteId === siteId)
     .sort((a, b) => b.reportDate.localeCompare(a.reportDate))
     .flatMap((update) =>
       update.photos
-        .filter((photo) => photo.id && wanted.has(`${update._id}/${photo.id}`))
-        .map((photo) => ({ id: photo.id, pathname: photo.pathname, date: update.reportDate, width: photo.width, height: photo.height })),
+        .filter((photo) => photo.id && groups.has(`${update._id}/${photo.id}`))
+        .map((photo) => ({ id: photo.id, pathname: photo.pathname, date: update.reportDate, width: photo.width, height: photo.height, group: groups.get(`${update._id}/${photo.id}`) || '' })),
     );
+}
+
+const GROUP_ORDER = [...LIVE_ROOMS, ...LIVE_WORKS];
+/**
+ * The photos by place or by work, in the order of the lists above; those without a word come last as 기타. When no photo has
+ * one there is a single group with no name, and the popup then shows no list.
+ */
+export function photosByGroup<T extends Pick<LiveSitePhoto, 'group'>>(photos: readonly T[]): Array<{ name: string; photos: T[] }> {
+  const groups = GROUP_ORDER.map((name) => ({ name, photos: photos.filter((photo) => photo.group === name) })).filter((group) => group.photos.length > 0);
+  const rest = photos.filter((photo) => !GROUP_ORDER.includes(photo.group));
+  if (rest.length) groups.push({ name: groups.length ? '기타' : '', photos: rest });
+  return groups;
 }
 
 // ---- The words on the homepage ----
@@ -230,11 +212,6 @@ export const liveDateText = monthDay;
 
 export function livePeriodText({ startDate, endDate }: Pick<LiveSite, 'startDate' | 'endDate'>): string {
   return monthDay(startDate) && monthDay(endDate) ? `${monthDay(startDate)} ~ ${monthDay(endDate)}` : '';
-}
-
-export function liveStartText(site: Pick<LiveSite, 'startsInDays'>): string {
-  if (site.startsInDays === null) return '';
-  return site.startsInDays === 1 ? '내일' : `${site.startsInDays}일 뒤`;
 }
 
 export function countLiveSites(sites: ReadonlyArray<Pick<LiveSite, 'state'>>) {

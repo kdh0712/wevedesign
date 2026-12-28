@@ -5,9 +5,11 @@
 // phone's back button close it. Pinch zoom is never blocked: nothing here cancels a touch, and a swipe only counts with
 // one finger on an unzoomed page (photo-lightbox-rules.ts).
 //
+// usePhotoViewer is everything but the looks; the popup of a 공사 안내문 on the homepage (live-site-popup.tsx) uses it too.
+//
 // The manager has its own viewer (app/manager-weve-7519/project-photo-viewer.tsx), but that one sorts uploaded files into
 // rooms; it shares nothing with this one but the dark background.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { clampPhotoIndex, swipeDirection, wrapPhotoIndex } from './photo-lightbox-rules';
@@ -28,12 +30,16 @@ export function pushPhotoViewerEntry() {
 /** True while the viewer's own history entry is the current one. */
 export const isPhotoViewerEntry = () => Boolean(window.history.state?.[VIEWER_STATE_KEY]);
 
-export function PhotoLightbox({
+/**
+ * Which photo is shown, and moving, closing, focus, keys and swipes, for a dialog that shows photos one at a time. The
+ * dialog takes boxRef, its close button closeButtonRef, and the area the photo is in the swipe handlers.
+ */
+export function usePhotoViewer<Photo extends { src: string }>({
   photos,
   startIndex,
   onClosed,
 }: {
-  photos: LightboxPhoto[];
+  photos: readonly Photo[];
   startIndex: number;
   // Called once the viewer has closed (its history entry is gone): hide it and give focus back to the photo.
   onClosed: () => void;
@@ -123,6 +129,46 @@ export function PhotoLightbox({
     }
   }, [count, shown, photos]);
 
+  return {
+    boxRef,
+    closeButtonRef,
+    photo,
+    shown,
+    count,
+    go,
+    show: setIndex,
+    close,
+    swipe: {
+      onTouchStart: (event: TouchEvent) => {
+        const first = event.touches[0];
+        // A second finger turns the gesture into a pinch; the start point stays the first finger's.
+        touchRef.current =
+          touchRef.current && event.touches.length > 1
+            ? { ...touchRef.current, fingers: Math.max(touchRef.current.fingers, event.touches.length) }
+            : { x: first.clientX, y: first.clientY, fingers: event.touches.length };
+      },
+      onTouchEnd: (event: TouchEvent) => {
+        const start = touchRef.current;
+        if (!start || event.touches.length > 0) return;
+        touchRef.current = null;
+        const end = event.changedTouches[0];
+        const direction = swipeDirection({
+          dx: end.clientX - start.x,
+          dy: end.clientY - start.y,
+          fingers: start.fingers,
+          zoomed: (window.visualViewport?.scale ?? 1) > 1.01,
+        });
+        if (direction) go(direction === 'next' ? 1 : -1);
+      },
+      onTouchCancel: () => {
+        touchRef.current = null;
+      },
+    },
+  };
+}
+
+export function PhotoLightbox(props: { photos: LightboxPhoto[]; startIndex: number; onClosed: () => void }) {
+  const { boxRef, closeButtonRef, photo, shown, count, go, close, swipe } = usePhotoViewer(props);
   if (!photo) return null;
 
   return createPortal(
@@ -151,33 +197,7 @@ export function PhotoLightbox({
         </button>
       </div>
 
-      <div
-        className="relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]"
-        onTouchStart={(event) => {
-          const first = event.touches[0];
-          // A second finger turns the gesture into a pinch; the start point stays the first finger's.
-          touchRef.current =
-            touchRef.current && event.touches.length > 1
-              ? { ...touchRef.current, fingers: Math.max(touchRef.current.fingers, event.touches.length) }
-              : { x: first.clientX, y: first.clientY, fingers: event.touches.length };
-        }}
-        onTouchEnd={(event) => {
-          const start = touchRef.current;
-          if (!start || event.touches.length > 0) return;
-          touchRef.current = null;
-          const end = event.changedTouches[0];
-          const direction = swipeDirection({
-            dx: end.clientX - start.x,
-            dy: end.clientY - start.y,
-            fingers: start.fingers,
-            zoomed: (window.visualViewport?.scale ?? 1) > 1.01,
-          });
-          if (direction) go(direction === 'next' ? 1 : -1);
-        }}
-        onTouchCancel={() => {
-          touchRef.current = null;
-        }}
-      >
+      <div className="relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]" {...swipe}>
         <img key={photo.src} src={photo.src} alt={photo.alt} className="absolute inset-0 h-full w-full select-none object-contain" draggable={false} />
         {count > 1 && (
           <>
