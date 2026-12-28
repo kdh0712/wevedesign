@@ -30,6 +30,25 @@ export function pickSalesEstimate<T extends Version>(versions: readonly T[], cho
   return sortEstimatesForSales(versions, chosenId)[0];
 }
 
+// A long list of versions cut to the newest `limit` (rows come newest first), plus the 매출 기준 버전 of every listed site that
+// the cut would drop. Without them the management page would use another version than the one 견적 작업's 요약 shows.
+export function newestAndSalesVersions<T extends Version & { siteId?: unknown }>(
+  rows: readonly T[],
+  limit: number,
+  sites: readonly { _id: string; salesEstimateId?: unknown }[],
+): T[] {
+  if (rows.length <= limit) return [...rows];
+  const bySite = new Map<string, T[]>();
+  for (const row of rows) {
+    const siteId = String(row.siteId || '');
+    const versions = bySite.get(siteId);
+    if (versions) versions.push(row);
+    else bySite.set(siteId, [row]);
+  }
+  const used = new Set(sites.map((site) => pickSalesEstimate(bySite.get(site._id) || [], String(site.salesEstimateId || ''))?._id));
+  return rows.filter((row, index) => index < limit || used.has(row._id));
+}
+
 // Why a version cannot be a site's 매출 기준 버전, or null when it can.
 export function salesEstimateRefusal(siteId: string, estimate: { siteId?: unknown; deletedAt?: unknown } | null): string | null {
   if (!estimate) return '견적 버전을 찾을 수 없습니다.';

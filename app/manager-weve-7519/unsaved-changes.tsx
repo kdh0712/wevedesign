@@ -14,6 +14,7 @@ import {
   type UnsavedRegistry,
   type UnsavedScope,
 } from '../lib/unsaved-changes';
+import { editSettings, isSettingsDirty, startSettingsDraft } from '../lib/settings-draft';
 
 export type UnsavedChangesStore = {
   mark: (key: string, dirty: boolean, scope: UnsavedScope) => void;
@@ -84,4 +85,18 @@ export function useUnsavedChanges(key: string, dirty: boolean, options: { scope?
   }, [store, key, dirty, scope]);
   useEffect(() => () => store?.mark(key, false, scope), [store, key, scope]);
   return useCallback(() => store?.skipUnloadPrompt(), [store]);
+}
+
+// A form the page keeps across its tabs (매출, 재고, 협력업체, 계정), registered under key: [what it shows, set, start].
+// set is typing. start shows a record or the empty form, which counts as saved; so leaving the page asks only while
+// something was typed since.
+export function useFormDraft<T>(key: string, initial: T, store: UnsavedChangesStore) {
+  const [state, setState] = useState(() => startSettingsDraft(initial));
+  useUnsavedChanges(key, isSettingsDirty(state), { scope: 'page', store });
+  const set = useCallback(
+    (next: T | ((current: T) => T)) => setState((current) => editSettings(current, typeof next === 'function' ? (next as (current: T) => T)(current.draft) : next)),
+    [],
+  );
+  const start = useCallback((value: T) => setState(startSettingsDraft(value)), []);
+  return [state.draft, set, start] as const;
 }

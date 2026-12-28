@@ -854,6 +854,14 @@ export default function EstimateWorkspacePage() {
   const [snapshotRequest, setSnapshotRequest] = useState(0);
   const [leaveGuard, setLeaveGuard] = useState<{ proceed: () => void } | null>(null);
   const allowLeaveRef = useRef(false);
+  // The browser may bring this page back as it was left (Back from the site cards): unsaved input asks again from then on.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) allowLeaveRef.current = false;
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
   const [saveConflict, setSaveConflict] = useState<'changed' | 'deleted' | null>(null);
   const [materialSettingsUnavailable, setMaterialSettingsUnavailable] = useState(false);
   // The version id this page just saved: the version load effect leaves the editor alone for it, so a save never

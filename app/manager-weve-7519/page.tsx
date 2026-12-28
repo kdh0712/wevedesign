@@ -96,7 +96,7 @@ import {
   startSettingsDraft,
 } from '../lib/settings-draft';
 import { UnsavedChangesMarker } from './unsaved-marker';
-import { UnsavedChangesProvider, useUnsavedChanges, useUnsavedChangesStore } from './unsaved-changes';
+import { UnsavedChangesProvider, useFormDraft, useUnsavedChanges, useUnsavedChangesStore } from './unsaved-changes';
 
 type ManagerApiResponse = {
   error?: string;
@@ -347,6 +347,22 @@ type KakaoSyncStatus = {
   error?: string;
 };
 
+// The forms the page keeps across its tabs, before anything is typed.
+const emptySaleForm = { siteId: '', estimateId: '', customerName: '', projectTitle: '', amount: '', cost: '', status: '견적', paymentDate: '', memo: '' };
+const emptyInventoryForm = { itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' };
+const emptyVendorForm = { name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' };
+const emptyAccountForm = {
+  id: '',
+  kind: '' as AccountKind | '',
+  phone: '',
+  name: '',
+  loginId: '',
+  password: '',
+  role: 'staff' as 'admin' | 'staff',
+  permissions: ['dashboard', 'consultations'] as ManagerPermission[],
+  isActive: true,
+};
+
 const emptyOfficeData: OfficeData = {
   consultations: [],
   customers: [],
@@ -564,17 +580,6 @@ export default function ManagerPage() {
   const [accounts, setAccounts] = useState<ManagerAccount[]>([]);
   // Staff sign-up requests waiting for the admin (the 계정 권한 badge).
   const [pendingSignups, setPendingSignups] = useState(0);
-  const [accountForm, setAccountForm] = useState({
-    id: '',
-    kind: '' as AccountKind | '',
-    phone: '',
-    name: '',
-    loginId: '',
-    password: '',
-    role: 'staff' as 'admin' | 'staff',
-    permissions: ['dashboard', 'consultations'] as ManagerPermission[],
-    isActive: true,
-  });
   const [isUnlocked, setIsUnlocked] = useState(false);
   // Starts true so a refresh shows the loading screen instead of flashing the login form before the saved session is checked.
   const [isRestoringSession, setIsRestoringSession] = useState(true);
@@ -716,9 +721,11 @@ export default function ManagerPage() {
     setActiveTab(next);
     return true;
   };
-  const [saleForm, setSaleForm] = useState({ siteId: '', estimateId: '', customerName: '', projectTitle: '', amount: '', cost: '', status: '견적', paymentDate: '', memo: '' });
-  const [inventoryForm, setInventoryForm] = useState({ itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' });
-  const [vendorForm, setVendorForm] = useState({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' });
+  // These forms stay across tab changes, so only leaving the page (the 견적 작업 menu, a reload) asks about typed input.
+  const [saleForm, setSaleForm, startSaleForm] = useFormDraft('sale-form', emptySaleForm, unsavedChanges);
+  const [inventoryForm, setInventoryForm, startInventoryForm] = useFormDraft('inventory-form', emptyInventoryForm, unsavedChanges);
+  const [vendorForm, setVendorForm, startVendorForm] = useFormDraft('vendor-form', emptyVendorForm, unsavedChanges);
+  const [accountForm, setAccountForm, startAccountForm] = useFormDraft('account-form', emptyAccountForm, unsavedChanges);
   const [editingSaleId, setEditingSaleId] = useState('');
   const [editingInventoryId, setEditingInventoryId] = useState('');
   const [editingVendorId, setEditingVendorId] = useState('');
@@ -1670,12 +1677,12 @@ export default function ManagerPage() {
 
   const resetSaleForm = () => {
     setEditingSaleId('');
-    setSaleForm({ siteId: '', estimateId: '', customerName: '', projectTitle: '', amount: '', cost: '', status: '견적', paymentDate: '', memo: '' });
+    startSaleForm(emptySaleForm);
   };
 
   const resetInventoryForm = () => {
     setEditingInventoryId('');
-    setInventoryForm({ itemName: '', category: '', quantity: '', unit: '개', minQuantity: '', vendor: '', memo: '' });
+    startInventoryForm(emptyInventoryForm);
   };
 
   // 협력업체 form: the 담당자 whose number texts each vendor (masked), read each time the 협력업체 tab opens so a 담당자
@@ -1702,25 +1709,13 @@ export default function ManagerPage() {
 
   const resetVendorForm = () => {
     setEditingVendorId('');
-    setVendorForm({ name: '', manager: '', phone: '', service: '', status: '거래중', memo: '', smsSenderId: '' });
+    startVendorForm(emptyVendorForm);
   };
 
-  const resetAccountForm = () => {
-    setAccountForm({
-      id: '',
-      kind: '',
-      phone: '',
-      name: '',
-      loginId: '',
-      password: '',
-      role: 'staff',
-      permissions: ['dashboard', 'consultations'],
-      isActive: true,
-    });
-  };
+  const resetAccountForm = () => startAccountForm(emptyAccountForm);
 
   const editAccount = (account: ManagerAccount) => {
-    setAccountForm({
+    startAccountForm({
       id: account._id,
       kind: account.kind || '',
       phone: account.phone && /^\d{10,11}$/.test(account.phone) ? formatKoreanMobile(account.phone) : account.phone || '',
@@ -1782,7 +1777,7 @@ export default function ManagerPage() {
 
   const editSale = (sale: Sale) => {
     setEditingSaleId(sale._id);
-    setSaleForm({
+    startSaleForm({
       siteId: sale.siteId || '',
       estimateId: sale.estimateId || '',
       customerName: sale.customerName || '',
@@ -1834,7 +1829,7 @@ export default function ManagerPage() {
 
   const editInventory = (item: InventoryItem) => {
     setEditingInventoryId(item._id);
-    setInventoryForm({
+    startInventoryForm({
       itemName: item.itemName || '',
       category: item.category || '',
       quantity: item.quantity ? String(item.quantity) : '',
@@ -1848,7 +1843,7 @@ export default function ManagerPage() {
 
   const editVendor = (vendor: Vendor) => {
     setEditingVendorId(vendor._id);
-    setVendorForm({
+    startVendorForm({
       name: vendor.name || '',
       manager: vendor.manager || '',
       phone: vendor.phone || '',

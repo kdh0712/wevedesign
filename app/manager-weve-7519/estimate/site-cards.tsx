@@ -61,6 +61,16 @@ export function EstimateSiteCards({
   const [filter, setFilter] = useState<SiteListFilter>('전체');
   const [query, setQuery] = useState('');
   const [summarySiteId, setSummarySiteId] = useState('');
+  // The site whose popup is open right now, for a save that ends after the popup closed.
+  const openSummaryRef = useRef('');
+  openSummaryRef.current = summarySiteId;
+  // The 요약 button that opened the popup; the keyboard returns to it.
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (summarySiteId) return;
+    openerRef.current?.focus();
+    openerRef.current = null;
+  }, [summarySiteId]);
   const loadRef = useRef(load);
   loadRef.current = load;
   // The newest read wins; a saved 매출 기준 버전 also drops the reads under way, which may not have it yet.
@@ -121,7 +131,16 @@ export function EstimateSiteCards({
   const now = new Date();
 
   const changeSalesEstimate = async (siteId: string, estimateId: string) => {
-    await saveSalesEstimate(siteId, estimateId);
+    try {
+      await saveSalesEstimate(siteId, estimateId);
+    } catch (caught) {
+      // The popup shows the message; when it was closed meanwhile, the page does.
+      if (openSummaryRef.current !== siteId) {
+        const site = sites.find((item) => item._id === siteId);
+        setError(`${site ? siteName(site) : '현장'}의 매출 기준 버전이 저장되지 않았어요. ${caught instanceof Error ? caught.message : ''}`.trim());
+      }
+      throw caught;
+    }
     requestRef.current += 1;
     setIsLoading(false);
     setData((current) => current && { ...current, sites: current.sites.map((site) => (site._id === siteId ? { ...site, salesEstimateId: estimateId } : site)) });
@@ -144,7 +163,8 @@ export function EstimateSiteCards({
 
   return (
     <main className="min-h-screen bg-[#edf2f5] text-[#171512]">
-      <header className="sticky top-0 z-20 border-b border-[#d5dde2] bg-white/95 px-4 py-3 backdrop-blur">
+      {/* inert: with the popup open, Tab and a screen reader stay in the popup. */}
+      <header inert={Boolean(summary)} className="sticky top-0 z-20 border-b border-[#d5dde2] bg-white/95 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-4 gap-y-2">
           <a href={MANAGER_PATH} className="inline-flex items-center gap-2 text-base font-medium text-[#60717d] hover:text-[#171512]">
             <ArrowLeft size={16} />
@@ -160,7 +180,7 @@ export function EstimateSiteCards({
       </header>
 
       {/* grid-cols-1 holds the column to the screen: long names are cut with … instead of widening the page on a phone. */}
-      <div className="mx-auto grid max-w-[1680px] grid-cols-1 gap-4 px-4 py-4">
+      <div inert={Boolean(summary)} className="mx-auto grid max-w-[1680px] grid-cols-1 gap-4 px-4 py-4">
         {error && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-600">
             {error}
@@ -224,7 +244,15 @@ export function EstimateSiteCards({
                 ) : (
                   <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))]">
                     {shown.map((card) => (
-                      <Card key={card.site._id} card={card} now={now} onSummary={() => setSummarySiteId(card.site._id)} />
+                      <Card
+                        key={card.site._id}
+                        card={card}
+                        now={now}
+                        onSummary={(button) => {
+                          openerRef.current = button;
+                          setSummarySiteId(card.site._id);
+                        }}
+                      />
                     ))}
                   </ul>
                 )}
@@ -239,7 +267,7 @@ export function EstimateSiteCards({
   );
 }
 
-function Card({ card, now, onSummary }: { card: SiteCard; now: Date; onSummary: () => void }) {
+function Card({ card, now, onSummary }: { card: SiteCard; now: Date; onSummary: (button: HTMLButtonElement) => void }) {
   const { site, base, versions } = card;
   const status = site.status || '상담중';
   return (
@@ -270,7 +298,7 @@ function Card({ card, now, onSummary }: { card: SiteCard; now: Date; onSummary: 
         {base ? (
           <button
             type="button"
-            onClick={onSummary}
+            onClick={(event) => onSummary(event.currentTarget)}
             aria-label={`${siteName(site)} 견적 요약`}
             className="relative z-10 -ml-2 rounded-md px-2 py-1.5 text-[#4d5d66] underline underline-offset-[3px] hover:text-[#171512]"
           >
@@ -293,15 +321,14 @@ function SummaryDialog({ card, now, onClose, onChangeSales }: { card: SiteCard; 
   const { site, base, versions, autoBase, chosenId } = card;
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  // The pick being saved; null shows the saved one.
+  const [picked, setPicked] = useState<string | null>(null);
+  const wantedRef = useRef('');
+  const isSavingRef = useRef(false);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const pressedBackdropRef = useRef(false);
 
-  // The keyboard starts in the popup and returns to the card's 요약 button when it closes.
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    return () => opener?.focus?.();
-  }, []);
+  useEffect(() => closeRef.current?.focus(), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -310,17 +337,27 @@ function SummaryDialog({ card, now, onClose, onChangeSales }: { card: SiteCard; 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // The arrow keys change the select at every press, so it stays usable during a save (disabled, it would lose the
+  // keyboard). One save runs at a time, and the newest pick is saved last.
   const change = async (estimateId: string) => {
+    setPicked(estimateId);
+    wantedRef.current = estimateId;
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
     setIsSaving(true);
     setMessage(null);
-    try {
-      await onChangeSales(estimateId);
-      setMessage({ tone: 'ok', text: estimateId ? '매출 기준 버전을 정했어요.' : '매출 기준 버전을 자동으로 되돌렸어요.' });
-    } catch (caught) {
-      setMessage({ tone: 'error', text: caught instanceof Error ? caught.message : '매출 기준 버전을 저장하지 못했습니다.' });
-    } finally {
-      setIsSaving(false);
+    for (let saving: string | null = null; saving !== wantedRef.current; ) {
+      saving = wantedRef.current;
+      try {
+        await onChangeSales(saving);
+        setMessage({ tone: 'ok', text: saving ? '매출 기준 버전을 정했어요.' : '매출 기준 버전을 자동으로 되돌렸어요.' });
+      } catch (caught) {
+        setMessage({ tone: 'error', text: caught instanceof Error ? caught.message : '매출 기준 버전을 저장하지 못했습니다.' });
+      }
     }
+    isSavingRef.current = false;
+    setIsSaving(false);
+    setPicked(null);
   };
 
   const figure = (title: string, value: string, sub: string) => (
@@ -365,10 +402,10 @@ function SummaryDialog({ card, now, onClose, onChangeSales }: { card: SiteCard; 
             매출 기준 버전 <span className="text-xs font-normal text-[#7a571a]">매출 등록의 기준 견적·매출액과 대시보드 견적 기준 예상에 쓰입니다</span>
           </span>
           <select
-            value={chosenId}
-            disabled={isSaving}
+            value={picked ?? chosenId}
+            aria-busy={isSaving}
             onChange={(event) => void change(event.target.value)}
-            className="w-full min-w-0 rounded-md border border-[#d8d1c5] bg-white px-3 py-2 text-sm outline-none focus:border-[#8f6f43] disabled:opacity-60"
+            className="w-full min-w-0 rounded-md border border-[#d8d1c5] bg-white px-3 py-2 text-sm outline-none focus:border-[#8f6f43]"
           >
             <option value="">자동 (변경견적 → 최종안 → 수정안 → 초안){autoBase ? ` · 지금 ${versionName(autoBase)}` : ''}</option>
             {versions.map((estimate) => (

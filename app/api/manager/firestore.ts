@@ -17,6 +17,7 @@ import { hashId } from './_utils';
 import { saveIfUnchanged } from '../../lib/conditional-save';
 import { materialFieldsToKeep } from '../../lib/estimate-save-safety';
 import { CARD_ESTIMATE_FIELDS, CARD_SITE_FIELDS, pickFields } from '../../lib/estimate-site-cards';
+import { newestAndSalesVersions } from '../../lib/sales-estimate';
 import { ESTIMATE_TRASH_FIELDS, activeEstimates, siteTrashFields, sitesForTrashView } from '../../lib/site-estimate-trash';
 import { PROTECTED_SITE_FIELDS, SERVER_OWNED_SITE_FIELDS, dropBrowserSiteFields, stripServerOwnedSiteFields } from './_site-fields';
 import {
@@ -678,6 +679,10 @@ const notTrashed = <T extends Record<string, unknown>>(record: T) => !record.del
 // The customer fields the manager screens use (the 고객·현장 tab, the alimtalk window, the trash keeps its own read).
 export const CUSTOMER_LIST_FIELDS = ['_id', 'name', 'phone', 'chatRoomUrl', 'memo', 'createdAt', 'deletedAt', 'contractAlimtalkSentAt'] as const;
 
+// The dashboard shows the newest sites and versions (with their work lines) only.
+const OFFICE_SITE_LIMIT = 200;
+const OFFICE_ESTIMATE_LIMIT = 300;
+
 type OfficeRows = Array<Record<string, unknown>>;
 type OfficeLists = Record<OfficeListKey, OfficeRows>;
 
@@ -693,10 +698,16 @@ const officeListReaders: Record<OfficeTrackedCollection, (idToken: string) => Pr
   // reads both come through here.
   officeSites: (idToken) =>
     listFirestoreCollection('officeSites', idToken).then((rows) =>
-      rows.filter(notTrashed).sort(byNewest(['createdAt'])).slice(0, 200).map(stripServerOwnedSiteFields),
+      rows.filter(notTrashed).sort(byNewest(['createdAt'])).slice(0, OFFICE_SITE_LIMIT).map(stripServerOwnedSiteFields),
     ),
-  siteEstimates: (idToken) =>
-    listEstimateSummariesFromFirestore(idToken).then((rows) => rows.sort(byNewest(['updatedAt', 'createdAt'])).slice(0, 300)),
+  // Cut to the newest, but never without a listed site's 매출 기준 버전 (the sites are read only when there is a cut).
+  siteEstimates: async (idToken) => {
+    const rows = (await listEstimateSummariesFromFirestore(idToken)).sort(byNewest(['updatedAt', 'createdAt']));
+    if (rows.length <= OFFICE_ESTIMATE_LIMIT) return rows;
+    const sites = await listFirestoreCollection('officeSites', idToken, 1000, ['_id', 'salesEstimateId', 'createdAt', 'deletedAt']);
+    const listed = sites.filter(notTrashed).sort(byNewest(['createdAt'])).slice(0, OFFICE_SITE_LIMIT);
+    return newestAndSalesVersions(rows as Array<{ _id: string }>, OFFICE_ESTIMATE_LIMIT, listed as Array<{ _id: string }>);
+  },
   // The dashboard totals add up this list, so it is not cut to the newest 100 like the others.
   officeSales: (idToken) =>
     listFirestoreCollection('officeSales', idToken).then((rows) => rows.filter(notTrashed).sort(byNewest(['paymentDate', 'createdAt'])).slice(0, 1000)),
