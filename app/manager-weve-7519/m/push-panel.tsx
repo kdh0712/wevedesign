@@ -6,7 +6,7 @@ import type { PushTopic } from '../../lib/push-topics';
 import type { PhoneAlerts } from './phone-alerts';
 import { PUSH_TOPIC_NAME, pushPanelState, pushPanelText, type PushEnv } from './push-state';
 
-// 새 상담 알림 (spec 2026-10-21 staff push §3) and 대화 알림 (2026-12-23 site chat) on this phone. The browser subscription is saved on
+// 새 상담 알림 (spec 2026-10-21 staff push §3) and 대화 알림 (2026-12-23 site chat) on this phone, as switches in 설정. The browser subscription is saved on
 // the server only after every step worked, so the panel never says 켜짐 when it is not.
 
 const errorText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
@@ -52,12 +52,12 @@ export function PushPanel({ alerts, topic }: { alerts: PhoneAlerts; topic: PushT
       const permission = await alerts.askPermission();
       setEnv((current) => (current ? { ...current, permission } : current));
       // 'denied' shows the settings hint as the panel text; a closed prompt leaves it 'default'.
-      if (permission === 'default') throw new Error('알림 허용 창이 닫혔어요. [알림 켜기]를 다시 눌러 [허용]을 골라 주세요.');
+      if (permission === 'default') throw new Error('알림 허용 창이 닫혔어요. 스위치를 다시 눌러 [허용]을 골라 주세요.');
       if (permission !== 'granted') return;
       await alerts.turnOn(topic);
       setEnv((current) => (current ? { ...current, subscribed: true } : current));
       setLost(false);
-      setMessage({ tone: 'ok', text: '알림을 켰어요. [시험 알림]으로 확인해 보세요.' });
+      setMessage({ tone: 'ok', text: '알림을 켰어요. [시험 알림 보내기]로 확인해 보세요.' });
     });
 
   const turnOff = () =>
@@ -76,49 +76,46 @@ export function PushPanel({ alerts, topic }: { alerts: PhoneAlerts; topic: PushT
       );
     });
 
-  if (!env || !alerts.ready()) return null;
-  const state = pushPanelState(env);
+  const state = env && pushPanelState(env);
   const on = state === 'on';
+  const canSwitch = state === 'on' || state === 'off';
 
   return (
     <div className="rounded-2xl border border-[#eadfcd] bg-white px-4 py-3">
-      <p className="flex items-center gap-2 text-sm font-bold text-[#171512]">
-        {on ? <Bell className="h-4 w-4 text-[#8f6f43]" aria-hidden="true" /> : <BellOff className="h-4 w-4 text-[#8b8276]" aria-hidden="true" />}
-        {name} {on ? '켜짐' : '꺼짐'}
-      </p>
-      <p className="mt-1 text-sm text-[#625d54]">{pushPanelText(topic, state, lost)}</p>
-      {(state === 'off' || state === 'on') && (
-        <div className="mt-2 flex gap-2">
-          {state === 'off' ? (
-            <button
-              type="button"
-              onClick={() => void turnOn()}
-              disabled={busy}
-              className="h-10 flex-1 rounded-xl bg-[#171512] text-sm font-bold text-[#fffdf8] disabled:opacity-50"
-            >
-              {busy ? '켜는 중…' : '알림 켜기'}
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => void sendTest()}
-                disabled={busy}
-                className="h-10 flex-1 rounded-xl border border-[#171512] text-sm font-bold text-[#171512] disabled:opacity-50"
-              >
-                시험 알림
-              </button>
-              <button
-                type="button"
-                onClick={() => void turnOff()}
-                disabled={busy}
-                className="h-10 flex-1 rounded-xl border border-[#d8d1c5] text-sm text-[#514c43] disabled:opacity-50"
-              >
-                끄기
-              </button>
-            </>
-          )}
-        </div>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-[15px] font-bold text-[#171512]">
+          {on ? <Bell className="h-4 w-4 text-[#8f6f43]" aria-hidden="true" /> : <BellOff className="h-4 w-4 text-[#8b8276]" aria-hidden="true" />}
+          {name}
+        </p>
+        {canSwitch && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label={name}
+            onClick={() => void (on ? turnOff() : turnOn())}
+            disabled={busy}
+            className="-mr-1 flex h-11 shrink-0 items-center gap-2 px-1 disabled:opacity-50"
+          >
+            <span className="text-xs text-[#625d54]" aria-hidden="true">
+              {on ? '켜짐' : '꺼짐'}
+            </span>
+            <span className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors ${on ? 'bg-[#171512]' : 'bg-[#a89f91]'}`} aria-hidden="true">
+              <span className={`h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${on ? 'translate-x-5' : ''}`} />
+            </span>
+          </button>
+        )}
+      </div>
+      <p className="text-sm text-[#625d54]">{state ? pushPanelText(topic, state, lost) : '알림 상태를 확인하는 중…'}</p>
+      {on && (
+        <button
+          type="button"
+          onClick={() => void sendTest()}
+          disabled={busy}
+          className="mt-2 h-10 w-full rounded-xl border border-[#d8d1c5] text-sm! font-semibold! text-[#171512] disabled:opacity-50"
+        >
+          시험 알림 보내기
+        </button>
       )}
       {message && (
         <p className={`mt-2 text-xs ${message.tone === 'ok' ? 'text-[#24502d]' : 'text-[#8a1f17]'}`} role={message.tone === 'error' ? 'alert' : 'status'}>
