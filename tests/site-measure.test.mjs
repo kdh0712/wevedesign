@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+  MEASURE_FLOORS,
   buildMeasureDxf,
   emptyMeasurePlan,
   isMeasureSiteId,
@@ -193,4 +195,38 @@ test('a ceiling and opening numbers still to be measured are kept', () => {
   assert.deepEqual(parsed.plan.rooms[2].todo, ['top', 'ceil']);
   assert.deepEqual(parsed.plan.ops[0].todo, ['w', 'sill']);
   assert.equal('todo' in parsed.plan.ops[1], false);
+});
+
+test('floor finishes and wall colours are kept, and anything else is dropped without refusing the plan', () => {
+  const plan = house();
+  Object.assign(plan.rooms[0], { floor: 'oak', paint: '#A9BDAE', accent: { right: '#3D4C63', top: 'red', middle: '#ffffff' } });
+  Object.assign(plan.rooms[1], { floor: 'marble', paint: 'url(#x)', accent: { left: '' } });
+  Object.assign(plan.rooms[2], { floor: 'none', accent: ['#ffffff'] });
+  const parsed = parseMeasurePlan(plan);
+  assert.equal(parsed.ok, true);
+  const [living, bed, kitchen] = parsed.plan.rooms;
+  assert.equal(living.floor, 'oak');
+  assert.equal(living.paint, '#a9bdae', 'stored in one form');
+  assert.deepEqual(living.accent, { right: '#3d4c63' });
+  for (const key of ['floor', 'paint', 'accent']) assert.equal(key in bed, false, `${key} that is not one of ours is dropped`);
+  assert.equal(kitchen.floor, 'none', 'no pattern is a choice of its own: the name no longer decides');
+  assert.equal('accent' in kitchen, false);
+});
+
+test('finishes change neither the summary nor the CAD file', () => {
+  const plain = parseMeasurePlan(house()).plan;
+  const dressed = house();
+  for (const r of dressed.rooms) Object.assign(r, { floor: 'wood', paint: '#efe4cd', accent: { top: '#3d4c63' } });
+  const plan = parseMeasurePlan(dressed).plan;
+  const meta = { title: '집', dateText: '2026. 12. 28.' };
+  assert.equal(plan.rooms[0].floor, 'wood');
+  assert.deepEqual(summarizeMeasure(plan), summarizeMeasure(plain));
+  assert.equal(buildMeasureDxf(plan, meta), buildMeasureDxf(plain, meta));
+});
+
+test('the editor page offers exactly the floor finishes a save accepts', () => {
+  const page = readFileSync(new URL('../public/manager-weve-7519/m/measure-editor.html', import.meta.url), 'utf8');
+  const block = page.slice(page.indexOf('const FLOORS={'), page.indexOf('// end of FLOORS'));
+  const keys = [...block.matchAll(/^\s*([a-z]+):\['/gm)].map((m) => m[1]);
+  assert.deepEqual([...keys, 'none'].sort(), [...MEASURE_FLOORS].sort());
 });

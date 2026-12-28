@@ -21,7 +21,7 @@ const EDITOR_URL = '/manager-weve-7519/m/measure-editor.html';
 const SAVE_DELAY_MS = 1200;
 
 type EditorWindow = Window & {
-  weveMeasure?: { load: (plan: MeasurePlan, options: { onChange: (plan: MeasurePlan) => void }) => void };
+  weveMeasure?: { load: (plan: MeasurePlan, options: { title: string; onChange: (plan: MeasurePlan) => void }) => void };
 };
 type SaveState = 'saved' | 'waiting' | 'saving' | 'failed' | 'conflict';
 
@@ -48,6 +48,8 @@ export function SiteMeasureEditor({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const planRef = useRef<MeasurePlan>(emptyMeasurePlan());
   const versionRef = useRef(''); // the stored version the current edits build on
+  const titleRef = useRef(siteTitle); // names the pictures saved from the editor
+  titleRef.current = siteTitle;
   const changeRef = useRef(0); // counts changes, so a save knows whether more came while it was on the way
   const savedChangeRef = useRef(0);
   const savingRef = useRef(false);
@@ -152,7 +154,7 @@ export function SiteMeasureEditor({
   useEffect(() => {
     if (!ready || !frameLoads) return;
     const editor = (frameRef.current?.contentWindow as EditorWindow | null)?.weveMeasure;
-    editor?.load(planRef.current, { onChange: (plan) => onChangeRef.current(plan) });
+    editor?.load(planRef.current, { title: titleRef.current, onChange: (plan) => onChangeRef.current(plan) });
   }, [ready, frameLoads, loadKey]);
 
   // Leaving the app or this screen saves what is waiting right away (it also stays on the device until saved).
