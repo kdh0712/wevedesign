@@ -1,30 +1,33 @@
 'use client';
 
-// 홈페이지 관리 > 공사 안내문: staff turn a 계약·시공중 site on for the homepage and tick which of its progress photos the
-// notice opens. Nothing is public until [저장]: progress photos are otherwise for that customer alone.
+// 홈페이지 관리 > 공사 안내문: staff turn a 계약·시공중 site on for the homepage and upload the photos its notice opens.
+// Nothing is public until [저장]. The 일일 보고서 photos stay with the customer and are not offered here.
 // The notice itself is filled from the site and its 공정표 (app/lib/live-sites.ts); the preview is the homepage's own card.
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Loader2 } from 'lucide-react';
-import { LIVE_ROOMS, LIVE_SITE_MAX_PHOTOS, LIVE_WORKS, liveDateText, type LiveGroupBy, type LivePhotoPick, type LiveSite, type LiveSiteChoice } from '../lib/live-sites';
+import { useCallback, useEffect, useState } from 'react';
+import { Check, ImagePlus, Loader2, X } from 'lucide-react';
+import { LIVE_ROOMS, LIVE_SITE_MAX_PHOTOS, LIVE_WORKS, type LiveGroupBy, type LiveSite, type LiveSiteChoice, type LiveSiteUpload } from '../lib/live-sites';
 import { LiveSiteCard } from '../lib/live-sites-view';
+import { jpegFileName, resizeImageFile } from '../lib/resize-image';
 import { LEAVE_UNSAVED_CONFIRM } from '../lib/unsaved-changes';
 import { statusBadgeClass } from './office-ui';
 import { useUnsavedChanges } from './unsaved-changes';
 import { UnsavedChangesMarker } from './unsaved-marker';
 
+/** url: a short-lived address for this screen, '' when the server could not make one */
+type SitePhoto = LiveSiteUpload & { url: string };
+type Choice = Omit<LiveSiteChoice, 'photos'> & { photos: SitePhoto[] };
 type SiteRow = {
   siteId: string;
   title: string;
   status: string;
-  choice: LiveSiteChoice;
+  choice: Choice;
   live: Omit<LiveSite, 'key' | 'photos'> | null;
   problem: string;
 };
-type SitePhoto = Pick<LivePhotoPick, 'updateId' | 'photoId'> & { url: string; date: string; width: number; height: number };
 
 const LIVE_SITES_API = '/api/manager/live-sites';
-const sameChoice = (a: LiveSiteChoice, b: LiveSiteChoice) =>
-  a.on === b.on && a.groupBy === b.groupBy && a.photos.length === b.photos.length && a.photos.every((photo) => b.photos.some((other) => other.photoId === photo.photoId && other.room === photo.room && other.work === photo.work));
+const sameChoice = (a: Choice, b: Choice) =>
+  a.on === b.on && a.groupBy === b.groupBy && a.photos.length === b.photos.length && a.photos.every((photo, index) => photo.id === b.photos[index].id && photo.room === b.photos[index].room && photo.work === b.photos[index].work);
 
 const GROUPINGS: Record<LiveGroupBy, { title: string; choose: string; words: readonly string[] }> = {
   room: { title: '위치별', choose: '위치 고르기', words: LIVE_ROOMS },
@@ -36,23 +39,21 @@ async function answer<T>(response: Response): Promise<T> {
   if (!response.ok || !data) throw new Error(data?.error || '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
   return data;
 }
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : '요청을 처리하지 못했습니다.');
+// fetch throws a TypeError, with the browser's own English words, when the server cannot be reached.
+const messageOf = (error: unknown) =>
+  error instanceof TypeError ? '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.' : error instanceof Error ? error.message : '요청을 처리하지 못했습니다.';
 
 export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Record<string, string>; phone: string }) {
   const [rows, setRows] = useState<SiteRow[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
-  const [draft, setDraft] = useState<LiveSiteChoice>({ on: false, groupBy: 'room', photos: [] });
-  // The photos of the chosen site; null while they load.
-  const [photos, setPhotos] = useState<SitePhoto[] | null>(null);
-  const [photosNote, setPhotosNote] = useState('');
+  const [draft, setDraft] = useState<Choice>({ on: false, groupBy: 'room', photos: [] });
+  const [uploading, setUploading] = useState<{ now: number; total: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
   const selected = rows?.find((row) => row.siteId === selectedId) || null;
-  // A photo whose record was deleted drops out of the draft's count and of what is saved.
-  const picks = useMemo(() => (photos ? draft.photos.filter((pick) => photos.some((photo) => photo.photoId === pick.photoId)) : draft.photos), [draft.photos, photos]);
   const dirty = Boolean(selected) && !sameChoice(draft, selected!.choice);
-  useUnsavedChanges('homepage-live-sites', dirty);
+  useUnsavedChanges('homepage-live-sites', dirty || uploading !== null);
 
   const open = (row: SiteRow) => {
     setSelectedId(row.siteId);
@@ -80,43 +81,38 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!selectedId) return;
-    let current = true;
-    setPhotos(null);
-    setPhotosNote('');
-    fetch(`${LIVE_SITES_API}?siteId=${encodeURIComponent(selectedId)}`, { headers: authHeaders(), cache: 'no-store' })
-      .then((response) => answer<{ photos: SitePhoto[]; photosUnavailable: boolean }>(response))
-      .then((data) => {
-        if (!current) return;
-        setPhotos(data.photos);
-        if (data.photosUnavailable) setPhotosNote('사진을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.');
-      })
-      .catch((error) => {
-        // photos stays null, so a failed load never makes the ticked photos look deleted.
-        if (current) setPhotosNote(messageOf(error));
-      });
-    return () => {
-      current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
-
-  const togglePhoto = (photo: SitePhoto) => {
-    const ticked = picks.some((pick) => pick.photoId === photo.photoId);
-    if (!ticked && picks.length >= LIVE_SITE_MAX_PHOTOS) {
-      setNotice({ tone: 'error', text: `사진은 ${LIVE_SITE_MAX_PHOTOS}장까지 고를 수 있습니다. 다른 사진을 먼저 빼 주세요.` });
-      return;
+  // One after the other: each is shrunk first, and the phone's own file (with its location) never leaves the browser.
+  const upload = async (files: File[]) => {
+    if (!selected || !files.length) return;
+    const chosen = files.slice(0, LIVE_SITE_MAX_PHOTOS - draft.photos.length);
+    const problems = new Set<string>();
+    if (chosen.length < files.length) problems.add(`사진은 ${LIVE_SITE_MAX_PHOTOS}장까지 올릴 수 있어 ${files.length - chosen.length}장은 올리지 않았습니다.`);
+    setNotice(null);
+    for (const [index, file] of chosen.entries()) {
+      setUploading({ now: index + 1, total: chosen.length });
+      try {
+        const { blob, width, height } = await resizeImageFile(file);
+        const form = new FormData();
+        form.set('siteId', selected.siteId);
+        form.set('file', blob, jpegFileName(file.name));
+        form.set('width', String(width));
+        form.set('height', String(height));
+        const { photo } = await answer<{ photo: SitePhoto }>(await fetch(LIVE_SITES_API, { method: 'POST', headers: authHeaders(), body: form }));
+        setDraft((now) => ({ ...now, photos: [...now.photos, photo] }));
+      } catch (error) {
+        problems.add(messageOf(error));
+      }
     }
-    setNotice(null);
-    setDraft((now) => ({
-      ...now,
-      photos: ticked ? picks.filter((pick) => pick.photoId !== photo.photoId) : [...picks, { updateId: photo.updateId, photoId: photo.photoId, room: '', work: '' }],
-    }));
+    setUploading(null);
+    if (problems.size) setNotice({ tone: 'error', text: [...problems].join(' ') });
   };
-  const setGroup = (photoId: string, word: string) => {
+  const removePhoto = (id: string) => {
     setNotice(null);
-    setDraft((now) => ({ ...now, photos: now.photos.map((pick) => (pick.photoId === photoId ? { ...pick, [now.groupBy]: word } : pick)) }));
+    setDraft((now) => ({ ...now, photos: now.photos.filter((photo) => photo.id !== id) }));
+  };
+  const setGroup = (id: string, word: string) => {
+    setNotice(null);
+    setDraft((now) => ({ ...now, photos: now.photos.map((photo) => (photo.id === id ? { ...photo, [now.groupBy]: word } : photo)) }));
   };
 
   const save = async () => {
@@ -128,7 +124,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
         await fetch(LIVE_SITES_API, {
           method: 'PUT',
           headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-          body: JSON.stringify({ siteId: selected.siteId, on: draft.on, groupBy: draft.groupBy, photos: picks }),
+          body: JSON.stringify({ siteId: selected.siteId, on: draft.on, groupBy: draft.groupBy, photos: draft.photos }),
         }),
       );
       setRows((now) => (now || []).map((row) => (row.siteId === site.siteId ? site : row)));
@@ -141,14 +137,15 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
     }
   };
 
-  // The card as the homepage will draw it: newest day first, like the public list.
+  // The card as the homepage will draw it.
   const preview: LiveSite | null = selected?.live
     ? {
         ...selected.live,
         key: 'preview',
-        photos: (photos || []).filter((photo) => picks.some((pick) => pick.photoId === photo.photoId)).map(({ photoId, date, width, height }) => ({ id: photoId, date, width, height, group: '' })),
+        photos: draft.photos.map(({ id, width, height }) => ({ id, width, height, group: '' })),
       }
     : null;
+  const uploadOff = saving || uploading !== null || draft.photos.length >= LIVE_SITE_MAX_PHOTOS;
   const onCount = rows?.filter((row) => row.choice.on && row.live).length || 0;
 
   return (
@@ -179,6 +176,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                   <button
                     type="button"
                     aria-current={row.siteId === selectedId || undefined}
+                    disabled={uploading !== null}
                     onClick={() => {
                       if (row.siteId === selectedId || (dirty && !window.confirm(LEAVE_UNSAVED_CONFIRM))) return;
                       open(row);
@@ -232,11 +230,33 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h4 className="text-sm font-semibold text-[#4d5d66]">
-                    보여 줄 진행 사진 {picks.length}장 <span className="font-normal text-[#60717d]">(최대 {LIVE_SITE_MAX_PHOTOS}장)</span>
-                  </h4>
-                  <p className="mb-3 mt-1 text-sm leading-6 text-[#60717d]">고른 사진은 누구나 볼 수 있습니다. 고객 얼굴, 짐, 주소나 동·호수가 찍힌 사진은 고르지 마세요.</p>
-                  {picks.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h4 className="text-sm font-semibold text-[#4d5d66]">
+                      현장 사진 {draft.photos.length}장 <span className="font-normal text-[#60717d]">(최대 {LIVE_SITE_MAX_PHOTOS}장)</span>
+                    </h4>
+                    <label
+                      className={`relative inline-flex min-h-11 items-center gap-2 rounded-md bg-[#171512] px-4 text-sm font-semibold text-white focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#171512] ${uploadOff ? 'opacity-60' : 'cursor-pointer hover:bg-[#33302a]'}`}
+                    >
+                      {uploading ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+                      <span aria-live="polite">{uploading ? `올리는 중 ${uploading.now} / ${uploading.total}` : '사진 올리기'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        disabled={uploadOff}
+                        onChange={(event) => {
+                          const files = [...(event.target.files || [])];
+                          event.target.value = '';
+                          void upload(files);
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  <p className="mb-3 mt-1 text-sm leading-6 text-[#60717d]">
+                    올린 사진은 누구나 볼 수 있습니다. 고객 얼굴, 짐, 주소나 동·호수가 찍힌 사진은 올리지 마세요. 뺀 사진은 저장할 때 완전히 지워집니다.
+                  </p>
+                  {draft.photos.length > 0 && (
                     <fieldset className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                       <legend className="float-left mr-4 font-semibold text-[#4d5d66]">홈페이지에서 사진 나누기</legend>
                       {(['room', 'work'] as const).map((groupBy) => (
@@ -258,50 +278,37 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                       ))}
                     </fieldset>
                   )}
-                  {photosNote && <p className="rounded-md bg-[#fbe9df] px-3 py-2 text-sm text-[#9c3f1c]">{photosNote}</p>}
-                  {photos === null && !photosNote && (
-                    <p className="flex items-center gap-2 py-6 text-sm text-[#60717d]">
-                      <Loader2 size={18} className="animate-spin" />
-                      사진을 불러오는 중입니다.
-                    </p>
-                  )}
-                  {photos?.length === 0 && <p className="rounded-md bg-white px-3 py-6 text-center text-sm text-[#60717d]">이 현장에 올린 진행 사진이 없습니다. 업무 현황의 일일 보고서에서 올리면 여기서 고를 수 있습니다.</p>}
-                  {photos && photos.length > 0 && !photosNote && (
+                  {draft.photos.some((photo) => !photo.url) && <p className="mb-3 rounded-md bg-[#fbe9df] px-3 py-2 text-sm text-[#9c3f1c]">사진을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>}
+                  {draft.photos.length === 0 ? (
+                    <p className="rounded-md bg-white px-3 py-8 text-center text-sm leading-6 text-[#60717d]">아직 올린 사진이 없습니다. 사진을 올리면 홈페이지에서 안내문을 눌러 볼 수 있습니다.</p>
+                  ) : (
                     <ul className="grid max-h-[560px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 2xl:grid-cols-4">
-                      {photos.map((photo) => {
-                        const pick = picks.find((item) => item.photoId === photo.photoId);
-                        const ticked = Boolean(pick);
-                        return (
-                          <li key={photo.photoId}>
+                      {draft.photos.map((photo, index) => (
+                        <li key={photo.id}>
+                          <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-[#dfe6ea]">
+                            {photo.url && <img src={photo.url} alt={`현장 사진 ${index + 1}`} loading="lazy" className="h-full w-full object-cover" />}
                             <button
                               type="button"
-                              aria-pressed={ticked}
-                              aria-label={`${liveDateText(photo.date)} 사진 ${ticked ? '빼기' : '고르기'}`}
-                              onClick={() => togglePhoto(photo)}
-                              className={`relative block aspect-[4/3] w-full overflow-hidden rounded-md bg-[#dfe6ea] outline-offset-2 ${ticked ? 'ring-[3px] ring-inset ring-[#171512]' : ''}`}
+                              onClick={() => removePhoto(photo.id)}
+                              aria-label={`현장 사진 ${index + 1} 빼기`}
+                              className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white transition hover:bg-black"
                             >
-                              <img src={photo.url} alt="" loading="lazy" className={`h-full w-full object-cover ${ticked ? 'p-[3px]' : ''}`} />
-                              <span className="absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 text-xs text-white">{liveDateText(photo.date)}</span>
-                              <span className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded border-2 ${ticked ? 'border-[#171512] bg-[#171512] text-white' : 'border-white bg-black/25 text-transparent'}`}>
-                                <Check size={16} strokeWidth={3} />
-                              </span>
+                              <X size={18} />
                             </button>
-                            {pick && (
-                              <select
-                                value={pick[draft.groupBy]}
-                                onChange={(event) => setGroup(photo.photoId, event.target.value)}
-                                aria-label={`${liveDateText(photo.date)} 사진 ${GROUPINGS[draft.groupBy].choose}`}
-                                className="mt-1.5 h-10 w-full rounded-md border border-[#c5d0d6] bg-white px-2 text-sm"
-                              >
-                                <option value="">{GROUPINGS[draft.groupBy].choose}</option>
-                                {GROUPINGS[draft.groupBy].words.map((word) => (
-                                  <option key={word}>{word}</option>
-                                ))}
-                              </select>
-                            )}
-                          </li>
-                        );
-                      })}
+                          </div>
+                          <select
+                            value={photo[draft.groupBy]}
+                            onChange={(event) => setGroup(photo.id, event.target.value)}
+                            aria-label={`현장 사진 ${index + 1} ${GROUPINGS[draft.groupBy].choose}`}
+                            className="mt-1.5 h-10 w-full rounded-md border border-[#c5d0d6] bg-white px-2 text-sm"
+                          >
+                            <option value="">{GROUPINGS[draft.groupBy].choose}</option>
+                            {GROUPINGS[draft.groupBy].words.map((word) => (
+                              <option key={word}>{word}</option>
+                            ))}
+                          </select>
+                        </li>
+                      ))}
                     </ul>
                   )}
                 </div>
@@ -311,13 +318,13 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                 <button
                   type="button"
                   onClick={() => void save()}
-                  disabled={saving || !dirty}
+                  disabled={saving || uploading !== null || !dirty}
                   className="inline-flex items-center justify-center gap-2 rounded-md bg-[#38bcd4] px-5 py-3 font-semibold text-white disabled:opacity-60"
                 >
                   {saving ? <Loader2 className="animate-spin" size={18} /> : <Check size={18} />}
                   공사 안내문 저장
                 </button>
-                {dirty && <UnsavedChangesMarker onDiscard={() => setDraft(selected.choice)} disabled={saving} />}
+                {dirty && <UnsavedChangesMarker onDiscard={() => setDraft(selected.choice)} disabled={saving || uploading !== null} />}
                 {notice && (
                   <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`text-sm font-semibold ${notice.tone === 'error' ? 'text-[#9c3f1c]' : 'text-[#277a46]'}`}>
                     {notice.text}

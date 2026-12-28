@@ -9,7 +9,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   countLiveSites,
   liveCountText,
-  liveDateText,
   livePeriodText,
   livePhotoSrc,
   livePlaceText,
@@ -180,12 +179,6 @@ function withTransition(update: () => void): Promise<unknown> {
   return document.startViewTransition(update).finished;
 }
 
-const boardTitle = (sites: readonly LiveSite[]) => {
-  const { working, upcoming } = countLiveSites(sites);
-  if (working) return '지금 공사 안내문이 붙어 있는 현장';
-  return upcoming ? '곧 공사 안내문이 붙을 현장' : '최근 공사를 마친 현장';
-};
-
 export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; phone: string }) {
   const rowRef = useRef<HTMLUListElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -222,7 +215,7 @@ export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; p
     <section id="live-sites" className="scroll-mt-16 bg-[#d8d5cf] px-4 pb-5 pt-10 md:px-8 md:pb-8 md:pt-14">
       <div className={`mx-auto max-w-7xl ${beside ? 'lg:flex lg:items-center lg:justify-between lg:gap-12' : ''}`}>
         <div>
-          <h2 className="text-3xl font-semibold leading-tight text-[#171512] text-balance md:text-[44px]">{boardTitle(sites)}</h2>
+          <h2 className="text-3xl font-semibold leading-tight text-[#171512] text-balance md:text-[44px]">공사 진행 현황</h2>
           <p className="mt-3 text-base leading-7 text-[#4a453c] md:text-lg md:leading-8">
             {liveCountText(sites)}입니다.
           </p>

@@ -1,8 +1,8 @@
-// GET /api/live-sites/photo/<id>?w=640|1600 : one photo of the homepage's 공사 안내문. Progress photos live in a private
-// bucket; only the ones staff ticked for a site that is on are served here, and never the stored file itself: the picture is
-// drawn again without its metadata, because a phone photo can carry the GPS position of the customer's home.
+// GET /api/live-sites/photo/<id>?w=640|1600 : one photo of the homepage's 공사 안내문. The photos live in a private
+// bucket; only those of a site that is on are served here, and never the stored file itself: the picture is drawn again
+// without its metadata, because a phone photo can carry the GPS position of the customer's home.
 import sharp from 'sharp';
-import { signProgressPhotoUrls } from '../../../manager/_progress-photo-storage';
+import { signLiveSitePhotos } from '../../../manager/_progress-photo-storage';
 import { findLiveSitePhoto } from '../../_data';
 
 export const runtime = 'nodejs';
@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const photo = await findLiveSitePhoto(id);
     if (!photo) return notFound();
-    const [signed] = await signProgressPhotoUrls([photo]);
+    const [signed] = await signLiveSitePhotos([photo]);
     const stored = await fetch(signed.url, { cache: 'no-store' });
     if (!stored.ok) return notFound();
     // rotate() turns the picture the way its metadata says before that metadata is dropped.
