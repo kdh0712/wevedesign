@@ -32,6 +32,22 @@ test('a tall piece does not go in front of the window, a low one may', () => {
   assert.ok(b > Y0 + 1 || c <= 2000 + 5 || a >= 4000 - 5);
 });
 
+// A small room of w x d with its top left corner at 0,0.
+const small = (w, d, ops = []) => ({ ceil: 2300, rects: [[0, 0, w, d]], walls: [{ sd: 'top', a0: 0, a1: w, c: 0 }, { sd: 'right', a0: 0, a1: d, c: w }, { sd: 'bottom', a0: 0, a1: w, c: d }, { sd: 'left', a0: 0, a1: d, c: 0 }], ops });
+
+test('a cupboard wider than every wall is made to fit; a bed keeps its size', () => {
+  const room = small(1650, 1180), closet = put('closet', [], room), [a, b, c, d] = F.boxOf(closet);
+  assert.equal(closet.w, 1650);
+  assert.ok(a >= 0 && b >= 0 && c <= 1650 && d <= 1180, 'it stays in its room');
+  assert.equal(put('bedking', [], room).w, F.infoOf('bedking').size[0]);
+});
+
+test('in a hall with doors on both sides the shoe cupboard still stands at a wall, not before a door', () => {
+  const room = small(1550, 2000, [{ sd: 'left', a0: 300, a1: 1700, c: 0, t: 'open', sill: 0, h: 2100 }, { sd: 'right', a0: 500, a1: 1450, c: 1550, t: 'door', sill: 0, h: 2100 }]);
+  const it = put('shoes', [], room), [, b, , d] = F.boxOf(it);
+  assert.ok(Math.abs(b) <= 1 || Math.abs(d - 2000) <= 1, `at ${F.boxOf(it)}`);
+});
+
 test('pieces do not land on top of each other', () => {
   const all = [];
   for (const t of ['sofa3', 'tvstand', 'coffee', 'plant', 'lamp', 'bookshelf']) put(t, all);

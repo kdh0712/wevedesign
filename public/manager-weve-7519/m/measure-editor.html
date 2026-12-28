@@ -577,7 +577,7 @@ function renderChip(){
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
   if(view==='walk')h=W3.moved?'':`왼쪽 아래 <b>조작판</b>을 밀면 걷고, 화면을 끌면 둘러봐요.${matchMedia('(pointer:fine)').matches?' 키보드 방향키도 돼요.':''}`;
-  if(view==='furn'){const i=item(selI),n=i&&FN.infoOf(i.t).name,q=homeRoom();h=G&&G.mode==='item'&&G.on?`<b>${n}</b> 옮기는 중 · 벽이나 옆 가구에 가까이 대면 붙어요`:editI?'':i?`<b>${n}</b> · 끌어서 옮기고, 누르면 돌리기·크기·색을 바꿔요.`:q?`<b>${esc(q.name||'이름 없는 공간')}</b>에 놓아요 · 아래에서 가구를 누르세요. 다른 공간을 누르면 바뀌어요.`:''}
+  if(view==='furn'){const i=item(selI),n=i&&FN.infoOf(i.t).name,q=homeRoom();h=G&&G.mode==='item'&&G.on?`<b>${n}</b> 옮기는 중 · 벽이나 옆 가구에 가까이 대면 붙어요`:editI?'':i?`<b>${n}</b> · 끌어서 옮기고, 누르면 돌리기·크기·색을 바꿔요.`:q?`<b>${esc(q.name||'이름 없는 공간')}</b>에 놓을 가구를 누르세요.`:''}
   el.hidden=!h||!(view==='plan'||view==='walk'||view==='furn');el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
 }
 // The house with its walls, in mm.
@@ -591,7 +591,8 @@ function fitIn(cw,ch){
   const {x0,y0,x1,y1}=bounds(),m=900,bw=x1-x0+2*m,bh=y1-y0+2*m,s=Math.min(cw/bw,ch/bh);
   return {s,tx:(cw-bw*s)/2-(x0-m)*s,ty:(ch-bh*s)/2-(y0-m)*s};
 }
-function fit(){const svg=$('plan');V=fitIn(svg.clientWidth||600,svg.clientHeight||400)}
+// In the furniture view the plan starts below the line that says what to do.
+function fit(){const svg=$('plan'),top=view==='furn'?40:0;V=fitIn(svg.clientWidth||600,(svg.clientHeight||400)-top);V.ty+=top}
 // Spaces the given space now shares a wall with, with the side and the shared stretch.
 function touching(r){const out=[];for(const sd of SIDES)for(const n of neighbours(r,sd))if(!out.some(x=>x.b===n.b))out.push({...n,sd});return out}
 function snapRoom(r){
@@ -761,7 +762,9 @@ $('plan').addEventListener('pointermove',e=>{
   if(G.mode==='place'){ghostAt(p);renderPlan();return}
   if(G.mode==='item'){const i=item(G.id);if(!i||(!G.on&&!far))return;if(!G.on){snap();G.on=true;if(selI!==i.id)editI=false;selI=i.id}
     const x=G.x0+dx/V.s,y=G.y0+dy/V.s,r=roomAt(x,y)||G.r;if(r&&(r!==G.r||!G.space)){G.r=r;G.space=spaceOf(r)}
-    FN.moveTo(i,x,y,G.space||null,[...items().filter(q=>q!==i),...G.space?G.space.blocks:[]],clamp(10/V.s,40,200));renderPlan();return}
+    FN.moveTo(i,x,y,G.space||null,[...items().filter(q=>q!==i),...G.space?G.space.blocks:[]],clamp(10/V.s,40,200));
+    // only this piece is drawn again, so it keeps up with the finger
+    const el=$('plan').querySelector(`[data-item="${CSS.escape(i.id)}"]`);if(el&&selI===i.id&&G.drawn)el.setAttribute('transform',FN.place(i));else{G.drawn=true;renderPlan()}return}
   if(G.mode==='wedge'){if(!G.started){if(!far)return;snap();G.started=true;G.base=JSON.stringify(S);G.ok=G.base}
     const hz=G.e.sd==='top'||G.e.sd==='bottom',raw=(hz?dy:dx)/V.s;let d=Math.round(raw/10)*10;
     const al=alignWall(G,raw);if(al){d=al.d;if(!G.guide||G.guide.key!==al.key)navigator.vibrate?.(10)}G.guide=al;
@@ -847,10 +850,10 @@ function addItem(t,like){
   snap();items().push(i);selI=i.id;editI=false;homeI=r.id;renderAll();reveal();
 }
 function itemAct(d){
-  const i=item(selI),n=FN.infoOf(i.t).name;
+  const i=item(selI);
   if(d.itemdup){addItem(i.t,i);return}
   if(d.itemclose){selI=null;editI=false;renderAll();return}
-  if(d.itemdel){snap();S.items=items().filter(q=>q!==i);selI=null;editI=false;renderAll();toast(`${n} 지움`);return}
+  if(d.itemdel){snap();S.items=items().filter(q=>q!==i);selI=null;editI=false;renderAll();return}
   step1(()=>{
     if(d.itemturn){i.rot=(i.rot+ +d.itemturn+360)%360;settleItem(i)}
     if(d.itemflip){if(i.flip)delete i.flip;else i.flip=true}
@@ -859,8 +862,8 @@ function itemAct(d){
 }
 // Bring the chosen piece into view when the bar below covers it.
 function reveal(){
-  const i=item(selI),svg=$('plan');if(!i||view!=='furn')return;const b=FN.boxOf(i),m=16,go=(lo,hi,size,from)=>lo<from?from-lo:hi>size-m?Math.max(from-lo,size-m-hi):0;
-  V.tx+=go(b[0]*V.s+V.tx,b[2]*V.s+V.tx,svg.clientWidth,m);V.ty+=go(b[1]*V.s+V.ty,b[3]*V.s+V.ty,svg.clientHeight,m+44);renderPlan();
+  const i=item(selI),svg=$('plan');if(!i||view!=='furn')return;const b=FN.boxOf(i),m=16,go=(lo,hi,from,to)=>lo<from?from-lo:hi>to?Math.max(from-lo,to-hi):0;// clear of the hint above and the buttons below
+  V.tx+=go(b[0]*V.s+V.tx,b[2]*V.s+V.tx,m,svg.clientWidth-m);V.ty+=go(b[1]*V.s+V.ty,b[3]*V.s+V.ty,m+(editI?0:44),svg.clientHeight-m-52);renderPlan();
 }
 const THUMB={};let thumbing=false;
 const thumb=t=>{if(THUMB[t])return `<img class="th" src="${THUMB[t]}" alt="" draggable="false">`;const i=FN.make(t),m=Math.max(i.w,i.d*4/3)*1.12;return `<svg class="th" viewBox="${-m/2} ${-m*3/8} ${m} ${m*3/4}" aria-hidden="true"><g transform="${FN.place(i)}">${FN.symbol(i,m/84)}</g></svg>`};

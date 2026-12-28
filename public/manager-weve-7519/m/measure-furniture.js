@@ -271,13 +271,17 @@
   function findPlace(it, space, others) {
     const me = infoOf(it.t), mine = others.filter((o) => inside(space, o.x, o.y)).reverse(), of = (keys) => mine.filter((o) => (keys || []).includes(o.t));
     if (me.y + it.h > space.ceil - 20) it.h = Math.max(200, space.ceil - 20 - me.y);
-    const doors = space.ops.filter((o) => o.t !== 'win').map((o) => (o.sd === 'top' ? [o.a0, o.c, o.a1, o.c + 600] : o.sd === 'bottom' ? [o.a0, o.c - 600, o.a1, o.c] : o.sd === 'left' ? [o.c, o.a0, o.c + 600, o.a1] : [o.c - 600, o.a0, o.c, o.a1]));
+    // Cupboards are made to measure: never wider than the longest wall.
+    if (me.corner && !me.free) it.w = Math.min(it.w, Math.max(300, Math.floor(Math.max(...space.walls.map((w) => w.a1 - w.a0)))));
+    let room = 600; // kept free in front of a door
+    const before = (o) => (o.sd === 'top' ? [o.a0, o.c, o.a1, o.c + room] : o.sd === 'bottom' ? [o.a0, o.c - room, o.a1, o.c] : o.sd === 'left' ? [o.c, o.a0, o.c + room, o.a1] : [o.c - room, o.a0, o.c, o.a1]);
+    const doors = space.ops.filter((o) => o.t !== 'win');
     const fits = (p, skip) => {
       const b = boxOf(p), was = [p.x, p.y];
       settle(p, space);
       const moved = Math.hypot(p.x - was[0], p.y - was[1]); [p.x, p.y] = was;
       if (moved > 1 || !inside(space, p.x, p.y) || ![[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].every(([x, y]) => inside(space, clamp(x, Math.min(x, p.x) + 2, Math.max(x, p.x) - 2), clamp(y, Math.min(y, p.y) + 2, Math.max(y, p.y) - 2)))) return false;
-      if (!me.soft && doors.some((q) => b[0] < q[2] - 5 && b[2] > q[0] + 5 && b[1] < q[3] - 5 && b[3] > q[1] + 5)) return false;
+      if (!me.soft && doors.map(before).some((q) => b[0] < q[2] - 5 && b[2] > q[0] + 5 && b[1] < q[3] - 5 && b[3] > q[1] + 5)) return false;
       if (!me.soft && space.ops.some((o) => { // not in front of a window it would cover
         if (o.t !== 'win' || me.y + it.h <= o.sill + 50 || me.y >= o.sill + o.h) return false;
         const h = flat(o.sd), touch = near(o.sd === 'top' ? b[1] : o.sd === 'bottom' ? b[3] : o.sd === 'left' ? b[0] : b[2], o.c);
@@ -296,7 +300,9 @@
     if (me.seat) for (const o of of(me.seat)) for (const [sx, sz, r] of seatsOf(o, it)) { const [x, y] = spin(o, sx, sz); if (go(x, y, o.rot + r, o)) return it; }
     for (const o of of(me.front)) for (const gap of [me.soft ? -250 : 350, 200]) { const [x, y] = spin(o, 0, (o.d + it.d) / 2 + gap); if (go(x, y, o.rot)) return it; }
     for (const o of of(me.beside)) for (const k of [1, -1]) { const [x, y] = spin(o, k * (o.w + it.w) / 2, (it.d - o.d) / 2); if (go(x, y, o.rot)) return it; }
-    if (!me.free) for (const strict of [true, false]) for (const w of [...space.walls].sort((a, b) => span(b) - span(a))) {
+    // Along a wall: first one without a window or door, then any, in a tight hall also close beside a door.
+    if (!me.free) for (const [strict, depth] of [[true, 600], [false, 600], [false, 50]]) for (const w of [...space.walls].sort((a, b) => span(b) - span(a))) {
+      room = depth;
       const lo = w.a0 + it.w / 2, hi = w.a1 - it.w / 2, spots = [];
       if (hi < lo) continue;
       for (let a = lo; a < hi; a += 100) spots.push(a);
@@ -308,6 +314,7 @@
       if (strict && !me.soft && space.ops.some((o) => o.sd === w.sd && near(o.c, w.c) && (o.t !== 'win' || me.wall || me.y + it.h > 1200))) continue;
       for (const a of spots.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))) { const p = against({ ...it }, w, a); if (go(p.x, p.y, p.rot)) return it; }
     }
+    room = 600;
     const [a, b, c, d] = space.rects.reduce((p, q) => ((q[2] - q[0]) * (q[3] - q[1]) > (p[2] - p[0]) * (p[3] - p[1]) ? q : p)), cx = (a + c) / 2, cy = (b + d) / 2;
     for (const rot of [0, 90]) for (let r = 0; r <= 5000; r += 200) for (let k = 0; k < (r ? 16 : 1); k++) if (go(cx + r * Math.cos((k * Math.PI) / 8), cy + r * Math.sin((k * Math.PI) / 8), rot)) return it;
     it.x = cx; it.y = cy; // a full room: in the middle, to be moved by hand
