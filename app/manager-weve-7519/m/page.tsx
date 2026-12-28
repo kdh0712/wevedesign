@@ -584,6 +584,9 @@ export default function StaffAppPage() {
       >
         <span className="flex h-12 items-center text-sm font-bold tracking-wide text-[#8f6f43]">WEVE Staff</span>
         <div className="relative flex items-center">
+          <button type="button" onClick={() => setMenuOpen((open) => !open)} className="flex h-10 items-center gap-1 rounded-full px-3 text-sm text-[#514c43]" aria-expanded={menuOpen}>
+            {user?.name}
+          </button>
           {alertTopics.length > 0 && (
             <button
               type="button"
@@ -592,14 +595,11 @@ export default function StaffAppPage() {
                 setSettingsOpen(true);
               }}
               aria-label="설정"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[#514c43] active:bg-[#f1ebe0]"
+              className="-mr-3 flex h-11 w-11 items-center justify-center rounded-full text-[#514c43] active:bg-[#f1ebe0]"
             >
               <Settings className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
-          <button type="button" onClick={() => setMenuOpen((open) => !open)} className="flex h-10 items-center gap-1 rounded-full px-3 text-sm text-[#514c43]" aria-expanded={menuOpen}>
-            {user?.name}
-          </button>
           {menuOpen && (
             <div className="absolute right-0 top-11 w-40 overflow-hidden rounded-xl border border-[#eadfcd] bg-white text-sm shadow-lg">
               <button type="button" onClick={() => { setMenuOpen(false); void loadOverview(); }} className="flex h-11 w-full items-center gap-2 px-4 text-left">
