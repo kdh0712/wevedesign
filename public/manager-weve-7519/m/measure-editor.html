@@ -111,6 +111,18 @@ button.icon{width:44px;padding:0;display:grid;place-items:center}
 .coach[hidden]{display:none}.coach .card{max-width:380px;box-shadow:0 8px 24px rgba(20,18,15,.22)}
 input.bad{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
 .ctl button.sq{width:40px;padding:0;justify-content:center}
+.fin{display:flex;align-items:center;gap:8px;text-align:left;padding:0 12px;font-size:15px}.fin span{flex:1;color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fin::after{content:'›';color:var(--mut);font-size:18px}
+.sw{display:block;width:44px;height:26px;border-radius:6px;border:1px solid var(--line);background:var(--soft);flex:none}.dot{display:block;width:26px;height:26px;border-radius:50%;border:1px solid var(--edge);flex:none}
+.fls{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.fls button{display:grid;gap:4px;padding:5px;font-size:13px;font-weight:600;line-height:1.25}.fls .sw{width:100%;height:36px}
+.pts{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:6px}.pts button,.pts .own{min-height:44px;padding:0;display:grid;place-items:center}.pts .own{position:relative;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;font-weight:600;gap:0;cursor:pointer}.pts .own input{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;opacity:0;cursor:pointer}.pts .own.on .dot{width:20px;height:20px}.pts .own:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.fls button[aria-pressed=true],.pts button[aria-pressed=true],.pts .own.on{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+@media(max-width:620px){.fls,.pts{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -10px 0 -14px;padding:2px 10px 2px 14px}.fls button{flex:none;width:92px}.pts button,.pts .own{flex:none;width:48px}}
+@media(max-width:420px){.bar .seg button{min-width:50px;padding:0 8px;font-size:15px}}
+body.show main{max-width:none;height:100vh;height:100dvh;padding-bottom:12px;grid-template:minmax(0,1fr)/minmax(0,1fr);align-items:stretch}body.show .stage{height:100%;grid-template-rows:auto minmax(0,1fr) auto}body.show figure,body.show #plan,body.show #three{height:100%}
+body.show .side,body.show .wide,body.show footer,body.show .ctl-l,body.show .ctl-t,body.show .coach,body.walk .ctl{display:none}
+.tools.looks{display:flex;gap:8px;align-items:center}.looks .hint{flex:1}.looks #savepic{flex:none;padding:0 16px}.places{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:2px}.places button{flex:none;padding:0 14px;font-weight:600}.places button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pad{position:absolute;left:14px;bottom:14px;width:112px;height:112px;border-radius:50%;background:color-mix(in srgb,var(--panel) 80%,transparent);border:1px solid var(--line);box-shadow:0 2px 10px rgba(20,18,15,.14);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.pad i{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:var(--acc)}
+.cam{position:absolute;right:14px;bottom:14px;width:210px;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px rgba(20,18,15,.14);padding:0 12px}.cam:not([open]){width:auto}.cam summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;font-size:14px;list-style:none}.cam summary::-webkit-details-marker{display:none}.cam label{padding-bottom:6px}.cam input{padding:0;min-height:30px;border:0;background:none;accent-color:var(--acc)}
 .actbar{display:grid;gap:8px;background:var(--panel);border:1px solid var(--acc);border-radius:14px;padding:10px 10px 10px 14px;box-shadow:0 4px 16px rgba(20,18,15,.10)}
 .acthead{display:flex;align-items:center;gap:8px}.acthead>div{flex:1;display:grid}.acthead b{font-size:17px}.acthead span{font-size:14px;color:var(--mut)}
 .rotrow{align-items:center;gap:10px}.rotrow button{display:inline-flex;align-items:center;gap:6px;flex:none}.rotrow .hint{margin:0;flex:1}
@@ -139,13 +151,15 @@ svg .tap{cursor:pointer}
 <main>
   <section class="stage">
     <div class="bar">
-      <div class="seg" role="group" aria-label="보기 방식"><button data-v="plan">평면</button><button data-v="3d">3D</button></div>
+      <div class="seg" role="group" aria-label="보기 방식"><button data-v="plan">그리기</button><button data-v="clean">도면</button><button data-v="3d">3D</button><button data-v="walk">걸어 보기</button></div>
       <span class="sp"></span>
       <button class="help" id="help" aria-label="사용 방법 보기" title="사용 방법"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4"/><path d="M12 17.6h.01"/></svg></button>
     </div>
     <figure><svg id="plan" role="img" aria-label="집 평면도"></svg><div id="three" hidden></div><div class="chip" id="chip" hidden></div><div class="coach" id="coach" hidden><div class="card"><p class="ctip" id="ctip"></p><div class="row"><span class="hint" id="cnum"></span><button class="quiet" id="coachskip">닫기</button><button class="main" id="coachok">다음</button></div></div></div>
       <div class="ctl ctl-t"><button id="editmode" hidden aria-pressed="false"></button></div><div class="ctl ctl-l"><button id="undo" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>되돌리기</span></button><button id="lock"></button></div>
       <div class="ctl"><button class="sq" id="zout" aria-label="축소"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="sq" id="zin" aria-label="확대"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="sq" id="fit" aria-label="전체 보기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+      <div class="pad" id="pad" aria-label="걷기 조작판: 위아래는 앞뒤로 걷기, 좌우는 돌기" hidden><i></i></div>
+      <details class="cam" id="cam" hidden><summary>보기 조절</summary><label><span>눈높이 <b id="eyev"></b></span><input type="range" id="eye" min="1000" max="1900" step="50"></label><label><span>보이는 넓이 <b id="fovv"></b></span><input type="range" id="fov" min="40" max="90" step="1"></label></details>
     </figure>
     <div class="tools" id="tools"></div>
   </section>
@@ -173,6 +187,29 @@ const TYPE={door:'문',win:'창',pass:'통로'},PFX={door:'D',win:'W',pass:'P'};
 const COL={door:'var(--acc)',win:'var(--win)',pass:'var(--pass)'};
 const DEF={door:{w:900,h:2100,sill:0},win:{w:1500,h:1200,sill:900},pass:{w:1200,h:2100,sill:0}};
 const PRESET=['거실','안방','작은방','주방','욕실','현관','드레스룸','다용도실','발코니'];
+// ---------- floor finishes and wall colours (looks only: sizes, areas and the CAD file never depend on them) ----------
+const planks=(cols,line)=>cols.map((c,i)=>{const y=i*150,o=[0,700,300,1000][i%4];return `<rect y="${y}" width="1400" height="150" fill="${c[0]}"/><rect x="${o}" y="${y}" width="${1400-o}" height="150" fill="${c[1]}"/>`
+  +[40,85,120].map(k=>`<path d="M${(k*7+i*190)%600} ${y+k}h${420+k*2}" stroke="${line}" stroke-width="7" opacity=".22"/>`).join('')+`<path d="M0 ${y+150}H1400M${o} ${y}v150" stroke="${line}" stroke-width="9" opacity=".6"/>`}).join('');
+const tiles=(n,a,b,line,lw)=>`<rect width="${2*n}" height="${2*n}" fill="${a}"/><path d="M0 0h${n}v${n}h-${n}zM${n} ${n}h${n}v${n}h-${n}z" fill="${b}"/><path d="M0 0H${2*n}M0 ${n}H${2*n}M0 0V${2*n}M${n} 0V${2*n}" stroke="${line}" stroke-width="${lw}"/>`;
+// key:[name, width and height of one repeat in mm, its drawing]. The keys are MEASURE_FLOORS in app/lib/site-measure.ts.
+const FLOORS={
+  oak:['밝은 마루',1400,600,planks([['#e3d0ae','#dcc7a2'],['#d9c39c','#e5d4b4'],['#e0ccaa','#d8c199'],['#e6d5b6','#dfcba7']],'#a98d62')],
+  wood:['진한 마루',1400,600,planks([['#b98650','#ad7a45'],['#a97440','#bd8c57'],['#b5814b','#a5713e'],['#c08f5a','#b07d48']],'#6d4722')],
+  porcelain:['큰 타일',1200,1200,tiles(600,'#dedddb','#e4e3e1','#b3b1ad',12)],
+  bath:['욕실 타일',600,600,tiles(300,'#b9c2c7','#c1c9cd','#8d989e',12)],
+  balcony:['발코니 타일',400,400,tiles(200,'#e9e6df','#e4e0d8','#bdb7ab',10)],
+};// end of FLOORS
+// The finish of a space: the one chosen by hand, or the usual one for its name ('' = none).
+function floorOf(r){
+  if(r.floor)return r.floor==='none'?'':r.floor;const n=r.name||'';
+  return /욕실|화장실|샤워/.test(n)?'bath':/발코니|베란다|테라스|다용도|보일러|실외기|세탁/.test(n)?'balcony':/현관|창고|팬트리|신발/.test(n)?'porcelain':/거실|주방|부엌|복도|식당/.test(n)?'oak':/방|침실|드레스|서재/.test(n)?'wood':'';
+}
+const floorDefs=()=>Object.keys(FLOORS).filter(k=>styleUI||S.rooms.some(r=>floorOf(r)===k)).map(k=>`<pattern id="fl-${k}" width="${FLOORS[k][1]}" height="${FLOORS[k][2]}" patternUnits="userSpaceOnUse">${FLOORS[k][3]}</pattern>`).join('');
+const WHITE='#f6f3ec';
+const PAINTS=[[WHITE,'흰색'],['#efe4cd','아이보리'],['#dccbb0','베이지'],['#c9c1b4','그레이지'],['#b4b7b8','회색'],['#a9bdae','연녹색'],['#a9bccb','연파랑'],['#e3bfab','살구색'],['#3d4c63','남색'],['#4b4a48','먹색']];
+const isPaint=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/.test(c);
+const paintOf=(r,sd)=>(sd&&r.accent&&r.accent[sd])||r.paint||WHITE;
+const paintName=c=>(PAINTS.find(p=>p[0]===c)||['','직접 고른 색'])[1];
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('ko-KR');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -199,7 +236,9 @@ function normalize(v){
   if(!v||!Array.isArray(v.rooms)||!Array.isArray(v.ops))return null;
   v.rooms=v.rooms.filter(r=>r&&r.id);for(const r of v.rooms){for(const s of SIDES)if(!(r[s]>0))r[s]=3000;r.x=+r.x||0;r.y=+r.y||0;if(!(r.ceil>0))r.ceil=2300;
     r.sep=!!r.sep||r.top!==r.bottom||r.left!==r.right;r.walls=Array.isArray(r.walls)?r.walls.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)):[];for(const l of r.walls)if(!(l.h>0))delete l.h;if(typeof r.grp!=='string'||!r.grp)delete r.grp;
-    if(Array.isArray(r.todo)&&!r.grp){r.todo=[...new Set(r.todo.filter(x=>SIDES.includes(x)||x==='ceil'))];if(!r.todo.length)delete r.todo}else delete r.todo}
+    if(Array.isArray(r.todo)&&!r.grp){r.todo=[...new Set(r.todo.filter(x=>SIDES.includes(x)||x==='ceil'))];if(!r.todo.length)delete r.todo}else delete r.todo;
+    if(!FLOORS[r.floor]&&r.floor!=='none')delete r.floor;if(!isPaint(r.paint))delete r.paint;
+    const ac=Object.entries(r.accent||{}).filter(([sd,c])=>SIDES.includes(sd)&&isPaint(c));if(ac.length)r.accent=Object.fromEntries(ac);else delete r.accent}
   v.ops=v.ops.filter(o=>o&&TYPE[o.t]&&SIDES.includes(o.side)&&v.rooms.some(r=>r.id===o.room));
   for(const o of v.ops){if(Array.isArray(o.todo)){o.todo=[...new Set(o.todo.filter(x=>['off','w','h','sill'].includes(x)))];if(!o.todo.length)delete o.todo}else delete o.todo}
   v.lines=Array.isArray(v.lines)?v.lines.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)).map(l=>({x1:l.x1,y1:l.y1,x2:l.x2,y2:l.y2})):[];
@@ -208,13 +247,15 @@ function normalize(v){
 let S=null,hist=[],pend=null,selR=null,selS=null,selO=null,view='plan',tool=null,M=null;
 let V={s:0.05,tx:20,ty:20},fitted=false,G=null,lastTap={key:'',t:0};
 S={site:'',rooms:[],ops:[],lock:false,lines:[]};
-let toastT=null,attachUI=false,host={},lastJson='';
+let toastT=null,attachUI=false,styleUI=false,kept=null,host={},lastJson='';// styleUI: the bar under the plan shows floors and colours; kept: what was chosen on the drawing while another view is open
 // The plan as the app stores it (app/lib/site-measure.ts). Every render calls save(); the app hears only real changes.
 const planOf=()=>Object.assign({rooms:S.rooms,ops:S.ops,lock:S.lock},S.lines&&S.lines.length?{lines:S.lines}:{});
 let AM=false,AMc=null,EM=false;// EM: wall edit mode for the chosen space// AMc: the place the last line closed off, shown filled with [여기를 공간으로]// area mode: draw guide lines on the plan, then tap a closed-off empty place to make it a space
 function save(){const j=JSON.stringify(planOf());if(j===lastJson)return;lastJson=j;try{host.onChange&&host.onChange(JSON.parse(j))}catch(e){}}
 function toast(msg,undo=true){const el=$('toast');el.innerHTML=`<span>${msg}</span>${undo?'<button id="toastundo">되돌리기</button>':''}`;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},6000)}
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();pend=null;$('undo').disabled=false};
+// One undo step for fn, or none when it changed nothing.
+const step1=fn=>{snap();fn();if(JSON.stringify(S)===hist[hist.length-1])hist.pop()};
 const room=id=>S.rooms.find(r=>r.id===id);
 const opById=id=>S.ops.find(o=>o.id===id);
 const W=r=>(r.top+r.bottom)/2,H=r=>(r.left+r.right)/2;
@@ -395,16 +436,19 @@ function dim(hz,a0,a1,c,at,txt,size,col,weight,bg,px,attrs=''){
 }
 
 function renderPlan(){
-  const svg=$('plan'),cw=svg.clientWidth||600,ch=svg.clientHeight||400,s=V.s,px=n=>n/s;
+  const svg=$('plan'),cw=svg.clientWidth||600,ch=svg.clientHeight||400;
   if(!fitted&&svg.clientWidth){fit();fitted=true}
+  const s=V.s,px=n=>n/s;
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
-  let g=`<defs><pattern id="gr" width="1000" height="1000" patternUnits="userSpaceOnUse"><path d="M1000 0H0V1000" fill="none" stroke="var(--grid)" stroke-width="${px(1)}"/></pattern></defs>`;
-  g+=`<rect x="${-V.tx/s}" y="${-V.ty/s}" width="${cw/s}" height="${ch/s}" fill="url(#gr)"/>`;
-  g+=planG(px,s,null);
+  const cl=view==='clean';
+  let g=`<defs><pattern id="gr" width="1000" height="1000" patternUnits="userSpaceOnUse"><path d="M1000 0H0V1000" fill="none" stroke="var(--grid)" stroke-width="${px(1)}"/></pattern>${floorDefs()}</defs>`;
+  if(!cl)g+=`<rect x="${-V.tx/s}" y="${-V.ty/s}" width="${cw/s}" height="${ch/s}" fill="url(#gr)"/>`;
+  g+=planG(px,s,null,cl);
   svg.innerHTML=`<g transform="translate(${V.tx} ${V.ty}) scale(${s})">${g}</g>`+(S.rooms.length?'':`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" font-size="17" font-weight="600" fill="var(--mut)">아래 [+ 공간]으로 첫 공간을 만드세요</text>`);
   renderChip();
 }
 // The house drawn in world units (mm). mini={room,focus} draws a quiet, non-interactive copy for the elevation pop-up.
+// cl (the 도면 view and its picture): names, areas and outside sizes only, with the floors in full colour.
 // Labels already placed on this plan drawing (world boxes), so a length can step aside instead of covering another.
 let PL=[];
 function placeLab(hz,at,c,txt,size,lo,hi,px){
@@ -412,7 +456,7 @@ function placeLab(hz,at,c,txt,size,lo,hi,px){
   const hit=q=>PL.some(b=>q[0]<b[2]&&q[2]>b[0]&&q[1]<b[3]&&q[3]>b[1]),fits=a=>a-tw/2>=lo-1&&a+tw/2<=hi+1;
   for(const a of [at,...[0.5,0.3,0.7,0.15,0.85].map(k=>lo+(hi-lo)*k).filter(fits)]){const q=box(a);if(!hit(q)){PL.push(q);return a}}
   PL.push(box(at));return at}
-function planG(px,s,mini){PL=[];
+function planG(px,s,mini,cl){PL=[];
   const no=numbers();let g='';
   for(const r of S.rooms){
     const w=W(r),h=H(r);
@@ -421,11 +465,20 @@ function planG(px,s,mini){PL=[];
     else for(const sd of SIDES)for(const [a0,a1] of pieces(r,sd)){const [x0,y0]=sidePt(r,sd,a0-reach(r,sd,a0,-1,T),0),[x1,y1]=sidePt(r,sd,a1+reach(r,sd,a1,1,T),T);
       g+=`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" fill="var(--ink)" pointer-events="none"/>`}
   }
-  if(!mini){for(const l of S.lines||[])g+=`<path d="M${l.x1} ${l.y1}L${l.x2} ${l.y2}" stroke="var(--bad)" stroke-width="${px(AM?3:2)}" stroke-linecap="round" opacity="${AM?1:0.7}" pointer-events="none"/>`+(AM?[[l.x1,l.y1],[l.x2,l.y2]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${px(4)}" fill="var(--bad)" pointer-events="none"/>`).join(''):'');
+  if(!mini)for(const r of S.rooms){
+    const k=floorOf(r),w=W(r),h=H(r),on=!cl&&(r.id===selR||mates(r).some(q=>q.id===selR))&&!selS&&!selO,at=`x="${r.x}" y="${r.y}" width="${w}" height="${h}" pointer-events="none"`;
+    if(k)g+=`<rect ${at} fill="url(#fl-${k})" opacity="${cl||styleUI?1:0.5}"/>`;
+    if(on&&!styleUI)g+=`<rect ${at} fill="var(--acc)" opacity=".2"/>`;
+    // painted walls: a line of the colour along the inner face, left out at doors and windows
+    if(r.paint||r.accent)for(const sd of SIDES){const c=paintOf(r,sd);if(c===WHITE)continue;const cuts=sideOps(r,sd).map(({o,off})=>[off,off+o.w]);
+      for(const p of pieces(r,sd))for(const [a0,a1] of cutRange(p[0],p[1],cuts)){const [x0,y0]=sidePt(r,sd,a0,60),[x1,y1]=sidePt(r,sd,a1,Math.min(0,60-px(4)));
+        g+=`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" fill="${c}" pointer-events="none"/>`}}
+  }
+  if(!mini&&!cl){for(const l of S.lines||[])g+=`<path d="M${l.x1} ${l.y1}L${l.x2} ${l.y2}" stroke="var(--bad)" stroke-width="${px(AM?3:2)}" stroke-linecap="round" opacity="${AM?1:0.7}" pointer-events="none"/>`+(AM?[[l.x1,l.y1],[l.x2,l.y2]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${px(4)}" fill="var(--bad)" pointer-events="none"/>`).join(''):'');
     if(G&&G.mode==='aline'&&G.on&&G.b)g+=`<path d="M${G.a.x} ${G.a.y}L${G.b.x} ${G.b.y}" stroke="var(--bad)" stroke-width="${px(3)}" stroke-dasharray="${px(6)} ${px(4)}" pointer-events="none"/>`+wallLabel(G.a.x,G.a.y,G.b.x,G.b.y,px(12),'var(--bad)','var(--panel)',px(16),'');
     if(AM&&AMc&&!M)for(const q of AMc.rects)g+=`<rect x="${q.x0}" y="${q.y0}" width="${q.x1-q.x0}" height="${q.y1-q.y0}" fill="var(--acc)" opacity=".35" pointer-events="none"/>`;
     if(M&&M.rects)for(const q of M.rects)g+=`<rect x="${q.x0}" y="${q.y0}" width="${q.x1-q.x0}" height="${q.y1-q.y0}" fill="var(--acc)" opacity=".35" pointer-events="none"/>`}
-  for(const a of S.rooms)for(const sd of ['right','bottom'])for(const n of neighbours(a,sd)){
+  if(!cl)for(const a of S.rooms)for(const sd of ['right','bottom'])for(const n of neighbours(a,sd)){
     const b=band(a,sd),lo=b.o+n.t.lo,hi=b.o+n.t.hi,c=b.ax==='x'?(b.y0+b.y1)/2:(b.x0+b.x1)/2;
     g+=b.ax==='x'?`<path d="M${lo} ${c}H${hi}" stroke="var(--acc)" stroke-width="${T*0.35}" stroke-dasharray="${px(6)} ${px(5)}" pointer-events="none"/>`:`<path d="M${c} ${lo}V${hi}" stroke="var(--acc)" stroke-width="${T*0.35}" stroke-dasharray="${px(6)} ${px(5)}" pointer-events="none"/>`;
   }
@@ -444,8 +497,8 @@ function planG(px,s,mini){PL=[];
       q+=`<path d="M${hx} ${hy}L${lx} ${ly}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/><path d="M${ex} ${ey}A${ow} ${ow} 0 0 ${cr>0?1:0} ${lx} ${ly}" fill="none" stroke="${c}" stroke-width="${px(1.2)}" stroke-dasharray="${px(4)} ${px(3)}" pointer-events="none"/>`;
     }else{for(const a of [a0,a1])q+=hz?`<path d="M${a} ${b.y0-T*0.3}V${b.y1+T*0.3}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/>`:`<path d="M${b.x0-T*0.3} ${a}H${b.x1+T*0.3}" stroke="${c}" stroke-width="${px(2.5)}" pointer-events="none"/>`}
     const m=(a0+a1)/2,lo=on&&!ghost&&!mini?px(26):0,lx=hz?m:inner+b.inn[0]*(px(10)+lo),ly=hz?inner+b.inn[1]*(px(11)+lo):m;
-    q+=`<text x="${lx}" y="${ly}"${hz?'':` transform="rotate(-90 ${lx} ${ly})"`} font-size="${px(12)}" font-weight="700" fill="${c}" text-anchor="middle" dominant-baseline="central" pointer-events="none" style="paint-order:stroke;stroke:var(--soft);stroke-width:${px(4)}">${ghost?TYPE[o.t]:no.get(o)} ${fmt(o.w)}${!ghost&&opTodo(o,'w')?'?':''}</text>`;
-    if(!ghost&&!mini){
+    if(!cl)q+=`<text x="${lx}" y="${ly}"${hz?'':` transform="rotate(-90 ${lx} ${ly})"`} font-size="${px(12)}" font-weight="700" fill="${c}" text-anchor="middle" dominant-baseline="central" pointer-events="none" style="paint-order:stroke;stroke:var(--soft);stroke-width:${px(4)}">${ghost?TYPE[o.t]:no.get(o)} ${fmt(o.w)}${!ghost&&opTodo(o,'w')?'?':''}</text>`;
+    if(!ghost&&!mini&&!cl){
       const e=px(12);q+=`<rect data-op="${o.id}" x="${hz?a0:b.x0-e}" y="${hz?b.y0-e:a0}" width="${hz?ow:T+2*e}" height="${hz?T+2*e:ow}" fill="transparent" style="cursor:grab"/>`;
       if(on){const cc=hz?(b.y0+b.y1)/2:(b.x0+b.x1)/2;for(const [end,a] of [['a',a0],['b',a1]])q+=`<circle cx="${hz?a:cc}" cy="${hz?cc:a}" r="${px(12)}" fill="var(--panel)" stroke="${c}" stroke-width="${px(3)}" pointer-events="none"/><circle data-handle="${o.id}" data-end="${end}" cx="${hz?a:cc}" cy="${hz?cc:a}" r="${px(24)}" fill="transparent" style="cursor:ew-resize"/>`}
     }
@@ -463,19 +516,21 @@ function planG(px,s,mini){PL=[];
     const w=W(r),h=H(r),cx=r.x+w/2,cy=r.y+h/2,big=Math.min(w,h)*s>70,area=r.grp?grpArea(r):w*h;
     if(mini&&!isMain(r))continue;
     if(mini){g+=`<text x="${cx}" y="${cy}" font-size="${px(12)}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="var(--mut)" pointer-events="none">${esc(r.name||'')}</text>`;continue}
-    if(isMain(r)){g+=`<text x="${cx}" y="${cy-px(big?8:0)}" font-size="${px(14)}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="var(--ink)" pointer-events="none">${esc(r.name||'이름 없음')}</text>`;
-    if(big)g+=`<text x="${cx}" y="${cy+px(9)}" font-size="${px(12)}" text-anchor="middle" dominant-baseline="central" fill="var(--mut)" pointer-events="none">${(area/1e6).toFixed(2)}㎡</text>`}
-    if(r.grp){for(const sd of SIDES){const hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO,show=ext||on||(grpRooms(room(selR)).includes(r)&&Math.min(w,h)*s>230);
+    if(isMain(r)){g+=`<text x="${cx}" y="${cy-px(big?8:0)}" font-size="${px(14)}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="var(--ink)" style="paint-order:stroke;stroke:var(--panel);stroke-width:${px(4)};stroke-linejoin:round" pointer-events="none">${esc(r.name||'이름 없음')}</text>`;
+    if(big)g+=`<text x="${cx}" y="${cy+px(9)}" font-size="${px(12)}" text-anchor="middle" dominant-baseline="central" fill="var(--ink)" style="paint-order:stroke;stroke:var(--panel);stroke-width:${px(4)};stroke-linejoin:round" pointer-events="none">${(area/1e6).toFixed(2)}㎡</text>`}
+    if(r.grp){for(const sd of SIDES){const hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO,show=ext||(on&&!styleUI)||(!cl&&!styleUI&&grpRooms(room(selR)).includes(r)&&Math.min(w,h)*s>230);
       for(const [a0,a1] of pieces(r,sd)){const [px0,py0]=sidePt(r,sd,a0,ext?T+px(14):-px(26)),[px1,py1]=sidePt(r,sd,a1,ext?T+px(14):-px(26)),c=hz?py0:px0;
         if(show&&a1-a0>200)g+=dim(hz,hz?px0:py0,hz?px1:py1,c,placeLab(hz,hz?(px0+px1)/2:(py0+py1)/2,c,fmt(a1-a0),on?13:11,hz?px0:py0,hz?px1:py1,px),fmt(a1-a0),on?13:11,on?'var(--acc)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px);
+        if(cl)continue;
         const inset=Math.min(px(14),(a1-a0)/4),[qx0,qy0]=sidePt(r,sd,a0+inset,T/2),[qx1,qy1]=sidePt(r,sd,a1-inset,T/2);
         g+=`<path data-room="${r.id}" data-side="${sd}" d="M${qx0} ${qy0}L${qx1} ${qy1}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`}}
       continue}
     for(const sd of SIDES){
       const b=band(r,sd),hz=isH(sd),ext=!neighbours(r,sd).length,on=r.id===selR&&sd===selS&&!selO;
       const c=hz?(sd==='top'?(ext?b.y0-px(14):b.y1+px(26)):(ext?b.y1+px(14):b.y0-px(26))):(sd==='left'?(ext?b.x0-px(14):b.x1+px(26)):(ext?b.x1+px(14):b.x0-px(26)));
-      const diff=Math.abs(hz?r.top-r.bottom:r.left-r.right)>=1,show=ext||r.id===selR||Math.min(w,h)*s>230;
+      const diff=!cl&&Math.abs(hz?r.top-r.bottom:r.left-r.right)>=1,show=ext||(!cl&&!styleUI&&(r.id===selR||Math.min(w,h)*s>230));
       if(show)g+=dim(hz,hz?r.x:r.y,hz?r.x+w:r.y+h,c,placeLab(hz,(hz?r.x:r.y)+freeSpot(r,sd,px(30)),c,fmtQ(r,sd)+(diff?' ≠':''),on?13:11,hz?r.x:r.y,hz?r.x+w:r.y+h,px),fmtQ(r,sd)+(diff?' ≠':''),on?13:11,on?'var(--acc)':diff?'var(--bad)':isTodo(r,sd)?'var(--mut)':'var(--dim)',on?800:600,ext?'var(--panel)':'var(--soft)',px,diff?` data-room="${r.id}" style="cursor:pointer"`:'');
+      if(cl)continue;
       const inset=Math.min(px(14),sideLen(r,sd)/4),cc=hz?(b.y0+b.y1)/2:(b.x0+b.x1)/2;
       g+=hz?`<path data-room="${r.id}" data-side="${sd}" d="M${b.x0+inset} ${cc}H${b.x1-inset}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`:`<path data-room="${r.id}" data-side="${sd}" d="M${cc} ${b.y0+inset}V${b.y1-inset}" stroke="transparent" stroke-width="${Math.max(T,px(26))}" style="cursor:pointer"/>`;
     }
@@ -489,7 +544,9 @@ function planG(px,s,mini){PL=[];
         +`<rect x="${cx-(hz?gw:gh)/2}" y="${cy-(hz?gh:gw)/2}" width="${hz?gw:gh}" height="${hz?gh:gw}" rx="${px(6)}" fill="var(--acc)" stroke="var(--panel)" stroke-width="${px(2)}"/></g>`})}
   if(pr&&EM&&!S.lock&&!(G&&(G.mode==='lift'||G.mode==='drag'))){const m=pr.grp?grpMain(pr):pr;if(Math.min(W(m),H(m))*s>120){const cx=m.x+W(m)/2,cy=m.y+H(m)/2+px(40),k=px(7);
     g+=`<g data-move="${m.id}" style="cursor:grab" role="button" aria-label="${esc(m.name)} 옮기기"><circle cx="${cx}" cy="${cy}" r="${px(24)}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${px(15)}" fill="var(--panel)" stroke="var(--acc)" stroke-width="${px(1.6)}"/><path d="M${cx-k} ${cy}H${cx+k}M${cx} ${cy-k}V${cy+k}M${cx-k+px(3)} ${cy-px(3)}L${cx-k} ${cy}L${cx-k+px(3)} ${cy+px(3)}M${cx+k-px(3)} ${cy-px(3)}L${cx+k} ${cy}L${cx+k-px(3)} ${cy+px(3)}M${cx-px(3)} ${cy-k+px(3)}L${cx} ${cy-k}L${cx+px(3)} ${cy-k+px(3)}M${cx-px(3)} ${cy+k-px(3)}L${cx} ${cy+k}L${cx+px(3)} ${cy+k-px(3)}" stroke="var(--acc)" stroke-width="${px(1.6)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`}}
-  if(pr&&!EM)for(const sd of SIDES){if(!canAdd(pr,sd))continue;const hz=sd==='top'||sd==='bottom',d=T/2,cx=hz?pr.x+W(pr)/2:sd==='left'?pr.x-d:pr.x+W(pr)+d,cy=hz?(sd==='top'?pr.y-d:pr.y+H(pr)+d):pr.y+H(pr)/2,rr=px(13);
+  if(pr&&styleUI)for(const q of grpRooms(pr))for(const sd of SIDES){if(selS&&!(sd===selS&&wallMates(pr,sd).includes(q)))continue;
+    for(const [a0,a1] of pieces(q,sd)){const [x0,y0]=sidePt(q,sd,a0,60),[x1,y1]=sidePt(q,sd,a1,T+px(3));g+=`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" fill="var(--acc)" pointer-events="none"/>`}}
+  if(pr&&!EM&&!styleUI)for(const sd of SIDES){if(!canAdd(pr,sd))continue;const hz=sd==='top'||sd==='bottom',d=T/2,cx=hz?pr.x+W(pr)/2:sd==='left'?pr.x-d:pr.x+W(pr)+d,cy=hz?(sd==='top'?pr.y-d:pr.y+H(pr)+d):pr.y+H(pr)/2,rr=px(13);
     g+=`<g data-plus="${sd}" style="cursor:pointer" role="button" aria-label="${DIRK[sd]}에 공간 추가"><circle cx="${cx}" cy="${cy}" r="${px(24)}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${rr}" fill="var(--acc)" stroke="var(--panel)" stroke-width="${px(2)}"/><path d="M${cx-px(7)} ${cy}H${cx+px(7)}M${cx} ${cy-px(7)}V${cy+px(7)}" stroke="var(--panel)" stroke-width="${px(2.6)}" stroke-linecap="round"/></g>`}
   return g;
 }
@@ -502,16 +559,21 @@ function renderChip(){
   else if(tool)h=`<span class="grow"><b>+ ${TYPE[tool]}</b> · 넣을 벽을 누르세요${tool==='win'?'':' (점선: 방 사이 벽)'}</span><button id="toolstop">그만</button>`;
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
-  el.hidden=!h||view!=='plan';el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
+  if(view==='walk')h=W3.moved?'':`왼쪽 아래 <b>조작판</b>을 밀면 걷고, 화면을 끌면 둘러봐요.${matchMedia('(pointer:fine)').matches?' 키보드 방향키도 돼요.':''}`;
+  el.hidden=!h||!(view==='plan'||view==='walk');el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
 }
-function fit(){
-  const svg=$('plan'),cw=svg.clientWidth||600,ch=svg.clientHeight||400;
-  if(!S.rooms.length){V={s:0.05,tx:cw/2,ty:ch/2};return}
+// The house with its walls, in mm.
+function bounds(){
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
   for(const r of S.rooms){x0=Math.min(x0,r.x-T);y0=Math.min(y0,r.y-T);x1=Math.max(x1,r.x+W(r)+T);y1=Math.max(y1,r.y+H(r)+T)}
-  const m=900,bw=x1-x0+2*m,bh=y1-y0+2*m,s=Math.min(cw/bw,ch/bh);
-  V={s,tx:(cw-bw*s)/2-(x0-m)*s,ty:(ch-bh*s)/2-(y0-m)*s};
+  return {x0,y0,x1,y1};
 }
+function fitIn(cw,ch){
+  if(!S.rooms.length)return {s:0.05,tx:cw/2,ty:ch/2};
+  const {x0,y0,x1,y1}=bounds(),m=900,bw=x1-x0+2*m,bh=y1-y0+2*m,s=Math.min(cw/bw,ch/bh);
+  return {s,tx:(cw-bw*s)/2-(x0-m)*s,ty:(ch-bh*s)/2-(y0-m)*s};
+}
+function fit(){const svg=$('plan');V=fitIn(svg.clientWidth||600,svg.clientHeight||400)}
 // Spaces the given space now shares a wall with, with the side and the shared stretch.
 function touching(r){const out=[];for(const sd of SIDES)for(const n of neighbours(r,sd))if(!out.some(x=>x.b===n.b))out.push({...n,sd});return out}
 function snapRoom(r){
@@ -535,7 +597,7 @@ function rotateRoom(r){
   for(const o of S.ops)if(o.room===r.id){const L=sideLen(r,o.side),rev=o.side==='right'||o.side==='left';
     if(rev){o.off=Math.max(0,L-o.off-o.w);if(o.t==='door')o.hinge=o.hinge==='b'?'a':'b'}o.side=NEXT[o.side]}
   for(const l of r.walls){const x1=l.x1,y1=l.y1,x2=l.x2,y2=l.y2;l.x1=h-y1;l.y1=x1;l.x2=h-y2;l.y2=x2}
-  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;if(r.todo)r.todo=r.todo.map(x=>NEXT[x]||x);
+  const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;if(r.todo)r.todo=r.todo.map(x=>NEXT[x]||x);if(r.accent)r.accent=Object.fromEntries(Object.entries(r.accent).map(([sd,c])=>[NEXT[sd],c]));
   delete r.growL;delete r.growT;
 }
 const flipSwing=(o,k)=>{if(k==='out')o.out=!o.out;else o.hinge=o.hinge==='b'?'a':'b'};
@@ -555,12 +617,36 @@ function renderSched(){
   $('sched').innerHTML=`<table class="sched"><thead><tr><th>번호</th><th>종류</th><th>위치</th><th class="num">폭×높이</th><th class="num">바닥에서</th></tr></thead><tbody>${S.ops.map(o=>{const r=room(o.room),p=partner(o);
     return `<tr><td class="no"><b>${no.get(o)}</b></td><td class="kind">${TYPE[o.t]}</td><td class="pos">${esc(r.name)} ${SK[o.side]}${p?` ↔ ${esc(p.name)}`:(o.t==='win'?' (바깥)':' (바깥쪽 벽)')}</td><td class="size num">${fmt(o.w)}×${fmt(o.h)}</td><td class="sill num"><span class="m">바닥에서 </span>${fmt(o.sill)}</td></tr>`}).join('')}</tbody></table>`;
 }
+// ---------- choosing a floor and wall colours for the chosen space or wall ----------
+const swatch=k=>k?`<svg class="sw" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="1200" height="800" fill="url(#fl-${k})"/></svg>`:'<i class="sw"></i>';
+const dot=c=>`<i class="dot" style="background:${c}"></i>`;
+const floorName=k=>k?FLOORS[k][0]:'무늬 없음';
+// Parts of a bent space that share the straight wall on side sd of r, so the whole wall is painted.
+function wallMates(r,sd){
+  if(!r.grp)return [r];const line=q=>sd==='top'?q.y:sd==='bottom'?q.y+H(q):sd==='left'?q.x:q.x+W(q),lo=q=>isH(sd)?q.x:q.y,on=(e,q)=>e.a0<lo(q)+sideLen(q,sd)-1&&e.a1>lo(q)+1;
+  const E=outline(r).filter(e=>e.sd===sd&&Math.abs(e.c-line(r))<1&&on(e,r));
+  return grpRooms(r).filter(q=>Math.abs(line(q)-line(r))<1&&E.some(e=>on(e,q)));
+}
+// c '' on a wall: the same colour as the rest of the space again.
+function setPaint(r,sd,c){
+  if(!sd){for(const q of grpRooms(r)){if(c===WHITE)delete q.paint;else q.paint=c}return}
+  for(const q of wallMates(r,sd)){const a={...q.accent};if(!c||c===(q.paint||WHITE))delete a[sd];else a[sd]=c;if(Object.keys(a).length)q.accent=a;else delete q.accent}
+}
+const finButton=(r,sd)=>`<button class="fin" data-styleopen="1">${sd?'':swatch(floorOf(r))}${dot(paintOf(r,sd))}<b>${sd?'이 벽 색':'바닥·벽 색'}</b><span>${sd?'':floorName(floorOf(r))+' · '}${paintName(paintOf(r,sd))}</span></button>`;
+function stylePanel(r,sd){
+  const now=paintOf(r,sd),own=!PAINTS.some(p=>p[0]===now);
+  return (sd?'':`<div class="fls" role="group" aria-label="바닥재">${[...Object.keys(FLOORS),''].map(k=>`<button data-floor="${k||'none'}" aria-pressed="${floorOf(r)===k}">${swatch(k)}<span>${floorName(k)}</span></button>`).join('')}</div>`)
+    +`<div class="pts" role="group" aria-label="벽 색">${PAINTS.map(([c,n])=>`<button data-paint="${c}" aria-pressed="${now===c}" aria-label="${n}" title="${n}">${dot(c)}</button>`).join('')}<label class="own${own?' on':''}" title="색 직접 고르기">${own?dot(now):''}<span>직접</span><input type="color" id="ownpaint" value="${now}" aria-label="색 직접 고르기"></label></div>`
+    +`<div class="row"><span class="hint" style="flex:1">벽 색: <b id="paintnow">${paintName(now)}</b>${sd?'':r.accent||mates(r).some(q=>q.accent)?' · 따로 칠한 벽은 그대로예요':' · 벽 하나만 칠하려면 그 벽을 누르세요'}</span>${sd&&r.accent&&r.accent[sd]?'<button data-paintsame="1">공간과 같게</button>':''}<button class="main" data-styleback="1">다 골랐어요</button></div>`;
+}
 const ADDROW='<button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button><button id="areatool">경계선</button>';
 function renderTools(){
   const el=$('tools'),o=selO&&opById(selO),r=room(selR),no=numbers();
+  if(view!=='plan'){lookTools(el);return}
   if(AM){attachUI=false;if(AMc&&!(S.lines||[]).some(l=>JSON.stringify(l)===AMc.key))AMc=null;
     el.className=AMc?'tools two':'tools';el.innerHTML=AMc?'<button class="main" id="areafill">여기를 공간으로</button><button id="areaend">끝내기</button>':'<button class="main" id="areaend" style="grid-column:1/-1">경계선 긋기 끝내기</button>';return}
   if(!tool&&view==='plan'&&(o||r)){let head,sub,acts,del='';
+    if(styleUI){const at=['.fls','.pts'].map(q=>[q,(el.querySelector(q)||{}).scrollLeft||0]);el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${esc(r.name||'이름 없음')} · ${selS?wallName(r,selS)+' 색':'바닥·벽 색'}</b><span>다른 공간이나 벽을 누르면 이어서 고를 수 있어요</span></div></div>${stylePanel(r,selS)}`;for(const [q,x] of at){const b=el.querySelector(q);if(b)b.scrollLeft=x}return}
     if(o){const rr=room(o.room),p=partner(o);head=`${no.get(o)} ${TYPE[o.t]}`;sub=`${o.todo?'<b class="q">안 잰 값 있음</b> · ':''}${fmt(o.w)}×${fmt(o.h)} · ${esc(rr.name)} ${wallName(rr,o.side)}`+(o.t==='door'?` · ${o.out?(p?esc(p.name):'바깥'):esc(rr.name)} 쪽으로 열림`:'');
       acts=`<button class="main" data-elev="${o.id}">입면 보기</button>`+(o.t==='door'?'<button data-swing="out">열리는 쪽</button><button data-swing="hinge">경첩 쪽</button>':`<button data-opsize="${o.id}">크기</button><button data-opdup="${o.id}">복제</button>`)+(o.t!=='win'&&!p?'<button data-beyond="op">옆방 추가</button>':'');
       del=`data-od="${o.id}"`}
@@ -572,7 +658,7 @@ function renderTools(){
     else{head=esc(r.name);sub=`${todoN(r)||ceilTodo(r)?`<b class="q">안 잰 곳 ${todoN(r)+(ceilTodo(r)?1:0)}</b> · `:''}${fmtW(r)}×${fmtH(r)} · ${(W(r)*H(r)/1e6).toFixed(2)}㎡ · 천장 ${fmt(r.ceil)}`+(mism(r)?`</span><span class="warn">${[Math.abs(r.top-r.bottom)>=1?`위·아래 ${fmt(Math.abs(r.top-r.bottom))}`:'',Math.abs(r.left-r.right)>=1?`왼쪽·오른쪽 ${fmt(Math.abs(r.left-r.right))}`:''].filter(Boolean).join(', ')} 차이 · 떠나기 전에 다시 재 보세요`:'');
       acts=`<button class="main" data-edit-room="${r.id}">크기 입력</button><button data-attachopen="1">붙이기</button><button data-roomrot="1">돌리기</button><button data-roomdup="1">복제</button>`;del='id="p-del"'}
     const n=(acts.match(/<button|<select/g)||[]).length;
-    el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${head}</b><span>${sub}</span></div>${del?`<button class="icon danger" ${del} aria-label="지우기" title="지우기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`:''}<button class="icon" id="p-close" aria-label="선택 풀기" title="선택 풀기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="acts${attachUI&&!o&&!selS?' attach':''}" style="grid-template-columns:${attachUI&&!o&&!selS?'':`1.25fr repeat(${n-1},1fr)`}">${acts}</div>`;return}
+    el.className='actbar';el.innerHTML=`<div class="acthead"><div><b>${head}</b><span>${sub}</span></div>${del?`<button class="icon danger" ${del} aria-label="지우기" title="지우기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`:''}<button class="icon" id="p-close" aria-label="선택 풀기" title="선택 풀기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="acts${attachUI&&!o&&!selS?' attach':''}" style="grid-template-columns:${attachUI&&!o&&!selS?'':`1.25fr repeat(${n-1},1fr)`}">${acts}</div>${o||attachUI?'':finButton(r,selS)}`;return}
   attachUI=false;el.className='tools';if(!el.querySelector('#addspace'))el.innerHTML=ADDROW;
   for(const b of el.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',b.dataset.tool===tool);
 }
@@ -583,17 +669,38 @@ let tipAt=0;
 function drawCoach(){$('ctip').innerHTML=TIPS[tipAt];$('cnum').textContent=`${tipAt+1}/${TIPS.length}`;$('coachok').textContent=tipAt<TIPS.length-1?'다음':'알겠어요'}
 function showCoach(on){if(on){tipAt=0;drawCoach()}$('coach').hidden=!on}
 try{if(!localStorage.getItem(COACH))setTimeout(()=>showCoach(true),0)}catch(e){}
+// ---------- the four views: drawing ('plan'), the clean plan ('clean'), the house from above ('3d'), walking in it ('walk') ----------
+const is3=()=>view==='3d'||view==='walk';
+// Leaving the drawing puts away what is chosen there and where it was scrolled to; coming back finds both again.
+function setView(v){
+  if(v===view){if(is3()&&!T3)open3d();return}
+  if(v!=='plan'&&!S.rooms.length)return;
+  if(view==='plan'){kept={selR,selS,selO,styleUI,V:{...V}};if(selR)W3.at=selR;W3.ready=W3.ready&&!selR;selR=selS=selO=null;styleUI=EM=AM=false;AMc=tool=null}
+  view=v;fitted=false;
+  if(v==='plan'&&kept){if(room(kept.selR)){selR=kept.selR;selS=kept.selS;styleUI=kept.styleUI}if(opById(kept.selO))selO=kept.selO;V=kept.V;fitted=true;kept=null}
+  renderAll();
+}
+// The row under the picture in the three views that only show.
+function lookTools(el){
+  el.className='tools looks';
+  el.innerHTML=(view==='walk'?`<div class="places" role="group" aria-label="공간으로 가기">${S.rooms.filter(isMain).map(q=>`<button data-go="${q.id}">${esc(q.name||'이름 없음')}</button>`).join('')}</div>`
+    :`<p class="hint">${view==='3d'?'끌면 돌아가고, 두 손가락이나 − + 로 가까이 봐요.':'끌면 움직이고, 두 손가락이나 − + 로 가까이 봐요.'}</p>`)+'<button class="main" id="savepic">그림 저장</button>';
+  if(view==='walk')markPlace();
+}
 function renderAll(){
-  for(const b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===view);
-  $('plan').toggleAttribute('hidden',view!=='plan');$('three').toggleAttribute('hidden',view!=='3d');$('lock').hidden=view!=='plan';
-  if(view==='plan')renderPlan();else open3d();
+  if(!S.rooms.length)view='plan';
+  if(styleUI&&(selO||tool||!room(selR)))styleUI=false;
+  document.body.classList.toggle('show',view!=='plan');document.body.classList.toggle('walk',view==='walk');$('pad').hidden=$('cam').hidden=view!=='walk';
+  for(const b of document.querySelectorAll('[data-v]')){b.setAttribute('aria-pressed',b.dataset.v===view);b.disabled=b.dataset.v!=='plan'&&!S.rooms.length}
+  $('plan').toggleAttribute('hidden',is3());$('three').toggleAttribute('hidden',!is3());$('lock').hidden=view!=='plan';
+  if(is3())open3d();else{seen3='';renderPlan()}
   const lk=$('lock');lk.setAttribute('aria-pressed',!!S.lock);lk.innerHTML=(S.lock?LOCK_ON:LOCK_OFF)+`<span>${S.lock?'고정됨':'고정'}</span>`;
-  const canEdit=view==='plan'&&!tool&&!AM&&!selO&&!!room(selR);if(!canEdit)EM=false;
+  const canEdit=view==='plan'&&!tool&&!AM&&!selO&&!styleUI&&!!room(selR);if(!canEdit)EM=false;
   const eb=$('editmode');eb.hidden=!canEdit;eb.setAttribute('aria-pressed',EM);eb.innerHTML=`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>${EM?'수정 끝':'수정'}</span>`;
   renderChip();
   renderTools();renderPanel();renderSum();renderSched();$('undo').disabled=!hist.length;save();
 }
-function renderLight(){if(view==='plan')renderPlan();else if(T3)build3d(false);renderSum();renderSched();save()}
+function renderLight(){if(!is3())renderPlan();else if(T3)build3d(false);renderSum();renderSched();save()}
 
 // ---------- plan pointer: drag rooms, place / move / resize openings, pan, pinch, double tap ----------
 const P=new Map();
@@ -608,6 +715,7 @@ $('plan').addEventListener('pointerdown',e=>{
   const svg=$('plan');try{svg.setPointerCapture(e.pointerId)}catch(_){}
   P.set(e.pointerId,pt(e));
   if(P.size===2){const [a,b]=[...P.values()];G={mode:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v0:{...V}};return}
+  if(view==='clean'){G={mode:'look',p0:pt(e),v0:{...V}};return}
   const p=pt(e),el=e.target.closest('[data-wedge],[data-move],[data-plus],[data-handle],[data-op],[data-room]');
   if(AM){G={mode:'aline',p0:p,a:lineSnap(toW(p),null),on:false};return}
   if(tool){G={mode:'place',p0:p};ghostAt(p);renderPlan();return}
@@ -643,7 +751,7 @@ $('plan').addEventListener('pointermove',e=>{
   if(G.mode==='press-op'&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift-op'&&far)G.mode='move-op';
   if(G.mode==='move-op'){const w=toW(p),nw=nearestWall(w.x,w.y,60/V.s);if(nw)placeOn(G.o,nw);selO=G.o.id;renderPlan();return}
-  if((G.mode==='press'||G.mode==='plus')&&far){clearTimeout(G.lp);G.mode='pan'}
+  if((G.mode==='press'||G.mode==='plus'||G.mode==='look')&&far){clearTimeout(G.lp);G.mode='pan'}
   if(G.mode==='lift'&&far)G.mode='drag';
   if(G.mode==='drag'){G.r.x=G.o0.x+dx/V.s;G.r.y=G.o0.y+dy/V.s;snapRoom(G.r);for(const m of G.m0){m.q.x=m.x+G.r.x-G.o0.x;m.q.y=m.y+G.r.y-G.o0.y}const k=touching(G.r).map(n=>n.b.name).join(',');if(k&&k!==G.touch)navigator.vibrate?.(10);G.touch=k;renderPlan()}
   if(G.mode==='pan'){V.tx=G.v0.tx+dx;V.ty=G.v0.ty+dy;renderPlan()}
@@ -681,7 +789,7 @@ const up=e=>{
 };
 $('plan').addEventListener('pointerup',up);$('plan').addEventListener('pointercancel',up);
 $('plan').addEventListener('wheel',e=>{e.preventDefault();const p=pt(e),k=Math.exp(-e.deltaY*0.0015),s=clamp(V.s*k,0.01,0.6),wx=(p.x-V.tx)/V.s,wy=(p.y-V.ty)/V.s;V={s,tx:p.x-wx*s,ty:p.y-wy*s};renderPlan()},{passive:false});
-const roPlan=new ResizeObserver(()=>{if(view==='plan')renderPlan()});roPlan.observe($('plan'));
+const roPlan=new ResizeObserver(()=>{if(!is3()){if(view==='clean')fitted=false;renderPlan()}});roPlan.observe($('plan'));
 
 // ---------- area mode: guide lines and filling a closed-off place ----------
 // A guide line end sticks to the outer face of a space or to another line, and the line runs straight across or down.
@@ -775,9 +883,16 @@ function renderModal(){
       <li>숫자로 고치려면 공간을 두 번 누르거나 <b>[크기 입력]</b>, 문·창은 <b>[입면 보기]</b>.</li>
       <li>잘못했으면 <b>↶ 되돌리기</b>, 팝업에서는 <b>취소</b>.</li>
     </ul>
+    <h3>고객에게 보여 주기</h3>
+    <ul>
+      <li>공간을 누르고 <b>[바닥·벽 색]</b>을 누르면 바닥재와 벽 색을 골라요. 벽 하나를 누르면 그 벽만 칠해요. 고르지 않은 바닥은 공간 이름에 맞춰 나와요.</li>
+      <li><b>[도면]</b>은 번호를 뺀 깔끔한 도면, <b>[3D]</b>는 위에서 본 집, <b>[걸어 보기]</b>는 집 안에 서서 보는 화면이에요.</li>
+      <li>걸어 보기: 왼쪽 아래 조작판으로 걷고 돌아요. 화면을 끌면 둘러보고, 아래 공간 이름을 누르면 그 공간으로 가요.</li>
+      <li><b>[그림 저장]</b>을 누르면 지금 보는 화면이 그림 파일로 저장돼요.</li>
+    </ul>
     <h3>화면 다루기</h3>
     <ul>
-      <li>평면: 한 손가락으로 끌면 화면이 움직여요. 확대는 − + 버튼이나 두 손가락으로 해요. [수정]을 켜지 않으면 공간이 옮겨지지 않아요.</li>
+      <li>그리기: 한 손가락으로 끌면 화면이 움직여요. 확대는 − + 버튼이나 두 손가락으로 해요. [수정]을 켜지 않으면 공간이 옮겨지지 않아요.</li>
       <li>3D: 한 손가락으로 돌리고, 두 손가락으로 확대·이동해요. 천장은 빼고 보여 줘요.</li>
       <li>'3,000?'처럼 물음표가 붙은 숫자는 아직 넣지 않은 처음 값이에요.</li>
     </ul>
@@ -1064,7 +1179,7 @@ $('modal').addEventListener('pointerup',mup);$('modal').addEventListener('pointe
 $('modal').addEventListener('click',e=>{
   e.stopPropagation();// the pop-up re-draws itself, so the page's own click handler must not see this click
   const t=e.target.closest('[data-ms],[data-mop],[data-ef],[data-et],[data-close],[data-cancel],[data-mundo],[data-od],[data-chip],[data-addgo],[data-szok],[data-wdraw],[data-wdel],[data-mrot],[data-areago],[data-wi],[data-swing],[data-eadd],[data-pre],[data-coach]');if(!t)return;const d=t.dataset;
-  if(d.coach){closeModal(false);view='plan';renderAll();showCoach(true);return}
+  if(d.coach){closeModal(false);setView('plan');renderAll();showCoach(true);return}
   if(d.pre){const [pw,ph]=d.pre.split(',').map(Number),v=elevVals();if(!v)return;
     if(pw>v.sHi-v.sLo+0.5){$('ef-warn').textContent=v.sHi-v.sLo<v.L-0.5?`이 구간(${fmt(v.sHi-v.sLo)})보다 넓어서 넣을 수 없어요. 옆 벽이 보이지 않게 이 구간 안에서만 넓혀요.`:`벽(${fmt(v.L)})보다 넓어서 넣을 수 없어요.`;return}
     msnap();if(v.left+pw>v.sHi)setElev('left',v.sHi-pw);setElev('w',pw);const o=opById(M.op);o.h=Math.min(ph,v.Hc-o.sill);setElev('h',o.h);opUntodo(o,'w','h');M.size=false;renderModal();renderLight();return}
@@ -1164,13 +1279,18 @@ function addRoom(name){
 document.addEventListener('click',e=>{
   if(e.target.closest('#modal'))return;
   const t=e.target.closest('button');if(!t)return;const d=t.dataset,r=room(selR);
-  if(d.v){view=d.v;tool=null;renderAll();return}
+  if(d.v){setView(d.v);return}
+  if(d.go){walkTo(d.go);return}
   if(d.tool){AM=false;AMc=null;tool=tool===d.tool?null:d.tool;selO=null;if(view!=='plan')view='plan';renderAll();return}
   if(d.editRoom)return openRoom(d.editRoom,selS);
   if(d.elev){const o=opById(d.elev);if(o)openElev(o.room,o.side,o.id);return}
   if(d.wallElev&&r&&selS)return openElev(r.id,selS,null);
   if(d.pick){selO=d.pick;renderAll();return}
   if(d.attachopen){attachUI=true;renderTools();return}
+  if(d.styleopen){styleUI=true;attachUI=false;EM=false;renderAll();return}
+  if(d.styleback){styleUI=false;renderAll();return}
+  if(d.floor&&r){step1(()=>{for(const q of grpRooms(r))q.floor=d.floor});renderAll();return}
+  if((d.paint||d.paintsame)&&r){step1(()=>setPaint(r,selS,d.paint||''));renderAll();return}
   if(d.attachback){attachUI=false;renderTools();return}
   if(d.attach&&r&&!S.lock){const q=room($('p-ref').value);if(!q)return;snap();attachUI=false;delete r.growL;delete r.growT;
     if(d.attach==='right'){r.x=q.x+W(q)+T;r.y=q.y}if(d.attach==='left'){r.x=q.x-T-W(r);r.y=q.y}
@@ -1184,8 +1304,10 @@ document.addEventListener('click',e=>{
   if(d.roomdup&&r){snap();let x=0;for(const q of S.rooms)x=Math.max(x,q.x+W(q)+T+1200);const c=JSON.parse(JSON.stringify(r));c.id=uid('r');c.name=r.name+' 2';c.x=x;c.y=r.y;delete c.growL;delete c.growT;S.rooms.push(c);selR=c.id;selS=null;fit();renderAll();toast(`${esc(c.name)} 만듦`);return}
   if(d.beyond){const o=d.beyond==='op'&&opById(selO);if(o)return openAdd({room:o.room,side:o.side,op:o.id});if(r&&selS)return openAdd({room:r.id,side:selS,op:null});return}
   switch(t.id){
-    case 'zin':case 'zout':{const f=t.id==='zin'?1.3:1/1.3,svg=$('plan'),cx=svg.clientWidth/2,cy=svg.clientHeight/2;V.tx=cx-(cx-V.tx)*f;V.ty=cy-(cy-V.ty)*f;V.s*=f;renderPlan();break}
-    case 'fit':if(view==='plan'){fit();renderPlan()}else if(T3)build3d(true);break;
+    case 'savepic':savePicture();break;
+    case 'zin':case 'zout':{if(view==='3d'){if(T3){const {camera:c,controls:o}=T3;c.position.sub(o.target).multiplyScalar(t.id==='zin'?1/1.2:1.2).add(o.target);o.update();paint3d()}break}
+      const f=t.id==='zin'?1.3:1/1.3,svg=$('plan'),cx=svg.clientWidth/2,cy=svg.clientHeight/2;V.tx=cx-(cx-V.tx)*f;V.ty=cy-(cy-V.ty)*f;V.s*=f;renderPlan();break}
+    case 'fit':if(!is3()){fit();renderPlan()}else if(T3)build3d(true);break;
     case 'lock':snap();S.lock=!S.lock;renderAll();break;
     case 'editmode':EM=!EM;renderAll();break;
     case 'toolstop':tool=null;renderAll();break;
@@ -1206,11 +1328,25 @@ document.addEventListener('click',e=>{
     case 'p-close':selR=null;selS=null;selO=null;renderAll();break;
   }
 });
+// Some phones report every colour tried while the picker is open. The bar stays as it is then (building it anew would close the
+// picker), and all of it is one undo step.
+$('tools').addEventListener('change',e=>{const r=room(selR),i=e.target,c=i.value;if(i.id!=='ownpaint'||!r||!isPaint(c))return;
+  if(!i.dataset.on){snap();i.dataset.on='1'}setPaint(r,selS,c);renderPlan();save();
+  const l=i.closest('.own'),o=l.querySelector('.dot');if(o)o.remove();l.insertAdjacentHTML('afterbegin',dot(c));l.classList.add('on');$('paintnow').textContent=paintName(c);
+  for(const b of $('tools').querySelectorAll('[data-paint]'))b.setAttribute('aria-pressed',b.dataset.paint===c)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(tool||AM)&&!M){tool=null;AM=false;AMc=null;renderAll()}});
 
-// ---------- 3D ----------
-let T3=null,T3busy=false;
+// ---------- 3D: the house from above, and standing in it ----------
+let T3=null,T3busy=false,seen3='';// seen3: the 3D view on screen, so a redraw does not move its camera
 const loadJs=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+const loadImg=src=>new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src});
+// A picture refuses control characters and half an emoji, which a cut-off name can hold.
+const svgUrl=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,c=>c.length===2?c:''));
+// One repeat of each floor finish as a picture for the 3D floors. A finish that fails to draw falls back to a plain floor.
+const FIMG={};let floorsReady=null;
+const loadFloors=()=>floorsReady||(floorsReady=Promise.all(Object.entries(FLOORS).map(async([k,[,w,h,g]])=>{
+  const cw=1024,ch=w===h?1024:512,i=await loadImg(svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${g}</svg>`));if(!i)return;
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;c.getContext('2d').drawImage(i,0,0,cw,ch);FIMG[k]=c})));
 async function open3d(){
   const box=$('three');
   if(!window.THREE||!THREE.OrbitControls){
@@ -1219,74 +1355,222 @@ async function open3d(){
     catch(e){box.textContent='3D 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';T3busy=false;return}
     T3busy=false;box.textContent='';
   }
-  if(view!=='3d')return;
+  await loadFloors();
+  if(!is3())return;
   if(!T3){
-    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));box.appendChild(renderer.domElement);
-    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,0.05,300),controls=new THREE.OrbitControls(camera,renderer.domElement);
-    controls.maxPolarAngle=Math.PI*0.49;scene.add(new THREE.HemisphereLight(0xffffff,0x8a8070,0.85));
-    const sun=new THREE.DirectionalLight(0xffffff,0.55);sun.position.set(4,9,6);scene.add(sun);
-    const group=new THREE.Group();scene.add(group);T3={renderer,scene,camera,controls,group,box};
-    controls.addEventListener('change',paint3d);const ro3=new ResizeObserver(size3d);ro3.observe(box);T3.ro=ro3;
+    THREE.ColorManagement.legacyMode=false;let renderer;
+    try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){box.textContent='이 기기에서는 3D를 볼 수 없어요.';return}
+    renderer.outputEncoding=THREE.sRGBEncoding;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));box.appendChild(renderer.domElement);
+    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,0.05,300),controls=new THREE.OrbitControls(camera,renderer.domElement);
+    controls.maxPolarAngle=Math.PI*0.49;camera.rotation.order='YXZ';
+    // Three lights without shadows give each wall direction its own shade, so corners stay visible in rooms the sun does not reach.
+    const hemi=new THREE.HemisphereLight(0xffffff,0xf5f2ed,0.86),side=new THREE.DirectionalLight(0xffffff,0.16),side2=new THREE.DirectionalLight(0xffffff,0.09),sun=new THREE.DirectionalLight(0xfff3e0,0.5);
+    side.position.set(-3,1,1);side2.position.set(1,1,-3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0005;sun.shadow.normalBias=0.02;
+    const group=new THREE.Group();scene.add(hemi,side,side2,sun,sun.target,group);T3={renderer,scene,camera,controls,group,box,hemi,sun,tex:{},bin:[]};
+    // A phone may take the drawing away while another app is in front: draw it again, shadows too, when it comes back.
+    renderer.domElement.addEventListener('webglcontextrestored',()=>{if(is3())build3d(false)});
+    controls.addEventListener('change',paint3d);lookAround(renderer.domElement);const ro3=new ResizeObserver(size3d);ro3.observe(box);T3.ro=ro3;
   }
-  size3d();build3d(true);
+  size3d();build3d(seen3!==view);seen3=view;
 }
 function paint3d(){if(T3)T3.renderer.render(T3.scene,T3.camera)}
-function size3d(){if(!T3)return;const w=T3.box.clientWidth,h=T3.box.clientHeight;if(!w||!h)return;T3.renderer.setSize(w,h);T3.camera.aspect=w/h;T3.camera.updateProjectionMatrix();paint3d()}
+function size3d(){if(!T3)return;const w=T3.box.clientWidth,h=T3.box.clientHeight;if(!w||!h)return;T3.renderer.setSize(w,h);T3.camera.aspect=w/h;if(view==='walk')look();else{T3.camera.updateProjectionMatrix();paint3d()}}
+
+// Everything but the floors is gathered into two lists of triangles (solid and glass) and drawn in two goes, so a phone keeps up.
+const tris=()=>({p:[],n:[],c:[],b:[]});
+const FACES=[['e',1,0,0,[[1,0,1],[1,0,0],[1,1,0],[1,1,1]]],['w',-1,0,0,[[0,0,0],[0,0,1],[0,1,1],[0,1,0]]],['t',0,1,0,[[0,1,1],[1,1,1],[1,1,0],[0,1,0]]],
+  ['b',0,-1,0,[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]],['s',0,0,1,[[0,0,1],[1,0,1],[1,1,1],[0,1,1]]],['n',0,0,-1,[[1,0,0],[0,0,0],[0,1,0],[1,1,0]]]];
+// A box from corner to corner in mm (y up, z down the plan). f: its colour, or {a, e, w, s, n, t, b}: all faces, then east, west, south, north, top, bottom.
+// turn {x,z,a}: turned by a around that point. walls:true: put down later by layWalls, without the faces hidden between two walls.
+function brick(L,x0,y0,z0,x1,y1,z1,f,turn,walls){
+  if(walls){L.b.push({x0,y0,z0,x1,y1,z1,f});return}
+  for(const face of FACES)putFace(L,face,x0,y0,z0,x1,y1,z1,f,turn);
+}
+function putFace(L,[k,nx,ny,nz,q],x0,y0,z0,x1,y1,z1,f,turn){
+  const ca=turn?Math.cos(turn.a):1,sa=turn?Math.sin(turn.a):0,c=new THREE.Color(typeof f==='string'?f:f[k]||f.a);
+    const v=q.map(([a,b,d])=>{let x=a?x1:x0,z=d?z1:z0;if(turn){const dx=x-turn.x,dz=z-turn.z;x=turn.x+dx*ca-dz*sa;z=turn.z+dx*sa+dz*ca}return [x/1000,(b?y1:y0)/1000,z/1000]});
+    for(const i of [0,1,2,0,2,3]){L.p.push(...v[i]);L.n.push(nx*ca-nz*sa,ny,nx*sa+nz*ca);L.c.push(c.r,c.g,c.b)}
+}
+// The end of one wall piece pressed against the next would shine through the joint as a dotted line: only the free part is drawn.
+function layWalls(L){
+  const near=(a,b)=>Math.abs(a-b)<0.5;
+  for(const b of L.b)for(const face of FACES){const [k]=face;
+    if(k==='t'||k==='b'){putFace(L,face,b.x0,b.y0,b.z0,b.x1,b.y1,b.z1,b.f);continue}
+    const ew=k==='e'||k==='w',lid=L.b.filter(o=>o!==b&&(k==='e'?near(o.x0,b.x1):k==='w'?near(o.x1,b.x0):k==='s'?near(o.z0,b.z1):near(o.z1,b.z0))
+      &&(ew?o.z0<=b.z0+0.5&&o.z1>=b.z1-0.5:o.x0<=b.x0+0.5&&o.x1>=b.x1-0.5));
+    for(const [y0,y1] of lid.length?cutRange(b.y0,b.y1,lid.map(o=>[o.y0,o.y1])):[[b.y0,b.y1]])if(y1-y0>0.5)putFace(L,face,b.x0,y0,b.z0,b.x1,y1,b.z1,b.f)}
+}
+const INW={top:'s',bottom:'n',left:'e',right:'w'},OUTW={top:'n',bottom:'s',left:'w',right:'e'};
+const OUTC='#e4ddd0',JAMB='#f3efe7',CAP='#1b1a18',DOORC='#d8c5a6',FRAME='#fbfbfa',GLASS='#cfe6f2',SKY='#d6e6ef';
 function build3d(resetCam){
-  const {group,camera,controls}=T3,u=1/1000,h2=T/2;
-  for(const c of [...group.children]){group.remove(c);c.geometry&&c.geometry.dispose();c.material&&c.material.dispose()}
-  const box=(sx,sy,sz,cx,cy,cz,mat,edges)=>{const geo=new THREE.BoxGeometry(sx*u,sy*u,sz*u),m=new THREE.Mesh(geo,mat);m.position.set(cx*u,cy*u,cz*u);group.add(m);
-    if(edges){const l=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x9a9184}));l.position.copy(m.position);group.add(l)}};
-  const wallMat=()=>new THREE.MeshLambertMaterial({color:0xefe9df}),done=new Set(),strips=[];
+  const {group,scene,sun,hemi,bin}=T3,walk=view==='walk',solid=tris(),glass=tris(),done=new Set(),strips=[];
+  for(const x of bin.splice(0))x.dispose();group.clear();W3.rects=[];W3.segs=[];
+  // A slab along side sd of r, from s0 to s1 and from d0 to d1 outward from the inner face.
+  const slab=(L,r,sd,s0,s1,d0,d1,y0,y1,f,stop,wall)=>{if(s1-s0<=0.5||y1-y0<=0.5)return;const [ax,az]=sidePt(r,sd,s0,d0),[bx,bz]=sidePt(r,sd,s1,d1),q=[Math.min(ax,bx),Math.min(az,bz),Math.max(ax,bx),Math.max(az,bz)];
+    if(L)brick(L,q[0],y0,q[1],q[2],y1,q[3],f,null,L===solid&&wall);if(stop)W3.rects.push(q)};
   for(const q of S.rooms)for(const sd of SIDES)for(const [p0,p1] of pieces(q,sd)){const [ax,az]=sidePt(q,sd,p0,0),[bx,bz]=sidePt(q,sd,p1,T);
     strips.push({x0:Math.min(ax,bx),x1:Math.max(ax,bx),z0:Math.min(az,bz),z1:Math.max(az,bz),H:q.ceil||2300})}
+  const floors={};
   for(const r of S.rooms){
-    const w=W(r),h=H(r),Hc=r.ceil||2300;
-    box(w,20,h,r.x+w/2,-10,r.y+h/2,new THREE.MeshLambertMaterial({color:0xcdb48e}),false);
-    for(const l of r.walls){const dx=l.x2-l.x1,dy=l.y2-l.y1,len=Math.hypot(dx,dy);if(len<1)continue;
-      const wh=l.h?Math.min(l.h,Hc):Hc,geo=new THREE.BoxGeometry((len+WT)*u,wh*u,WT*u),m=new THREE.Mesh(geo,wallMat());m.position.set((r.x+(l.x1+l.x2)/2)*u,wh/2*u,(r.y+(l.y1+l.y2)/2)*u);m.rotation.y=-Math.atan2(dy,dx);group.add(m);
-      const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x9a9184}));e.position.copy(m.position);e.rotation.copy(m.rotation);group.add(e)}
+    const w=W(r),h=H(r),Hc=r.ceil||2300,k=floorOf(r);
+    if(k&&FIMG[k])(floors[k]||(floors[k]=[])).push(r);else brick(solid,r.x,-20,r.y,r.x+w,0,r.y+h,'#d9c9ac');
+    // Walking, a thick ceiling reaches over the walls, so no sun slips in along its edge; just short of the face next door, where it would shine through a higher wall.
+    if(walk)brick(solid,r.x-T+2,Hc,r.y-T+2,r.x+w+T-2,Hc+300,r.y+h+T-2,'#fdfcfa');
+    for(const l of r.walls){const dx=l.x2-l.x1,dy=l.y2-l.y1,len=Math.hypot(dx,dy);if(len<1)continue;const wh=l.h?Math.min(l.h,Hc):Hc,x=r.x+l.x1,z=r.y+l.y1;
+      brick(solid,x-WT/2,0,z-WT/2,x+len+WT/2,wh,z+WT/2,{a:paintOf(r),t:wh>=Hc&&!walk?CAP:JAMB},{x,z,a:Math.atan2(dy,dx)});W3.segs.push({x1:x,y1:z,x2:x+dx,y2:z+dy})}
     for(const sd of SIDES){
       const hz=isH(sd),list=sideOps(r,sd),mine=sd==='right'||sd==='bottom';
-      const nb=neighbours(r,sd).map(n=>({lo:n.t.lo,hi:n.t.hi,H:Math.max(Hc,n.b.ceil||2300)}));
-      const place=(s0,s1,y0,y1,mat,depth,shift,edges)=>{if(s1-s0<=0.5||y1-y0<=0.5)return;const mid=(s0+s1)/2,len=s1-s0;
-        if(sd==='top')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y-shift,mat,edges);
-        if(sd==='bottom')box(len,y1-y0,depth,r.x+mid,(y0+y1)/2,r.y+h+shift,mat,edges);
-        if(sd==='left')box(depth,y1-y0,len,r.x-shift,(y0+y1)/2,r.y+mid,mat,edges);
-        if(sd==='right')box(depth,y1-y0,len,r.x+w+shift,(y0+y1)/2,r.y+mid,mat,edges)};
+      const nb=neighbours(r,sd).map(n=>({b:n.b,lo:n.t.lo,hi:n.t.hi,H:Math.max(Hc,n.b.ceil||2300)}));
       for(const [p0,p1] of pieces(r,sd)){
         // corner squares at the ends of top/bottom walls, each drawn once and only where no other wall already stands
-        if(hz)for(const [e,dir] of [[p0,-1],[p1,1]]){if(!reach(r,sd,e,dir,T))continue;const [cx,cz]=sidePt(r,sd,e+dir*h2,h2),key=Math.round(cx/10)+','+Math.round(cz/10);
+        if(hz)for(const [e,dir] of [[p0,-1],[p1,1]]){if(!reach(r,sd,e,dir,T))continue;const h2=T/2,[cx,cz]=sidePt(r,sd,e+dir*h2,h2),key=Math.round(cx/10)+','+Math.round(cz/10);
           if(done.has(key)||strips.some(t=>cx>t.x0+1&&cx<t.x1-1&&cz>t.z0+1&&cz<t.z1-1))continue;done.add(key);
           const Hk=Math.max(Hc,...strips.filter(t=>cx+h2>=t.x0-1&&cx-h2<=t.x1+1&&cz+h2>=t.z0-1&&cz-h2<=t.z1+1).map(t=>t.H));
-          box(T,Hk,T,cx,Hk/2,cz,wallMat(),true)}
+          // Spaces measured a few cm apart: a longer wall reaches into the square, which then keeps to the part the wall leaves free.
+          const q=[cx-h2,cz-h2,cx+h2,cz+h2];
+          for(const t of strips){if(Math.min(q[2],t.x1)-Math.max(q[0],t.x0)<=0.5||Math.min(q[3],t.z1)-Math.max(q[1],t.z0)<=0.5)continue;
+            if(t.x0<=q[0]+0.5&&t.x1>=q[2]-0.5){if(t.z0<=q[1]+0.5)q[1]=t.z1;else if(t.z1>=q[3]-0.5)q[3]=t.z0}
+            else if(t.z0<=q[1]+0.5&&t.z1>=q[3]-0.5){if(t.x0<=q[0]+0.5)q[0]=t.x1;else if(t.x1>=q[2]-0.5)q[2]=t.x0}}
+          if(q[2]-q[0]>0.5&&q[3]-q[1]>0.5)brick(solid,q[0],0,q[1],q[2],Hk,q[3],{a:OUTC,t:walk?JAMB:CAP},null,true);W3.rects.push([cx-h2,cz-h2,cx+h2,cz+h2])}
+        // Where a bent space turns inward two walls meet at their inner faces: each stops 1 mm short, so neither end shows through the other's colour.
+        const a0=reach(r,sd,p0,-1,T)?p0:p0+1,a1=reach(r,sd,p1,1,T)?p1:p1-1;
         // split into the stretch shared with a space next door (drawn once, from the left/top space) and the rest
-        const cuts=[...new Set([p0,p1,...nb.flatMap(n=>[n.lo,n.hi]).filter(v=>v>p0&&v<p1)])].sort((a,b)=>a-b);
+        const cuts=[...new Set([a0,a1,...nb.flatMap(n=>[n.lo,n.hi]).filter(v=>v>a0&&v<a1)])].sort((a,b)=>a-b);
         for(let i=0;i+1<cuts.length;i++){const a=cuts[i],b=cuts[i+1],m=(a+b)/2,sh=nb.find(n=>m>n.lo&&m<n.hi);if(b-a<=0.5||(sh&&!mine))continue;
           const Hs=sh?sh.H:Hc;let cur=a;
+          const wall=(s0,s1,y0,y1,stop)=>slab(solid,r,sd,s0,s1,0,T,y0,y1,{a:JAMB,[INW[sd]]:paintOf(r,sd),[OUTW[sd]]:sh?paintOf(sh.b,OPP[sd]):OUTC,t:y1>=Hs&&!walk?CAP:JAMB},stop,true);
           for(const {o,off} of list){if(off+o.w<=a+0.5||off>=b-0.5)continue;
             const s0=Math.max(cur,off),s1=Math.min(b,off+o.w),y0=Math.min(o.sill,Hs),y1=Math.min(Hs,o.sill+o.h);if(s1<=s0)continue;
-            place(cur,s0,0,Hs,wallMat(),T,h2,true);place(s0,s1,0,y0,wallMat(),T,h2,true);place(s0,s1,y1,Hs,wallMat(),T,h2,true);
-            if(o.t==='win')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x86b8de,transparent:true,opacity:0.45}),12,h2,false);
-            if(o.t==='door')place(s0,s1,y0,y1,new THREE.MeshLambertMaterial({color:0x8f6f43,transparent:true,opacity:0.8}),40,h2,false);
+            wall(cur,s0,0,Hs,true);wall(s0,s1,0,y0);wall(s0,s1,y1,Hs);
+            if(y0<1)slab(solid,r,sd,s0,s1,0,T,-20,0,'#c9b797');
+            // one walks through a door or passage that leads to another space
+            if(!sh||o.t==='win'||o.sill>300||y1<1500)slab(null,r,sd,s0,s1,0,T,0,1,null,true);
+            if(o.t==='win'){const f=(u0,u1,v0,v1)=>slab(solid,r,sd,u0,u1,20,T-20,v0,v1,FRAME),n=s1-s0<700?1:Math.max(2,Math.round((s1-s0)/1100)),fw=45;
+              f(s0,s1,y0,y0+fw);f(s0,s1,y1-fw,y1);for(let j=0;j<=n;j++){const c=clamp(s0+(s1-s0)*j/n,s0+fw/2,s1-fw/2);f(c-fw/2,c+fw/2,y0+fw,y1-fw)}
+              slab(glass,r,sd,s0,s1,T/2-4,T/2+4,y0,y1,GLASS)}
+            // Walking, a door between two spaces is only its frame: an open leaf would stand in the way of the view.
+            if(o.t==='door'){const k=walk&&sh?[[s0,s0+40,y0,y1],[s1-40,s1,y0,y1],[s0+40,s1-40,y1-40,y1]]:[[s0,s1,y0,y1]];for(const [u0,u1,v0,v1] of k)slab(solid,r,sd,u0,u1,k[1]?-12:T/2-20,k[1]?T+12:T/2+20,v0,v1,DOORC)}
             cur=Math.max(cur,s1)}
-          place(cur,b,0,Hs,wallMat(),T,h2,true)}
+          wall(cur,b,0,Hs,true)}
       }
     }
   }
-  if(resetCam&&S.rooms.length){
-    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const r of S.rooms){x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+W(r));y1=Math.max(y1,r.y+H(r))}
-    const cx=(x0+x1)/2*u,cz=(y0+y1)/2*u,span=Math.max(x1-x0,y1-y0,3000)*u,asp=T3.box.clientWidth/(T3.box.clientHeight||1),dist=span*(asp<1?1.25/asp:1.25);
-    camera.position.set(cx+dist*0.45,dist*1.1,cz+dist*0.95);controls.target.set(cx,0,cz);controls.update();
-  }
+  const add=(L,mat,cast)=>{if(!L.p.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(L.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(L.n,3));
+    if(L.c)g.setAttribute('color',new THREE.Float32BufferAttribute(L.c,3));if(L.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(L.uv,2));
+    const m=new THREE.Mesh(g,mat);m.castShadow=!!cast;m.receiveShadow=!mat.transparent;group.add(m);bin.push(g,mat)};
+  layWalls(solid);add(solid,new THREE.MeshLambertMaterial({vertexColors:true,shadowSide:THREE.FrontSide}),true);
+  // Floors of one finish share one picture laid from the plan's origin, so it runs on through a bent space.
+  for(const [k,rs] of Object.entries(floors)){const L={p:[],n:[],uv:[]},[,tw,th]=FLOORS[k];
+    for(const r of rs){const x1=r.x+W(r),z1=r.y+H(r);for(const [x,z] of [[r.x,z1],[x1,z1],[x1,r.y],[r.x,z1],[x1,r.y],[r.x,r.y]]){L.p.push(x/1000,0,z/1000);L.n.push(0,1,0);L.uv.push(x/tw,-z/th)}}
+    if(!T3.tex[k]){const t=T3.tex[k]=new THREE.CanvasTexture(FIMG[k]);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=Math.min(8,T3.renderer.capabilities.getMaxAnisotropy())}
+    add(L,new THREE.MeshLambertMaterial({map:T3.tex[k]}))}
+  add(glass,new THREE.MeshLambertMaterial({vertexColors:true,transparent:true,opacity:0.25,depthWrite:false}));
+  // The sun comes in on the side with the most window, higher up when the house is seen without its ceiling.
+  const {x0,y0,x1,y1}=bounds(),cx=(x0+x1)/2000,cz=(y0+y1)/2000,R=Math.hypot(x1-x0,y1-y0)/2000+2.5,win={top:0,right:0,bottom:1,left:0};
+  for(const o of S.ops){const r=room(o.room);if(o.t==='win'&&r&&!partner(o))win[o.side]+=o.w*o.h}
+  const a={top:Math.PI,right:Math.PI/2,bottom:0,left:-Math.PI/2}[SIDES.reduce((p,q)=>win[q]>win[p]?q:p)]-0.45,up=walk?0.5:1.5;
+  sun.position.set(cx+Math.sin(a)*R,up*R,cz+Math.cos(a)*R);sun.target.position.set(cx,0,cz);sun.intensity=walk?0.4:0.42;
+  Object.assign(sun.shadow.camera,{left:-R,right:R,top:R,bottom:-R,near:0.1,far:R*4});sun.shadow.camera.updateProjectionMatrix();
+  scene.background=walk?new THREE.Color(SKY):null;T3.renderer.shadowMap.needsUpdate=true;T3.controls.enabled=!walk;
+  if(walk){if(!W3.ready||!free(W3.x,W3.z)||!S.rooms.some(r=>W3.x>r.x-T&&W3.x<r.x+W(r)+T&&W3.z>r.y-T&&W3.z<r.y+H(r)+T))walkTo(W3.at);else look();return}
+  if(resetCam){const {camera:c,controls:o}=T3,at=new THREE.Vector3(cx,0.4,cz),dir=new THREE.Vector3(0.36,1.05,0.95).normalize();c.fov=32;c.updateProjectionMatrix();
+    // step back until the whole house is in the picture
+    for(let d=3;d<200;d*=1.05){c.position.copy(at).addScaledVector(dir,d);c.lookAt(at);c.updateMatrixWorld();
+      if([x0,x1].every(x=>[y0,y1].every(z=>[0,2.4].every(y=>{const v=new THREE.Vector3(x/1000,y,z/1000).project(c);return Math.abs(v.x)<0.94&&Math.abs(v.y)<0.94&&v.z<1}))))break}
+    o.target.copy(at);o.update()}
   paint3d();
+}
+
+// ---------- walking: the eye stands at x,z (mm on the plan) and looks along yaw / pitch ----------
+const RAD=180;// how close one can get to a wall
+const W3={x:0,z:0,yaw:0,pitch:0,eye:1550,fov:58,at:null,ready:false,moved:false,rects:[],segs:[],keys:new Set(),pad:null,raf:0,t:0};
+const free=(x,z)=>!W3.rects.some(([a,b,c,d])=>Math.hypot(Math.max(a-x,0,x-c),Math.max(b-z,0,z-d))<RAD)&&!W3.segs.some(l=>segDist({x,y:z},l)<RAD+WT/2);
+const roomAt=(x,z)=>S.rooms.find(r=>x>=r.x&&x<=r.x+W(r)&&z>=r.y&&z<=r.y+H(r));
+function look(){
+  if(!T3)return;const c=T3.camera;c.position.set(W3.x/1000,W3.eye/1000,W3.z/1000);c.rotation.set(W3.pitch,W3.yaw,0);
+  // a tall phone picture would show a very narrow strip of the room: widen it
+  c.fov=2*Math.atan(Math.tan(W3.fov*Math.PI/360)/Math.sqrt(Math.min(1,c.aspect)))*180/Math.PI;c.updateProjectionMatrix();paint3d();
+  $('eyev').textContent=Math.round(W3.eye/10)+'cm';$('fovv').textContent=W3.fov+'°';$('eye').value=W3.eye;$('fov').value=W3.fov;
+}
+function markPlace(){const r=roomAt(W3.x,W3.z),id=r?(r.grp?grpMain(r):r).id:null;for(const b of document.querySelectorAll('[data-go]')){const on=b.dataset.go===id;if(on&&b.getAttribute('aria-pressed')!=='true'&&b.parentElement.scrollWidth>b.parentElement.clientWidth)b.parentElement.scrollLeft=b.offsetLeft-b.parentElement.offsetLeft-40;b.setAttribute('aria-pressed',on)}}
+// The nearest place to stand in these rectangles; the point itself when there is none (a space too narrow to stand in).
+function freeNear(rs,x,z){
+  let best=[x,z],d=Infinity;
+  for(const q of rs)for(let px=q.x+RAD+5;px<=q.x+W(q)-RAD-5;px+=60)for(let pz=q.y+RAD+5;pz<=q.y+H(q)-RAD-5;pz+=60){const e=Math.hypot(px-x,pz-z);if(e<d&&free(px,pz)){d=e;best=[px,pz]}}
+  return best;
+}
+// Go and stand in a space (the largest one without an id): opposite its largest window, a little to the side, looking at it.
+function walkTo(id){
+  const main=S.rooms.filter(isMain),r=room(id)||main.reduce((a,q)=>grpArea(q)>grpArea(a)?q:a,main[0]);if(!r||!T3)return;
+  const rs=grpRooms(r),big=r.grp?grpMain(r):r,inside=(x,z)=>rs.some(q=>x>=q.x&&x<=q.x+W(q)&&z>=q.y&&z<=q.y+H(q));let b=null;
+  const face=(q,sd,a,size)=>{const [x,z]=sidePt(q,sd,a,0),[ix,iz]=sidePt(q,sd,a,-1);return {x,z,dx:ix-x,dz:iz-z,size}};
+  for(const q of rs)for(const sd of SIDES)for(const {o,off} of sideOps(q,sd))if(o.t==='win'&&(!b||o.w*o.h>b.size))b=face(q,sd,off+o.w/2,o.w*o.h);
+  if(!b){const sd=W(big)>=H(big)?'right':'bottom';b=face(big,sd,sideLen(big,sd)/2,0)}
+  let x=big.x+W(big)/2,z=big.y+H(big)/2,far=0;
+  for(let d=RAD+20;d<7000;d+=40){const px=b.x+b.dx*d,pz=b.z+b.dz*d;if(!inside(px,pz)||!free(px,pz))break;far=d;x=px;z=pz}
+  if(far){let best=0;for(const s of [1,-1])for(let k=40;k<=900;k+=40){const px=x+b.dz*s*k,pz=z+b.dx*s*k;if(!inside(px,pz)||!free(px,pz))break;if(k>Math.abs(best))best=s*k}x+=b.dz*best;z+=b.dx*best}
+  if(!free(x,z))[x,z]=freeNear(rs,x,z);
+  Object.assign(W3,{x,z,yaw:Math.atan2(x-b.x,z-b.z),pitch:far<2500?-0.25:-0.08,ready:true,at:r.id});look();markPlace();
+}
+const KEYS={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',ArrowRight:'r',KeyA:'sl',KeyD:'sr'};
+function step(dt){
+  const k=c=>W3.keys.has(c)?1:0,f=clamp(k('f')-k('b')+(W3.pad?-W3.pad.y:0),-1,1),s=k('sr')-k('sl'),t=clamp(k('r')-k('l')+(W3.pad?W3.pad.x:0),-1,1);
+  W3.yaw-=t*1.5*dt;const v=1500*dt,sn=Math.sin(W3.yaw),cs=Math.cos(W3.yaw),dx=(cs*s-sn*f)*v,dz=(-sn*s-cs*f)*v;
+  // Where there is no room to stand one may still get out, but not through a wall.
+  const stuck=!free(W3.x,W3.z),ok=(x,z)=>free(x,z)||(stuck&&!W3.rects.some(([a,b,c,d])=>x>a&&x<c&&z>b&&z<d));
+  if(ok(W3.x+dx,W3.z))W3.x+=dx;if(ok(W3.x,W3.z+dz))W3.z+=dz;
+}
+function tick(t){
+  W3.raf=0;if(view!=='walk'||!T3||!(W3.keys.size||W3.pad)){W3.t=0;return}
+  if(W3.t)step(Math.min(0.05,(t-W3.t)/1000));W3.t=t;look();markPlace();W3.raf=requestAnimationFrame(tick);
+}
+function go(){if(!W3.moved){W3.moved=true;renderChip()}if(!W3.raf)W3.raf=requestAnimationFrame(tick)}
+function lookAround(el){
+  el.addEventListener('pointerdown',e=>{if(view!=='walk')return;W3.drag={id:e.pointerId,x:e.clientX,y:e.clientY};try{el.setPointerCapture(e.pointerId)}catch(_){}});
+  el.addEventListener('pointermove',e=>{const d=W3.drag;if(!d||d.id!==e.pointerId)return;W3.yaw+=(e.clientX-d.x)*0.0045;W3.pitch=clamp(W3.pitch+(e.clientY-d.y)*0.0035,-1.2,1.2);d.x=e.clientX;d.y=e.clientY;look()});
+  for(const n of ['pointerup','pointercancel'])el.addEventListener(n,()=>{W3.drag=null});
+}
+{const pad=$('pad'),knob=pad.firstElementChild,put=e=>{const b=pad.getBoundingClientRect();let x=(e.clientX-b.left-b.width/2)/(b.width/2-20),y=(e.clientY-b.top-b.height/2)/(b.height/2-20);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}
+    knob.style.transform=`translate(${x*35}px,${y*35}px)`;const dz=v=>Math.abs(v)<0.15?0:v;W3.pad={x:dz(x),y:dz(y)};go()};
+  pad.addEventListener('pointerdown',e=>{e.preventDefault();try{pad.setPointerCapture(e.pointerId)}catch(_){}W3.padId=e.pointerId;put(e)});
+  pad.addEventListener('pointermove',e=>{if(W3.pad&&e.pointerId===W3.padId)put(e)});
+  for(const n of ['pointerup','pointercancel'])pad.addEventListener(n,()=>{W3.pad=null;knob.style.transform=''});
+  $('eye').addEventListener('input',e=>{W3.eye=+e.target.value;look()});$('fov').addEventListener('input',e=>{W3.fov=+e.target.value;look()});
+  if(innerWidth>=700)$('cam').open=true;
+  document.addEventListener('keydown',e=>{const k=KEYS[e.code];if(view!=='walk'||M||!k||e.ctrlKey||e.metaKey||e.altKey||(e.target.tagName==='INPUT'&&e.code.startsWith('Arrow')))return;e.preventDefault();W3.keys.add(k);go()});
+  document.addEventListener('keyup',e=>{if(KEYS[e.code])W3.keys.delete(KEYS[e.code])});window.addEventListener('blur',()=>W3.keys.clear());
+}
+
+// ---------- 그림 저장: what the view shows, as a picture without buttons ----------
+async function pictureOf(){
+  const c=document.createElement('canvas'),x=c.getContext('2d');
+  if(is3()){if(!T3||T3.renderer.getContext().isContextLost())return null;const {renderer:g,box}=T3,k=1920/Math.max(box.clientWidth,box.clientHeight),pr=g.getPixelRatio();
+    c.width=Math.round(box.clientWidth*k);c.height=Math.round(box.clientHeight*k);g.setPixelRatio(1);g.setSize(c.width,c.height,false);paint3d();
+    x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);x.drawImage(g.domElement,0,0,c.width,c.height);size3d();g.setPixelRatio(pr);paint3d();return c}
+  // The whole plan, whatever part is on screen. A picture cannot read the page's colours by name, so they are written out.
+  const b=bounds(),wide=b.x1-b.x0+1800,tall=b.y1-b.y0+1800,k=1200/Math.max(wide,tall),cw=Math.round(wide*k),ch=Math.round(tall*k),v=fitIn(cw,ch),probe=document.body.appendChild(document.createElement('i')),seen={};
+  const g=planG(n=>n/v.s,v.s,null,true).replace(/var\((--[a-z]+)\)/g,(_,n)=>seen[n]||(probe.style.color=`var(${n})`,seen[n]=getComputedStyle(probe).color));probe.remove();
+  const i=await loadImg(svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${cw*2}" height="${ch*2}" viewBox="0 0 ${cw} ${ch}" font-family="Pretendard,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif"><defs>${floorDefs()}</defs><g transform="translate(${v.tx} ${v.ty}) scale(${v.s})">${g}</g></svg>`));if(!i)return null;
+  c.width=cw*2;c.height=ch*2;x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return c;
+}
+async function savePicture(){
+  const b=$('savepic');b.disabled=true;
+  try{
+    const c=await pictureOf(),blob=c&&await new Promise(ok=>c.toBlob(ok,'image/png'));if(!blob){toast('그림을 만들지 못했어요. 다시 눌러 주세요.',false);return}
+    const at=view==='walk'&&roomAt(W3.x,W3.z),name=`${host.title||'현장'} ${view==='clean'?'도면':view==='3d'?'3D':at&&at.name||'집 안'}`.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,90)+'.png';
+    // On a phone the share sheet saves to the photo album or sends it on; on a PC it is a download.
+    const f=new File([blob],name,{type:'image/png'});
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);toast('그림을 저장했어요.',false);
+  }finally{b.disabled=false}
 }
 
 window.weveMeasure={
   load(plan,options){
     const v=normalize(JSON.parse(JSON.stringify(Object.assign({site:''},plan||{}))));
     S=v||{site:'',rooms:[],ops:[],lock:false};host=options||{};lastJson=JSON.stringify(planOf());
-    hist=[];pend=null;selR=null;selS=null;selO=null;tool=null;M=null;$('modal').hidden=true;fitted=false;view='plan';
+    hist=[];pend=null;selR=null;selS=null;selO=null;tool=null;M=null;$('modal').hidden=true;fitted=false;view='plan';styleUI=false;kept=null;W3.at=null;W3.ready=false;
     renderAll();fit();renderAll();
   },
   plan:()=>JSON.parse(JSON.stringify(planOf())),

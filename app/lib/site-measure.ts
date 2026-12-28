@@ -17,6 +17,10 @@ export const MEASURE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export type MeasureSide = (typeof MEASURE_SIDES)[number];
 export type MeasureOpeningType = 'door' | 'win' | 'pass';
 
+// Floor finishes the editor draws ('none' = no pattern). The editor page keeps the same keys (FLOORS there).
+export const MEASURE_FLOORS = ['oak', 'wood', 'porcelain', 'bath', 'balcony', 'none'] as const;
+export type MeasureFloor = (typeof MEASURE_FLOORS)[number];
+
 export type MeasureWall = { x1: number; y1: number; x2: number; y2: number; h?: number };
 export type MeasureRoom = {
   id: string;
@@ -34,6 +38,10 @@ export type MeasureRoom = {
   growT?: boolean;
   grp?: string; // one of the rectangles of a space filled from a closed-off area; they touch with no wall between
   todo?: (MeasureSide | 'ceil')[]; // sides (and the ceiling) of a new space still holding their first value
+  // How the space should look, for showing the plan and the 3D view. None of it changes sizes, areas or the CAD file.
+  floor?: MeasureFloor; // chosen by hand; without it the editor goes by the space's name
+  paint?: string; // wall colour, '#rrggbb'; white without it
+  accent?: Partial<Record<MeasureSide, string>>; // walls painted another colour than the rest of the space
 };
 const OPENING_TODO = ['off', 'w', 'h', 'sill'] as const;
 export type MeasureOpeningTodo = (typeof OPENING_TODO)[number];
@@ -66,6 +74,7 @@ const within = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const COORD = 1_000_000; // a sheet of 1 km is far more than any site
+const colour = (value: unknown) => (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '');
 
 type Parsed = { ok: true; plan: MeasurePlan } | { ok: false; error: string };
 const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
@@ -123,6 +132,19 @@ export function parseMeasurePlan(input: unknown): Parsed {
     if (Array.isArray(value.todo) && !room.grp) {
       const todo = [...MEASURE_SIDES, 'ceil' as const].filter((sd) => (value.todo as unknown[]).includes(sd));
       if (todo.length) room.todo = todo;
+    }
+    // Looks only: one that is not ours is dropped, and the measured plan is still saved.
+    const floor = MEASURE_FLOORS.find((key) => key === value.floor);
+    if (floor) room.floor = floor;
+    const paint = colour(value.paint);
+    if (paint) room.paint = paint;
+    if (isRecord(value.accent)) {
+      const accent: Partial<Record<MeasureSide, string>> = {};
+      for (const side of MEASURE_SIDES) {
+        const own = colour(value.accent[side]);
+        if (own) accent[side] = own;
+      }
+      if (Object.keys(accent).length) room.accent = accent;
     }
     ids.add(room.id);
     rooms.push(room);
