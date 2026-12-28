@@ -4,7 +4,7 @@ import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList, siteMatchesLis
 
 const site = (status, extra = {}) => ({ title: `${status || '없음'} 현장`, status, ...extra });
 
-test('the 견적 관리 list filters are 전체 · 진행중 · 미체결 · 완료 · 상담중', () => {
+test("the filters of 견적 작업's site cards are 전체 · 진행중 · 미체결 · 완료 · 상담중", () => {
   assert.deepEqual([...SITE_LIST_FILTERS], ['전체', '진행중', '미체결', '완료', '상담중']);
 });
 

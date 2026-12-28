@@ -23,7 +23,6 @@ import {
   Newspaper,
   PackagePlus,
   Phone,
-  Search,
   ShieldCheck,
   Trash2,
   UploadCloud,
@@ -71,7 +70,7 @@ import type { CategoryOption, ManagedProject, ManagedProjectImage } from './proj
 import { ProjectUploadPanel } from './project-upload';
 import { ProjectWorkspace } from './project-workspace';
 import { EstimateSitePicker } from './estimate/site-picker';
-import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList } from '../lib/site-list-filter';
+import { ESTIMATE_WORK_PATH, estimateWorkUrl, estimatedMarginOf } from '../lib/estimate-site-cards';
 import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
 import { SITE_ESTIMATE_COUNT_FAILED, officeDeleteConfirmText, trashDeleteForeverConfirmText, trashedEstimatesNote } from '../lib/site-estimate-trash';
@@ -217,11 +216,6 @@ type EstimateSummary = {
   updatedAt?: string;
   createdAt?: string;
 };
-
-// The 예상 figures of an estimate: the estimate-based ones, or for a version saved before they were stored, the old fields.
-const estimatedCostOf = (estimate?: EstimateSummary) => Number(estimate?.estimateExecutionCostTotal ?? estimate?.executionCostTotal ?? 0);
-const estimatedMarginOf = (estimate?: EstimateSummary) => Number(estimate?.estimatedMarginAmount ?? estimate?.marginAmount ?? 0);
-const estimatedMarginRateOf = (estimate?: EstimateSummary) => Number(estimate?.estimatedMarginRate ?? estimate?.marginRate ?? 0);
 
 type EstimateLine = {
   id?: string;
@@ -548,10 +542,11 @@ const PERMISSION_LABELS: Record<ManagerPermission, string> = {
   accounts: '계정 권한',
 };
 
-const managerSections: Array<{ key: string; label: string; icon: React.ReactNode; tabs: TabKey[] }> = [
+// A section with an href is a link to a page of its own. Its tab stays for the accounts whose first screen it is.
+const managerSections: Array<{ key: string; label: string; icon: React.ReactNode; tabs: TabKey[]; href?: string }> = [
   { key: 'dashboard', label: '업무 현황', icon: <BarChart3 size={17} />, tabs: ['dashboard'] },
   { key: 'customer-work', label: '고객·현장', icon: <Users size={17} />, tabs: ['consultations', 'sites', 'sales', 'acquisition'] },
-  { key: 'estimate-work', label: '견적 관리', icon: <ClipboardList size={17} />, tabs: ['estimates'] },
+  { key: 'estimate-work', label: '견적 작업', icon: <ClipboardList size={17} />, tabs: ['estimates'], href: ESTIMATE_WORK_PATH },
   { key: 'resources', label: '자재·협력업체', icon: <Boxes size={17} />, tabs: ['inventory', 'vendors'] },
   { key: 'website', label: '홈페이지·채널', icon: <FolderUp size={17} />, tabs: ['portfolio', 'integrations'] },
   { key: 'lab', label: '실험실', icon: <FlaskConical size={17} />, tabs: ['lab'] },
@@ -894,6 +889,17 @@ export default function ManagerPage() {
       setSelectedDashboardSiteId(officeData.sites[0]._id);
     }
   }, [officeData.sites, selectedDashboardSiteId]);
+
+  // ?tab=sites (견적 작업's 새 현장 등록) opens that tab. It is taken out of the address, so a later refresh starts as usual;
+  // a tab the account may not see falls back to its first one (above).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const wanted = tabs.find((tab) => tab.key === url.searchParams.get('tab'));
+    if (!url.searchParams.has('tab')) return;
+    if (wanted) setActiveTab(wanted.key);
+    url.searchParams.delete('tab');
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
 
   useEffect(() => {
     // Also drops sessions saved before signed tokens and the old localStorage keys.
@@ -1620,29 +1626,6 @@ export default function ManagerPage() {
     }
   };
 
-  // 매출 기준 버전 (견적 관리 → 견적 요약): the estimate version the site's sales use; '' returns to the version order.
-  const setSalesEstimate = async (siteId: string, estimateId: string) => {
-    setError('');
-    setStatus('');
-    if (!requirePassword()) return;
-    try {
-      const response = await fetch('/api/manager/sales-estimate', {
-        method: 'POST',
-        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ siteId, estimateId }),
-      });
-      const data = await readJsonResponse<{ error?: string }>(response);
-      if (!response.ok) throw new Error(data.error || '매출 기준 버전을 저장하지 못했습니다.');
-      setOfficeData((current) => ({
-        ...current,
-        sites: current.sites.map((item) => (item._id === siteId ? { ...item, salesEstimateId: estimateId } : item)),
-      }));
-      setStatus(estimateId ? '매출 기준 버전을 정했습니다. 매출 등록과 대시보드가 이 버전을 씁니다.' : '매출 기준 버전을 자동(변경견적 → 최종안 → 수정안 → 초안)으로 되돌렸습니다.');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '매출 기준 버전을 저장하지 못했습니다.');
-    }
-  };
-
   const completeConsultation = async (consultation: Consultation) => {
     setError('');
     setStatus('');
@@ -2235,24 +2218,33 @@ export default function ManagerPage() {
             <p className="mt-4 text-xs text-[#9fb1bd]">{currentUser?.name || '관리자'} · {currentUser?.role === 'admin' ? '총괄 관리자' : '실무 계정'}</p>
           </div>
           <nav className="grid gap-1 px-3 py-4">
-            {visibleSections.map((section) => (
-              <button
-                key={section.key}
-                onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
-                className={`flex items-center gap-3 rounded-md px-4 py-3 text-left text-sm font-semibold transition ${
-                  section.tabs.includes(activeTab) ? 'bg-[#38bcd4] text-white' : 'text-[#dfe8ed] hover:bg-white/8 hover:text-white'
-                }`}
-              >
-                {section.icon}
-                {section.label}
-                {section.key === 'accounts' && pendingSignups > 0 && (
-                  <span className="ml-auto rounded-full bg-[#b42318] px-2 text-xs text-white" aria-label={`가입 요청 ${pendingSignups}건`}>
-                    {pendingSignups}
-                  </span>
-                )}
-                {section.key === 'lab' && <span className="ml-auto rounded-full bg-[#fff1d6] px-2 text-xs font-bold text-[#8a5a00]">베타</span>}
-              </button>
-            ))}
+            {visibleSections.map((section) => {
+              // text-base font-medium is what globals.css gives every button (font: inherit); the link needs it spelled out.
+              const className = `flex items-center gap-3 rounded-md px-4 py-3 text-left text-base font-medium transition ${
+                section.tabs.includes(activeTab) ? 'bg-[#38bcd4] text-white' : 'text-[#dfe8ed] hover:bg-white/8 hover:text-white'
+              }`;
+              // A plain link: with unsaved input on this page the browser asks before it leaves (useUnsavedChangesStore).
+              if (section.href) {
+                return (
+                  <a key={section.key} href={section.href} className={className}>
+                    {section.icon}
+                    {section.label}
+                  </a>
+                );
+              }
+              return (
+                <button key={section.key} onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])} className={className}>
+                  {section.icon}
+                  {section.label}
+                  {section.key === 'accounts' && pendingSignups > 0 && (
+                    <span className="ml-auto rounded-full bg-[#b42318] px-2 text-xs text-white" aria-label={`가입 요청 ${pendingSignups}건`}>
+                      {pendingSignups}
+                    </span>
+                  )}
+                  {section.key === 'lab' && <span className="ml-auto rounded-full bg-[#fff1d6] px-2 text-xs font-bold text-[#8a5a00]">베타</span>}
+                </button>
+              );
+            })}
           </nav>
           <div className="mt-auto grid gap-2 border-t border-white/10 p-3">
             <button
@@ -2324,24 +2316,31 @@ export default function ManagerPage() {
             </div>
             <div className="mt-3 lg:hidden">
               <div className="flex gap-2 overflow-x-auto">
-                {visibleSections.map((section) => (
-                  <button
-                    key={section.key}
-                    onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold ${
-                      section.tabs.includes(activeTab) ? 'bg-[#171512] text-white' : 'bg-white text-[#4d5d66]'
-                    }`}
-                  >
-                    {section.icon}
-                    {section.label}
-                    {section.key === 'accounts' && pendingSignups > 0 && (
-                      <span className="rounded-full bg-[#b42318] px-2 text-xs text-white" aria-label={`가입 요청 ${pendingSignups}건`}>
-                        {pendingSignups}
-                      </span>
-                    )}
-                    {section.key === 'lab' && <span className="rounded-full bg-[#fff1d6] px-2 text-xs font-bold text-[#8a5a00]">베타</span>}
-                  </button>
-                ))}
+                {visibleSections.map((section) => {
+                  const className = `inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-base font-medium ${
+                    section.tabs.includes(activeTab) ? 'bg-[#171512] text-white' : 'bg-white text-[#4d5d66]'
+                  }`;
+                  if (section.href) {
+                    return (
+                      <a key={section.key} href={section.href} className={className}>
+                        {section.icon}
+                        {section.label}
+                      </a>
+                    );
+                  }
+                  return (
+                    <button key={section.key} onClick={() => switchTab(section.tabs.includes(activeTab) ? activeTab : section.tabs[0])} className={className}>
+                      {section.icon}
+                      {section.label}
+                      {section.key === 'accounts' && pendingSignups > 0 && (
+                        <span className="rounded-full bg-[#b42318] px-2 text-xs text-white" aria-label={`가입 요청 ${pendingSignups}건`}>
+                          {pendingSignups}
+                        </span>
+                      )}
+                      {section.key === 'lab' && <span className="rounded-full bg-[#fff1d6] px-2 text-xs font-bold text-[#8a5a00]">베타</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </header>
@@ -2391,7 +2390,7 @@ export default function ManagerPage() {
             onSelectSite={setSelectedDashboardSiteId}
             onOpenTab={switchTab}
             onOpenEstimate={(siteId) => {
-              window.location.href = `/manager-weve-7519/estimate?siteId=${encodeURIComponent(siteId)}`;
+              window.location.href = estimateWorkUrl(siteId);
             }}
             onStartSale={startSaleFromSite}
             onOpenConsultation={setSelectedConsultation}
@@ -2485,7 +2484,7 @@ export default function ManagerPage() {
             onOpenEstimate={
               hasAnyPermission(currentUser, ['estimates'])
                 ? (siteId) => {
-                    window.location.href = `/manager-weve-7519/estimate?siteId=${encodeURIComponent(siteId)}`;
+                    window.location.href = estimateWorkUrl(siteId);
                   }
                 : undefined
             }
@@ -2498,12 +2497,13 @@ export default function ManagerPage() {
         )}
 
         {activeTab === 'estimates' && (
-          <EstimateSitesPanel
-            sites={officeData.sites}
-            estimates={officeData.estimates}
-            onCreateSite={() => switchTab('sites')}
-            onSetSalesEstimate={setSalesEstimate}
-          />
+          <Panel title="견적 작업">
+            <p className="text-sm leading-6 text-[#60717d]">견적서, 실행 내역서, 공정 일정, 발주서, 서류 출력은 견적 작업 페이지에서 합니다.</p>
+            <a href={ESTIMATE_WORK_PATH} className="mt-4 inline-flex items-center gap-2 rounded-md bg-[#f1c76a] px-5 py-3 text-base font-medium text-[#171512] transition hover:bg-[#e5b94f]">
+              <ClipboardList size={16} />
+              견적 작업 열기
+            </a>
+          </Panel>
         )}
 
         {activeTab === 'sales' && (
@@ -3370,220 +3370,6 @@ export default function ManagerPage() {
     {/* Outside the 0.9 zoom so the close buttons keep their full size. */}
     {isUnlocked && <ToastRegion toasts={toasts} onDismiss={dismissMessage} />}
     </UnsavedChangesProvider>
-  );
-}
-
-function EstimateSitesPanel({
-  sites,
-  estimates,
-  onCreateSite,
-  onSetSalesEstimate,
-}: {
-  sites: Site[];
-  estimates: EstimateSummary[];
-  onCreateSite: () => void;
-  onSetSalesEstimate: (siteId: string, estimateId: string) => void;
-}) {
-  const [selectedSiteId, setSelectedSiteId] = useState(sites[0]?._id || '');
-  // The list's search and 전체 · 진행중 · 미체결 · 완료 · 상담중 filter (app/lib/site-list-filter.ts).
-  const [listFilter, setListFilter] = useState<string>('전체');
-  const [listQuery, setListQuery] = useState('');
-  const listCounts = useMemo(() => countSiteListFilters(sites), [sites]);
-  const shownSites = useMemo(() => filterSiteList(sites, listFilter, listQuery), [sites, listFilter, listQuery]);
-  const selectedSite = sites.find((site) => site._id === selectedSiteId) || sites[0];
-  const selectedSiteEstimates = selectedSite ? sortEstimateSummaries(estimates.filter((estimate) => estimate.siteId === selectedSite._id), selectedSite.salesEstimateId) : [];
-  const selectedEstimate = selectedSiteEstimates[0];
-  // The picked 매출 기준 버전 while it is still one of the site's versions; '' is 자동.
-  const chosenSalesEstimateId =
-    selectedSite?.salesEstimateId && selectedSiteEstimates.some((estimate) => estimate._id === selectedSite.salesEstimateId) ? selectedSite.salesEstimateId : '';
-  const autoSalesEstimate = sortEstimateSummaries(selectedSiteEstimates)[0];
-  const estimatedSiteCount = new Set(estimates.filter((estimate) => estimate.siteId).map((estimate) => estimate.siteId)).size;
-
-  useEffect(() => {
-    if (!selectedSiteId && sites[0]?._id) setSelectedSiteId(sites[0]._id);
-    if (selectedSiteId && !sites.some((site) => site._id === selectedSiteId)) setSelectedSiteId(sites[0]?._id || '');
-  }, [selectedSiteId, sites]);
-
-  const openEstimatePage = (site?: Site) => {
-    if (!site?._id) return;
-    window.location.href = `/manager-weve-7519/estimate?siteId=${encodeURIComponent(site._id)}`;
-  };
-
-  return (
-    <div className="grid gap-5 xl:grid-cols-[0.78fr_1.22fr] xl:items-start">
-      <Panel title="현장별 견적 작업">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-sm leading-6 text-[#60717d]">
-            현장을 먼저 선택한 뒤 요약을 확인하고, <b className="text-[#171512]">견적 수정하기</b>에서 상세 내역과 자재 단가, 공정 일정을 작업합니다.
-          </div>
-          <button
-            type="button"
-            onClick={onCreateSite}
-            className="rounded-md bg-[#171512] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2b2721]"
-          >
-            새 현장 등록
-          </button>
-        </div>
-
-        {sites.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#cfd9df] bg-[#f7fafb] p-8 text-center">
-            <p className="text-lg font-semibold">아직 등록된 현장이 없습니다.</p>
-            <p className="mt-2 text-sm text-[#60717d]">현장을 먼저 등록하면 바로 견적 작업 화면으로 이어집니다.</p>
-            <button type="button" onClick={onCreateSite} className="mt-5 rounded-md bg-[#f1c76a] px-5 py-3 text-sm font-semibold">
-              현장 등록하기
-            </button>
-          </div>
-        ) : (
-          <>
-          <div className="mb-3 grid gap-2">
-            <label className="flex items-center gap-2 rounded-md border border-[#d5dde2] bg-white px-3 py-2 focus-within:border-[#38a9bd]">
-              <Search size={15} className="text-[#60717d]" />
-              <input
-                value={listQuery}
-                onChange={(event) => setListQuery(event.target.value)}
-                placeholder="현장명·고객명·연락처·주소로 찾기"
-                aria-label="견적 현장 찾기"
-                className="min-w-0 flex-1 text-sm outline-none"
-              />
-            </label>
-            <div role="group" aria-label="현장 상태" className="flex flex-wrap gap-1.5">
-              {SITE_LIST_FILTERS.map((filter) => (
-                <button
-                  key={filter}
-                  type="button"
-                  onClick={() => setListFilter(filter)}
-                  aria-pressed={listFilter === filter}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                    listFilter === filter ? 'border-[#273541] bg-[#273541] text-white' : 'border-[#d5dde2] bg-white text-[#4d5d66] hover:border-[#9fcbd4]'
-                  }`}
-                >
-                  {filter} <span className={listFilter === filter ? 'text-white/80' : 'text-[#8a979f]'}>{listCounts[filter as keyof typeof listCounts]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="grid max-h-[680px] gap-3 overflow-y-auto pr-1">
-            {shownSites.length === 0 && (
-              <p className="rounded-lg border border-dashed border-[#cfd9df] bg-[#f7fafb] px-4 py-8 text-center text-sm text-[#60717d]">조건에 맞는 현장이 없습니다.</p>
-            )}
-            {shownSites.map((site) => {
-              const siteEstimates = sortEstimateSummaries(estimates.filter((item) => item.siteId === site._id), site.salesEstimateId);
-              const estimate = siteEstimates[0];
-              const isActive = selectedSite?._id === site._id;
-
-              return (
-                <button
-                  key={site._id}
-                  type="button"
-                  onClick={() => setSelectedSiteId(site._id)}
-                  className={`rounded-lg border p-4 text-left transition ${
-                    isActive ? 'border-[#38bcd4] bg-[#edf8fb] shadow-sm' : 'border-[#d5dde2] bg-white hover:border-[#9fcbd4]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-base font-semibold">{site.title || '현장명 없음'}</p>
-                      <p className="mt-1 text-sm text-[#60717d]">{[site.customerName, site.siteType, site.status].filter(Boolean).join(' · ') || '현장 정보 없음'}</p>
-                    </div>
-                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${estimate ? 'bg-[#e8f7ee] text-[#217346]' : 'bg-[#fff5d9] text-[#8b6420]'}`}>
-                      {estimate ? `${siteEstimates.length}개 버전` : '미작성'}
-                    </span>
-                  </div>
-                  <div className="mt-3 grid gap-2 text-xs text-[#60717d] sm:grid-cols-3">
-                    <span>{estimate ? estimateVersionLabel(normalizeEstimateVersionType(estimate.versionType)) : '버전 없음'}</span>
-                    <span>견적 {formatMoney(Number(estimate?.customerEstimateTotal || 0))}</span>
-                    <span>원가 {formatMoney(Number(estimate?.executionCostTotal || 0))}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          </>
-        )}
-      </Panel>
-
-      <Panel title="견적 요약">
-        {selectedSite ? (
-          <div className="grid gap-5">
-            <div className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-5">
-              <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-                <div>
-                  <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#38a9bd]">SITE ESTIMATE</p>
-                  <h2 className="mt-2 text-3xl font-semibold tracking-normal">{selectedSite.title || '현장명 없음'}</h2>
-                  <p className="mt-2 text-sm leading-6 text-[#60717d]">
-                    {[selectedSite.customerName, selectedSite.customerPhone, selectedSite.address].filter(Boolean).join(' · ') || '현장 상세 정보가 아직 부족합니다.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openEstimatePage(selectedSite)}
-                  className="rounded-md bg-[#f1c76a] px-5 py-3 text-sm font-semibold text-[#171512] transition hover:bg-[#e5b94f]"
-                >
-                  견적 수정하기
-                </button>
-              </div>
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-4">
-              <MetricCard title="견적 금액" value={formatMoney(Number(selectedEstimate?.customerEstimateTotal || 0))} sub="고객에게 제안할 금액" />
-              <MetricCard title="예상 원가" value={formatMoney(estimatedCostOf(selectedEstimate))} sub="견적서 실행단가 기준" />
-              <MetricCard title="예상 마진" value={formatMoney(estimatedMarginOf(selectedEstimate))} sub={`${estimatedMarginRateOf(selectedEstimate).toFixed(1)}%`} />
-              <MetricCard title="작성 현장" value={`${estimatedSiteCount}곳`} sub={`전체 현장 ${sites.length}곳`} />
-            </div>
-
-            <div className="rounded-lg border border-[#d5dde2] bg-white p-5">
-              <h3 className="text-lg font-semibold">작업 상태</h3>
-              <div className="mt-4 grid gap-3 text-sm text-[#4d5d66] md:grid-cols-2">
-                {selectedSiteEstimates.length > 0 ? (
-                  <label className="grid gap-1.5 rounded-md border border-[#e2c06d] bg-[#fff8e6] p-3 md:col-span-2">
-                    <span className="font-semibold text-[#171512]">
-                      매출 기준 버전 <span className="text-xs font-normal text-[#8b6420]">매출 등록의 기준 견적·매출액과 대시보드 견적 기준 예상에 쓰입니다</span>
-                    </span>
-                    <select
-                      value={chosenSalesEstimateId}
-                      onChange={(event) => onSetSalesEstimate(selectedSite._id, event.target.value)}
-                      aria-label="매출 기준 버전"
-                      className="rounded-md border border-[#d8d1c5] bg-white px-3 py-2 text-sm text-[#171512] outline-none focus:border-[#8f6f43]"
-                    >
-                      <option value="">
-                        자동 (변경견적 → 최종안 → 수정안 → 초안)
-                        {autoSalesEstimate ? ` · 지금 ${estimateVersionLabel(normalizeEstimateVersionType(autoSalesEstimate.versionType))} · ${autoSalesEstimate.versionLabel || '버전명 없음'}` : ''}
-                      </option>
-                      {selectedSiteEstimates.map((estimate) => (
-                        <option key={estimate._id} value={estimate._id}>
-                          {estimateVersionLabel(normalizeEstimateVersionType(estimate.versionType))} · {estimate.versionLabel || '버전명 없음'} · {formatMoney(Number(estimate.customerEstimateTotal || 0))}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-xs text-[#8b6420]">이미 등록한 매출의 금액은 바뀌지 않습니다. 필요하면 매출 기록을 열어 고쳐 주세요.</span>
-                  </label>
-                ) : (
-                  <p className="rounded-md bg-[#f7fafb] p-3">매출 기준 버전: 아직 작성 전</p>
-                )}
-                <p className="rounded-md bg-[#f7fafb] p-3">마지막 수정: {selectedEstimate?.updatedAt ? formatDate(selectedEstimate.updatedAt) : '기록 없음'}</p>
-                <p className="rounded-md bg-[#f7fafb] p-3">현장 상태: {selectedSite.status || '미정'}</p>
-                <p className="rounded-md bg-[#f7fafb] p-3">버전 수: {selectedSiteEstimates.length}개</p>
-              </div>
-              {selectedSiteEstimates.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {selectedSiteEstimates.map((estimate) => (
-                    <span
-                      key={estimate._id}
-                      className={`rounded-full border px-3 py-1 text-xs font-bold ${estimate._id === selectedEstimate?._id ? 'border-[#e2c06d] bg-[#fff8e6] text-[#8b6420]' : 'border-[#d5dde2] bg-[#f7fafb] text-[#4d5d66]'}`}
-                    >
-                      {estimateVersionLabel(normalizeEstimateVersionType(estimate.versionType))} · {estimate.versionLabel || '버전명 없음'}
-                      {estimate._id === selectedEstimate?._id ? ' · 매출 기준' : ''}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-dashed border-[#cfd9df] bg-[#f7fafb] p-8 text-center text-[#60717d]">현장을 선택하면 견적 요약이 표시됩니다.</div>
-        )}
-      </Panel>
-    </div>
   );
 }
 

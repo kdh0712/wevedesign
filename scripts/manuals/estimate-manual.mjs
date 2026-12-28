@@ -27,7 +27,7 @@ export default {
             path: ESTIMATE,
             width: WIDE,
             marks: [
-              { n: 1, target: '관리자 현장 목록으로' },
+              { n: 1, target: '현장 카드로' },
               { n: 2, target: { text: '사용 설명서', within: { selector: 'header' } } },
               { n: 3, target: { selector: 'header select' }, box: true },
               { n: 4, target: { text: '저장', within: { selector: 'header' } }, place: 'tr' },
@@ -35,7 +35,7 @@ export default {
             ],
           },
           steps: [
-            { n: 1, title: '관리자 현장 목록으로', text: "통합 매니저로 돌아갑니다. 견적 페이지는 통합 매니저의 '견적 작업'이나 업무 현황의 '견적 작업' 버튼으로 엽니다." },
+            { n: 1, title: '현장 카드로', text: "다른 현장을 고르는 카드 화면으로 돌아갑니다. 옆의 '관리 페이지로'를 누르면 통합 매니저로 갑니다. 견적 페이지는 통합 매니저 왼쪽 메뉴의 '견적 작업'으로 엽니다." },
             { n: 2, title: '사용 설명서', text: '이 설명서를 PDF로 내려받습니다.' },
             { n: 3, title: '현장 선택', text: '견적을 쓸 현장을 고릅니다. 저장하지 않은 변경이 있으면 먼저 저장할지 묻습니다.' },
             { n: 4, title: '저장', text: '지금 버전의 견적서, 실행 내역서, 공정 일정, 발주서, 추가 사항을 한 번에 저장합니다.' },

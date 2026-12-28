@@ -1,5 +1,5 @@
 // 매출 기준 버전: the estimate version a site's sales use (매출 등록's 기준 견적 and 매출액) and the dashboard's 견적 기준 예상
-// sums. Staff pick it per site in 견적 관리 → 견적 요약 (officeSites.salesEstimateId, written only by
+// sums. Staff pick it per site in 견적 작업's cards → 요약 (officeSites.salesEstimateId, written only by
 // /api/manager/sales-estimate). Without a pick, or when the picked version was deleted, it is 변경견적, then 최종안, 수정안,
 // 초안, the newest of a kind first. A sale already saved keeps its amount. Pure, so the tests load it directly.
 import { isActiveEstimate } from './site-estimate-trash.ts';

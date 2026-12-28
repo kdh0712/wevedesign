@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { estimateVersionRank, pickSalesEstimate, salesEstimateRefusal, sortEstimatesForSales } from '../app/lib/sales-estimate.ts';
 
-// 매출 기준 버전: the estimate version a site's sales and the dashboard's 견적 기준 예상 use. Staff pick it in 견적 관리; without
+// 매출 기준 버전: the estimate version a site's sales and the dashboard's 견적 기준 예상 use. Staff pick it in 견적 작업's 요약; without
 // a pick it is 변경견적, then 최종안, 수정안, 초안, the newest of a kind first.
 
 const v = (_id, versionType, updatedAt) => ({ _id, versionType, updatedAt });
