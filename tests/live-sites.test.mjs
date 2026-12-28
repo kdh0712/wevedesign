@@ -12,7 +12,6 @@ import {
   publicKind,
   publicPlace,
   publicSize,
-  publicWork,
   readPhotoPicks,
   sortLiveSites,
   upcomingStartText,
@@ -64,7 +63,7 @@ test('시·군이 없는 주소는 빈칸이고 안내문이 나오지 않는다
   assert.match(liveSiteProblem(site({ address: '포일자이' })), /주소/);
 });
 
-test('종류와 평수와 공정은 정해진 말만 내보낸다', () => {
+test('종류와 평수는 정해진 말만 내보낸다', () => {
   assert.equal(publicKind('아파트'), '아파트');
   assert.equal(publicKind('김위브 댁'), '');
   assert.equal(publicKind('기타'), '');
@@ -73,11 +72,6 @@ test('종류와 평수와 공정은 정해진 말만 내보낸다', () => {
   assert.equal(publicSize('32평'), '32평');
   assert.equal(publicSize('0'), '');
   assert.equal(publicSize('101동 1203호'), '');
-  assert.equal(publicWork('타일공사'), '타일 작업');
-  assert.equal(publicWork('욕실 타일 (김사장님)'), '타일 작업');
-  assert.equal(publicWork('주방 가구 설치'), '가구 설치');
-  assert.equal(publicWork('김위브 고객 미팅'), '');
-  assert.equal(publicWork(undefined), '');
 });
 
 test('안내문에는 고객 정보와 현장명이 들어가지 않는다', () => {
@@ -89,36 +83,21 @@ test('안내문에는 고객 정보와 현장명이 들어가지 않는다', () 
     size: '32평',
     startDate: '2026-12-20',
     endDate: '2027-01-10',
-    work: '타일 작업',
-    workToday: true,
     startsInDays: null,
   });
-  assert.doesNotMatch(JSON.stringify(live), /김위브|자이|101|1203|010|비밀번호|site-1/);
+  assert.doesNotMatch(JSON.stringify(live), /타일|김위브|자이|101|1203|010|비밀번호|site-1/);
 });
 
-test('오늘 하는 일은 지금 진행 중인 공정 가운데 가장 늦게 시작한 것이다', () => {
-  const estimates = [estimate([task('철거', '2026-12-08', '2026-12-10'), task('목공', '2026-12-12', '2026-12-30'), task('타일', '2026-12-27', '2026-12-31')])];
-  assert.equal(buildLiveSite(site(), estimates, '2026-12-28').work, '타일 작업');
-  assert.equal(buildLiveSite(site(), estimates, '2026-12-11').work, '');
-  assert.equal(buildLiveSite(site(), [], '2026-12-28').work, '');
+test('공정표가 없거나 깨져 있으면 기간을 비워 둔다', () => {
+  assert.equal(buildLiveSite(site(), [], '2026-12-28').startDate, '');
   assert.equal(buildLiveSite(site(), [{ scheduleJson: '깨진 값' }], '2026-12-28').startDate, '');
 });
 
-test('쉬는 날에는 오늘이라고 하지 않는다', () => {
-  // 2026-12-27 is a Sunday.
-  const weekend = [estimate([task('타일', '2026-12-24', '2026-12-31', { skipWeekends: true })])];
-  assert.equal(buildLiveSite(site(), weekend, '2026-12-27').workToday, false);
-  assert.equal(buildLiveSite(site(), weekend, '2026-12-28').workToday, true);
-  const holiday = [estimate([task('타일', '2026-12-24', '2026-12-31')], { holidaysJson: '["2026-12-25"]' })];
-  assert.equal(buildLiveSite(site(), holiday, '2026-12-25').workToday, false);
-});
-
-test('계약 현장은 시작까지 남은 날을 세고 공정은 말하지 않는다', () => {
+test('계약 현장은 시작까지 남은 날을 센다', () => {
   const estimates = [estimate([task('철거', '2027-01-11', '2027-01-13')])];
   const upcoming = buildLiveSite(site({ status: '계약' }), estimates, '2026-12-28');
   assert.equal(upcoming.state, 'upcoming');
   assert.equal(upcoming.startsInDays, 14);
-  assert.equal(upcoming.work, '');
   assert.equal(liveStartText(upcoming), '14일 뒤');
   assert.equal(liveStartText({ startsInDays: 1 }), '내일');
   assert.equal(buildLiveSite(site({ status: '계약' }), estimates, '2027-01-11').startsInDays, null);
@@ -136,12 +115,15 @@ test('다른 상태와 휴지통 현장은 켜져 있어도 나오지 않는다'
 });
 
 test('시공 중, 계약 완료, 완공 순서로 놓는다', () => {
-  const row = (state, startDate, endDate = '') => ({ state, startDate, endDate });
+  const row = (state, startDate, endDate = '', photos = []) => ({ state, startDate, endDate, photos });
   const sorted = sortLiveSites([row('done', '', '2026-11-01'), row('upcoming', ''), row('upcoming', '2027-02-01'), row('working', '2026-12-08'), row('upcoming', '2027-01-11'), row('done', '', '2026-12-20'), row('working', '2026-12-22')]);
   assert.deepEqual(
     sorted.map((item) => `${item.state} ${item.startDate || item.endDate}`.trim()),
     ['working 2026-12-22', 'working 2026-12-08', 'upcoming 2027-01-11', 'upcoming 2027-02-01', 'upcoming', 'done 2026-12-20', 'done 2026-11-01'],
   );
+  // 사진이 있는 현장이 같은 상태 안에서 먼저 나온다.
+  const withPhotos = sortLiveSites([row('upcoming', '2027-01-11', '', ['c']), row('working', '2026-12-22'), row('working', '2026-12-01', '', ['a']), row('working', '2026-12-08', '', ['b'])]);
+  assert.deepEqual(withPhotos.map((item) => item.startDate), ['2026-12-08', '2026-12-01', '2026-12-22', '2027-01-11']);
 });
 
 test('고른 사진은 모양이 맞는 것만, 한 번씩, 정해진 수까지 읽는다', () => {

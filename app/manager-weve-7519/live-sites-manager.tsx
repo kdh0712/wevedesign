@@ -145,7 +145,7 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
   return (
     <div className="grid gap-4">
       <p className="text-sm leading-6 text-[#60717d]">
-        켠 현장만 홈페이지 첫 화면 아래 띠와 공사 안내문에 나옵니다. 장소(시·동), 종류, 평수, 기간, 오늘 공정은 현장 정보와 공정표에서 자동으로 채우고, 고객 이름과 현장명, 동·호수는 나오지 않습니다.
+        켠 현장만 홈페이지 첫 화면 아래 띠와 공사 안내문에 나옵니다. 장소(시·동), 종류, 평수, 기간은 현장 정보와 공정표에서 자동으로 채우고, 고객 이름과 현장명, 동·호수는 나오지 않습니다.
       </p>
       {rows === null && (
         <p className="flex items-center gap-2 py-8 text-sm text-[#60717d]">
@@ -216,10 +216,10 @@ export function LiveSitesManager({ authHeaders, phone }: { authHeaders: () => Re
                     <h4 className="mb-2 text-sm font-semibold text-[#4d5d66]">안내문 미리보기</h4>
                     <div className="w-fit max-w-full rounded-lg bg-[#d8d5cf] p-4">
                       <div className="w-[288px] max-w-full">
-                        <LiveSiteCard site={preview} phone={phone} photoSrc={(id) => photos?.find((photo) => photo.photoId === id)?.url || ''} />
+                        <LiveSiteCard site={preview} phone={phone} />
                       </div>
                     </div>
-                    {!preview.startDate && <p className="mt-2 max-w-[320px] text-xs leading-5 text-[#60717d]">공정표에 날짜를 넣으면 기간과 오늘 공정도 나옵니다.</p>}
+                    {!preview.startDate && <p className="mt-2 max-w-[320px] text-xs leading-5 text-[#60717d]">공정표에 날짜를 넣으면 기간도 나옵니다.</p>}
                   </div>
                 )}
                 <div className="min-w-0">

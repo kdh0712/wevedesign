@@ -3,8 +3,9 @@
 // filled from the site and its 공정표.
 //
 // The homepage is public, so nothing typed freely leaves this file: the place is a 시·군·구 and a 동·읍·면 read out of the
-// address, the kind and the work are words from the lists below, and the size is a number. A site title, a customer name, a
-// phone number, an apartment name or a 동·호수 can therefore never appear.
+// address, the kind is a word from the list below, and the size is a number. A site title, a customer name, a phone number,
+// an apartment name or a 동·호수 can therefore never appear. Nor does it say how the work is going: no 공정, no day count
+// (대표, 2026-12-28).
 // Pure, so Node tests load it directly. Spec: docs/superpowers/specs/2026-12-28-live-site-notices-design.md
 // (공사안내문 on the 서류 출력 tab, the paper put up for the neighbours, is app/lib/site-notice.ts.)
 import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
@@ -26,10 +27,6 @@ export type LiveSite = {
   size: string;
   startDate: string;
   endDate: string;
-  /** '타일 작업': the work going on now, or '' */
-  work: string;
-  /** false on a day the work rests (주말, 휴일): the notice then does not say 오늘 */
-  workToday: boolean;
   /** Days until an upcoming site starts; null without a start date or once it has come */
   startsInDays: number | null;
   photos: LiveSitePhoto[];
@@ -79,42 +76,8 @@ export function publicSize(area: unknown): string {
   return match && Number(match[1]) > 0 ? `${Number(match[1])}평` : '';
 }
 
-// What a 공정표 task is called in public, by the first word its name holds. Order matters: 욕실 타일 is 타일, 주방 가구 is 가구.
-const WORKS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/철거/, '철거 작업'],
-  [/샷시|샤시|새시|창호/, '창호 공사'],
-  [/방수/, '방수 작업'],
-  [/단열/, '단열 작업'],
-  [/설비|배관/, '설비 작업'],
-  [/보일러|난방/, '난방 작업'],
-  [/에어컨|냉난방/, '에어컨 작업'],
-  [/타일/, '타일 작업'],
-  [/목공|목작업/, '목공 작업'],
-  [/조명/, '조명 작업'],
-  [/전기|배선/, '전기 작업'],
-  [/필름/, '필름 작업'],
-  [/도장|페인트|탄성/, '도장 작업'],
-  [/도배/, '도배 작업'],
-  [/마루|장판|바닥/, '바닥 작업'],
-  [/중문|도어|문짝/, '문 설치'],
-  [/싱크|가구|붙박이|신발장/, '가구 설치'],
-  [/욕실|화장실|도기|위생/, '욕실 작업'],
-  [/주방/, '주방 작업'],
-  [/금속|유리/, '금속·유리 작업'],
-  [/간판|외부|외벽/, '외부 작업'],
-  [/청소/, '마무리 청소'],
-  [/실측/, '현장 실측'],
-];
-/** '' for a name with none of the known words: staff may have typed anything, so it is never passed on. */
-export function publicWork(taskName: unknown): string {
-  const name = text(taskName);
-  return WORKS.find(([pattern]) => pattern.test(name))?.[1] || '';
-}
-
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-
 function scheduleTasks(scheduleJson: unknown): ProgressScheduleTask[] {
   try {
     const parsed: unknown = JSON.parse(text(scheduleJson) || '[]');
@@ -125,22 +88,14 @@ function scheduleTasks(scheduleJson: unknown): ProgressScheduleTask[] {
 }
 
 function publicSchedule(estimates: ReadonlyArray<Record<string, unknown>>, today: string) {
-  const none = { startDate: '', endDate: '', work: '', workToday: false };
+  const none = { startDate: '', endDate: '' };
   const estimate = pickScheduleEstimate([...estimates]);
   if (!estimate) return none;
   const holidays = parseHolidays(estimate.holidaysJson);
   // Each task ends on the day the manager calendar shows, as on the customer's progress page.
   const tasks = scheduleTasks(estimate.scheduleJson).map((task) => ({ ...task, endDate: scheduleTaskEnd(task, holidays) || task.endDate }));
   const summary = summarizeSchedule(tasks, today);
-  if (!summary) return none;
-  // The task that started last among those going on today: 타일 rather than a 현장 관리 bar that runs through the whole job.
-  const current = summary.tasks.filter((task) => task.state === 'active' && publicWork(task.name)).at(-1);
-  return {
-    startDate: summary.startDate,
-    endDate: summary.endDate,
-    work: current ? publicWork(current.name) : '',
-    workToday: Boolean(current) && !holidays.includes(today) && !(current?.skipWeekends && isWeekend(today)),
-  };
+  return summary ? { startDate: summary.startDate, endDate: summary.endDate } : none;
 }
 
 type SiteRecord = Record<string, unknown> | null | undefined;
@@ -160,8 +115,6 @@ export function buildLiveSite(site: SiteRecord, estimates: ReadonlyArray<Record<
     size: publicSize(site.area),
     startDate: schedule.startDate,
     endDate: schedule.endDate,
-    work: state === 'working' ? schedule.work : '',
-    workToday: state === 'working' && schedule.workToday,
     startsInDays: ahead > 0 ? ahead : null,
   };
 }
@@ -176,10 +129,14 @@ export function liveSiteProblem(site: SiteRecord): string {
 
 const STATE_ORDER: Record<LiveSiteState, number> = { working: 0, upcoming: 1, done: 2 };
 
-/** 시공 중 first (the latest start first), then 계약 완료 (the nearest start first), then 완공 (the latest end first). */
-export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | 'endDate'>>(sites: readonly T[]): T[] {
+/**
+ * 시공 중 first (the latest start first), then 계약 완료 (the nearest start first), then 완공 (the latest end first). Within each,
+ * the sites with photos come before those without.
+ */
+export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | 'endDate'> & { photos: readonly unknown[] }>(sites: readonly T[]): T[] {
   return [...sites].sort((a, b) => {
     if (a.state !== b.state) return STATE_ORDER[a.state] - STATE_ORDER[b.state];
+    if (!a.photos.length !== !b.photos.length) return a.photos.length ? -1 : 1;
     if (a.state === 'upcoming') return (a.startDate || '9999').localeCompare(b.startDate || '9999');
     return a.state === 'working' ? b.startDate.localeCompare(a.startDate) : b.endDate.localeCompare(a.endDate);
   });
