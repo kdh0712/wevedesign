@@ -1,4 +1,6 @@
 import { createClient } from 'next-sanity';
+import { getLiveSites } from '../api/live-sites/_data';
+import type { LiveSite } from './live-sites';
 import { projectSlug } from './seo-utils';
 
 export type Category = {
@@ -279,7 +281,7 @@ export async function getProjects() {
   return client.fetch<PortfolioProject[]>(projectQuery, {}, { next: { revalidate: revalidateSeconds } });
 }
 
-export type InitialPortfolio = { projects: PortfolioProject[]; categories: Category[] };
+export type InitialPortfolio = { projects: PortfolioProject[]; categories: Category[]; liveSites: LiveSite[] };
 
 const withoutDetailPhotos = (project: PortfolioProject): PortfolioProject => {
   const card: PortfolioProject = { ...project, detailPhotosLeftOut: true };
@@ -292,15 +294,17 @@ const withoutDetailPhotos = (project: PortfolioProject): PortfolioProject => {
  * The projects and categories the public pages put in their first HTML, so the cards are there before any script runs
  * (crawlers and slow phones used to see '준비 중인 시공 사례가 없습니다'). The detail photos are left out to keep the page
  * light; the browser's own refresh from /api/portfolio brings them, as before. Same 60-second cache as the rest of this
- * file. null when Sanity cannot be reached: the page still renders and the browser loads the projects itself.
+ * file. The 공사 안내문 sites (liveSites) come along, so the strip on the first screen does not appear late.
+ * null when Sanity cannot be reached: the page still renders and the browser loads the projects itself.
  */
 export async function getInitialPortfolio(): Promise<InitialPortfolio | null> {
   try {
-    const [projects, categories] = await Promise.all([
+    const [projects, categories, liveSites] = await Promise.all([
       getProjects(),
       client.fetch<Category[]>(categoryQuery, {}, { next: { revalidate: revalidateSeconds } }),
+      getLiveSites(),
     ]);
-    return { projects: (projects || []).map(withoutDetailPhotos), categories: categories || [] };
+    return { projects: (projects || []).map(withoutDetailPhotos), categories: categories || [], liveSites };
   } catch (error) {
     console.error('Could not load the projects for the first HTML; the browser will load them.', error);
     return null;

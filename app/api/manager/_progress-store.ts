@@ -8,6 +8,7 @@ import {
   canUseFirestoreOnServer,
   deleteFirestoreDocument,
   getFirestoreDocument,
+  getFirestoreDocuments,
   getFirestoreDocumentWithVersion,
   isFirestoreConflictError,
   officeFirestoreCollections,
@@ -129,6 +130,13 @@ export async function getProgressUpdate(id: string): Promise<ProgressUpdate | nu
   if (!value) return null;
   const record = await getFirestoreDocument<Record<string, unknown>>(SITE_PROGRESS_COLLECTION, value);
   return record ? toProgressUpdate(record) : null;
+}
+
+// Several records at once, in the order asked for; null for one that no longer exists.
+export async function getProgressUpdatesByIds(ids: readonly string[]): Promise<Array<ProgressUpdate | null>> {
+  if (!ids.length) return [];
+  const records = await getFirestoreDocuments(ids.map((id) => [SITE_PROGRESS_COLLECTION, id]));
+  return records.map((record) => (record ? toProgressUpdate(record) : null));
 }
 
 export async function saveProgressUpdate(update: Omit<ProgressUpdate, '_id'> & { _id?: string }): Promise<ProgressUpdate> {

@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['@google-cloud/storage'],
   // The staff manuals are read from disk by /api/manager/manual (spec 2026-10-23); file tracing cannot see that read.
   outputFileTracingIncludes: { '/api/manager/manual': ['./manuals/*.pdf'] },
+  async redirects() {
+    return [
+      // The brand sentence under the first screen had this address until the 공사 안내문 took its place (2026-12-28).
+      { source: '/introduction', destination: '/about', permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       // Digital Asset Links for the staff Android app (a TWA around /manager-weve-7519/m): without it the app shows an
