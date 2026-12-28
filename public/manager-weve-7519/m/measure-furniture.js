@@ -126,7 +126,7 @@
   const GROUPS = [['living', '거실'], ['bed', '침실'], ['kitchen', '주방'], ['bath', '욕실'], ['etc', '현관·기타']];
   const COLORS = ['#f2f0ea', '#e4ddd0', '#c9a877', '#a98760', '#6d5138', '#9a9ca0', '#5a5d62', '#26282b', '#8fa3ad', '#3d4c63', '#a9b3a4', '#5e7d78', '#c98d6b', '#b4553f'];
 
-  const infoOf = (t) => { const k = KINDS[t]; return k && { name: k[0], group: k[1], size: k[2], color: k[3], y: 0, ...(k[5] || {}), ...RULES[t] }; };
+  const infoOf = (t) => { const k = Object.hasOwn(KINDS, t) && KINDS[t]; return k ? { name: k[0], group: k[1], size: k[2], color: k[3], y: 0, ...(k[5] || {}), ...RULES[t] } : undefined; };
   const make = (t) => { const [w, d, h] = KINDS[t][2]; return { t, x: 0, y: 0, rot: 0, w, d, h }; };
   const partsOf = (it) => KINDS[it.t][4](it.w, it.d, it.h, it.c || KINDS[it.t][3]);
 
@@ -210,8 +210,9 @@
     if (flat(wall.sd)) { it.x = at; it.y = c; } else { it.x = c; it.y = at; }
     return it;
   }
-  // Out of the walls again, if it went into one.
+  // Out of the walls again, if it went into one. Too big for the space, it still keeps its middle there.
   function settle(it, space) {
+    const { x, y } = it, was = inside(space, x, y);
     for (const sd of ['bottom', 'right', 'top', 'left']) for (const w of space.walls) {
       if (w.sd !== sd) continue;
       const b = boxOf(it), h = flat(sd);
@@ -221,6 +222,7 @@
       if (sd === 'left' && it.x > w.c && b[0] < w.c) it.x += w.c - b[0];
       if (sd === 'right' && it.x < w.c && b[2] > w.c) it.x -= b[2] - w.c;
     }
+    if (was && !inside(space, it.x, it.y)) { it.x = x; it.y = y; }
     return it;
   }
   // Dragged to x, y. Close to a wall a piece with a back turns it to the wall; edges line up with walls and with other pieces within tol.
@@ -268,6 +270,7 @@
     return [...xs.map((v) => [v, z, 180]), ...xs.map((v) => [v, -z, 0]), ...(t.t === 'island' ? [] : [[x, 0, 90], [-x, 0, 270]])];
   }
   // Give a new piece a sensible place in the space: where such a piece belongs, else along a wall, else in the open; never in a doorway.
+  // False when there is no free place: it is then in the middle, to be moved by hand.
   function findPlace(it, space, others) {
     const me = infoOf(it.t), mine = others.filter((o) => inside(space, o.x, o.y)).reverse(), of = (keys) => mine.filter((o) => (keys || []).includes(o.t));
     if (me.y + it.h > space.ceil - 20) it.h = Math.max(200, space.ceil - 20 - me.y);
@@ -294,12 +297,13 @@
     if (it.t === 'curtain') { // as wide as the window and a little more
       const wins = space.ops.filter((o) => o.t === 'win').sort((a, b) => span(b) - span(a));
       const win = wins.find((o) => !mine.some((c) => c.t === 'curtain' && c.rot === TURN[o.sd] && Math.abs((flat(o.sd) ? c.x : c.y) - (o.a0 + o.a1) / 2) < 300)) || wins[0];
-      if (win) { const wall = space.walls.find((w) => w.sd === win.sd && near(w.c, win.c) && w.a0 <= win.a0 + 1 && w.a1 >= win.a1 - 1) || win; it.w = Math.round(Math.min(span(win) + 400, span(wall))); against(it, win, clamp((win.a0 + win.a1) / 2, wall.a0 + it.w / 2, wall.a1 - it.w / 2)); return round(it); }
+      if (win) { const wall = space.walls.find((w) => w.sd === win.sd && near(w.c, win.c) && w.a0 <= win.a0 + 1 && w.a1 >= win.a1 - 1) || win; it.w = Math.round(Math.min(span(win) + 400, span(wall))); against(it, win, clamp((win.a0 + win.a1) / 2, wall.a0 + it.w / 2, wall.a1 - it.w / 2)); round(it); return true; }
     }
-    for (const o of of(me.over)) { const [x, y] = spin(o, 0, (it.d - o.d) / 2); if (go(x, y, o.rot)) return it; }
-    if (me.seat) for (const o of of(me.seat)) for (const [sx, sz, r] of seatsOf(o, it)) { const [x, y] = spin(o, sx, sz); if (go(x, y, o.rot + r, o)) return it; }
-    for (const o of of(me.front)) for (const gap of [me.soft ? -250 : 350, 200]) { const [x, y] = spin(o, 0, (o.d + it.d) / 2 + gap); if (go(x, y, o.rot)) return it; }
-    for (const o of of(me.beside)) for (const k of [1, -1]) { const [x, y] = spin(o, k * (o.w + it.w) / 2, (it.d - o.d) / 2); if (go(x, y, o.rot)) return it; }
+    // over it in the middle, or with one end in line where a corner is in the way
+    for (const o of of(me.over)) for (const k of [0, 1, -1]) { const [x, y] = spin(o, (k * (it.w - o.w)) / 2, (it.d - o.d) / 2); if (go(x, y, o.rot)) return true; }
+    if (me.seat) for (const o of of(me.seat)) for (const [sx, sz, r] of seatsOf(o, it)) { const [x, y] = spin(o, sx, sz); if (go(x, y, o.rot + r, o)) return true; }
+    for (const o of of(me.front)) for (const gap of [me.soft ? -250 : 350, 200]) { const [x, y] = spin(o, 0, (o.d + it.d) / 2 + gap); if (go(x, y, o.rot)) return true; }
+    for (const o of of(me.beside)) for (const k of [1, -1]) { const [x, y] = spin(o, k * (o.w + it.w) / 2, (it.d - o.d) / 2); if (go(x, y, o.rot)) return true; }
     // Along a wall: first one without a window or door, then any, in a tight hall also close beside a door.
     if (!me.free) for (const [strict, depth] of [[true, 600], [false, 600], [false, 50]]) for (const w of [...space.walls].sort((a, b) => span(b) - span(a))) {
       room = depth;
@@ -312,34 +316,41 @@
       const mid = me.corner ? lo : (lo + hi) / 2;
       // a wall with a window comes second for a tall piece or a television, and one with a door too
       if (strict && !me.soft && space.ops.some((o) => o.sd === w.sd && near(o.c, w.c) && (o.t !== 'win' || me.wall || me.y + it.h > 1200))) continue;
-      for (const a of spots.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))) { const p = against({ ...it }, w, a); if (go(p.x, p.y, p.rot)) return it; }
+      for (const a of spots.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))) { const p = against({ ...it }, w, a); if (go(p.x, p.y, p.rot)) return true; }
     }
     room = 600;
     const [a, b, c, d] = space.rects.reduce((p, q) => ((q[2] - q[0]) * (q[3] - q[1]) > (p[2] - p[0]) * (p[3] - p[1]) ? q : p)), cx = (a + c) / 2, cy = (b + d) / 2;
-    for (const rot of [0, 90]) for (let r = 0; r <= 5000; r += 200) for (let k = 0; k < (r ? 16 : 1); k++) if (go(cx + r * Math.cos((k * Math.PI) / 8), cy + r * Math.sin((k * Math.PI) / 8), rot)) return it;
-    it.x = cx; it.y = cy; // a full room: in the middle, to be moved by hand
-    return round(settle(it, space));
+    for (const rot of [0, 90]) for (let r = 0; r <= 5000; r += 200) for (let k = 0; k < (r ? 16 : 1); k++) if (go(cx + r * Math.cos((k * Math.PI) / 8), cy + r * Math.sin((k * Math.PI) / 8), rot)) return true;
+    it.x = cx; it.y = cy;
+    round(settle(it, space));
+    return false;
   }
 
-  // Rooms moved, measured again or deleted between two looks at the plan ({id, x, y, w, h} each): their furniture goes along.
-  function follow(items, before, after) {
+  // Rooms moved, measured again or deleted between two looks at the plan ({id, x, y, w, h, growL, growT} each): their furniture goes along.
+  // roomOf(it) is the id of the room a piece belongs to; without it that is the first one it stands in.
+  function follow(items, before, after, roomOf) {
     const within = (r, it) => it.x >= r.x && it.x <= r.x + r.w && it.y >= r.y && it.y <= r.y + r.h;
     let changed = false;
     const out = [];
     for (const it of items) {
-      const home = before.find((r) => within(r, it)), now = home && after.find((r) => r.id === home.id);
+      const own = roomOf && roomOf(it), home = before.find((r) => (roomOf ? r.id === own : within(r, it))), now = home && after.find((r) => r.id === home.id);
       if (!home) { out.push(it); continue; }
       if (!now) { if (after.some((r) => within(r, it))) out.push(it); else changed = true; continue; }
       if (near(home.x, now.x) && near(home.y, now.y) && near(home.w, now.w) && near(home.h, now.h)) { out.push(it); continue; }
-      const p = { ...it, x: it.x + now.x - home.x, y: it.y + now.y - home.y }, b = boxOf(it);
-      const axis = (lo, hi, h0, hw, nw, k) => {
-        if (near(hw, nw)) return;
-        const left = lo - h0, right = h0 + hw - hi;
-        if (right < left && right < 300) p[k] += nw - hw; // it stood at the wall that moved
-        const q = boxOf(p), n0 = k === 'x' ? now.x : now.y, q0 = k === 'x' ? q[0] : q[1], q1 = k === 'x' ? q[2] : q[3];
-        if (left > -1 && right > -1 && q1 > n0 + nw) p[k] -= Math.max(0, Math.min(q1 - n0 - nw, q0 - n0));
+      const p = { ...it }, b = boxOf(it), side = it.rot % 180 === 0 ? 'x' : 'y';
+      const axis = (k, lo, hi, h0, hw, n0, nw, grow) => {
+        const start = n0 - h0, end = start + nw - hw, left = lo - h0, right = h0 + hw - hi;
+        // Its two walls went the same way: along with them. Else only what stands at the wall that moved goes with it. Where a typed size
+        // made the space grow to this side, its doors and windows went along (growL, growT), and so does the rest.
+        let by = near(start, end) || (grow && !near(start, 0)) ? start : near(start, 0) || near(end, 0) ? 0 : start;
+        if (!near(start, end) && !(it.t === 'curtain' && k === side)) { // a curtain stays at its window
+          if (left <= right && left < 300) by = start; else if (right < left && right < 300) by = end;
+        }
+        // and a wall that would pass over it pushes it along
+        if (left > -1 && right > -1 && hi - lo <= nw) by = Math.min(Math.max(by, n0 - lo), n0 + nw - hi);
+        p[k] += by;
       };
-      axis(b[0], b[2], home.x, home.w, now.w, 'x'); axis(b[1], b[3], home.y, home.h, now.h, 'y');
+      axis('x', b[0], b[2], home.x, home.w, now.x, now.w, now.growL); axis('y', b[1], b[3], home.y, home.h, now.y, now.h, now.growT);
       out.push(round(p)); changed = true;
     }
     return changed ? out : items;

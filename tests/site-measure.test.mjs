@@ -301,3 +301,35 @@ test('every piece stays inside its own box and makes a sound 3D shape, small or 
     }
   }
 });
+
+// ---- the editor page itself: its script is not compiled by the build, so what the app relies on is checked here ----
+const editorPage = readFileSync(new URL('../public/manager-weve-7519/m/measure-editor.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const cut = (from, to) => { const a = editorPage.indexOf(from), b = editorPage.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return editorPage.slice(a, b); };
+
+test('the editor page loads the furniture first, and its own script can be read', () => {
+  const scripts = [...editorPage.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts[0][1].includes('src="measure-furniture.js"'));
+  assert.equal(scripts.length, 2);
+  assert.doesNotThrow(() => new Function(scripts[1][2]));
+});
+
+test('the editor stores the furniture with the plan, and no more pieces than a save accepts', () => {
+  const planOf = new Function('S', `${cut('const planOf=', '\nlet AM')};return planOf()`);
+  const S = { site: 'x', rooms: [1], ops: [2], lock: false, lines: [], homes: [], at: { a: 'r' } };
+  assert.deepEqual(planOf({ ...S, items: [sofa] }), { rooms: [1], ops: [2], lock: false, items: [sofa] });
+  assert.deepEqual(planOf({ ...S, items: [] }), { rooms: [1], ops: [2], lock: false });
+  assert.equal(Number(cut('const MAXI=', ';').slice('const MAXI='.length)), MEASURE_MAX_ITEMS);
+});
+
+test('in the editor furniture goes with its own room, also with another room laid over it, and without the furniture file', () => {
+  const look = new Function('S', 'FN', `const W=(r)=>r.w,H=(r)=>r.h,room=(id)=>S.rooms.find((r)=>r.id===id),items=()=>S.items,grpRooms=(r)=>[r],roomAt=(x,y)=>S.rooms.find((r)=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h);
+    ${cut('const homeOf=', 'function moveIn')};follow();return S`);
+  for (const FN of [furniture, undefined]) {
+    const S = { rooms: [{ id: 'a', x: 0, y: 0, w: 3000, h: 3000 }, { id: 'b', x: 0, y: 3120, w: 3000, h: 3000 }], items: [{ ...sofa, id: 'own', x: 1500, y: 4000, rot: 0 }] };
+    look(S, FN);
+    const go = (id, x, y) => { Object.assign(S.rooms.find((r) => r.id === id), { x, y }); look(S, FN); return [S.items[0].x, S.items[0].y]; };
+    assert.deepEqual(go('a', 0, 1500), [1500, 4000], 'laid over it');
+    assert.deepEqual(go('a', 0, 0), [1500, 4000], 'and taken away again');
+    assert.deepEqual(go('b', 700, 3120), [2200, 4000]);
+  }
+});
