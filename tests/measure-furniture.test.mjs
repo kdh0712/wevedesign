@@ -43,11 +43,15 @@ test('some pieces know where they belong', () => {
   const stand = put('tvstand', living), tv = put('tv', living);
   assert.equal(tv.rot, 90, 'on a wall without a window or door'); assert.equal(tv.rot, stand.rot); near(tv.y, stand.y); near(F.boxOf(tv)[2], X1); near(F.boxOf(stand)[2], X1);
   const kitchen = [];
-  const sink = put('sink', kitchen), cook = put('cooktop', kitchen), upper = put('upper', kitchen);
+  const plain = { ...space(), ops: [] };
+  const sink = put('sink', kitchen, plain), cook = put('cooktop', kitchen, plain), upper = put('upper', kitchen, plain);
   assert.equal(cook.rot, sink.rot);
   const [s, c] = [F.boxOf(sink), F.boxOf(cook)];
   assert.ok([s[0] - c[2], c[0] - s[2], s[1] - c[3], c[1] - s[3]].some((gap) => Math.abs(gap) <= 1), 'the cooktop stands right next to the sink');
   assert.ok([sink, cook].some((q) => upper.x === q.x && upper.rot === q.rot));
+  assert.equal(F.clash(put('upper', [sink]), sink), false);
+  const [ux, , uX] = F.boxOf(put('upper', [sink]));
+  assert.ok(uX <= 2000 + 5 || ux >= 4000 - 5, 'a wall cabinet does not cover the window');
   const bed = [];
   const queen = put('bedqueen', bed), side = put('nightstand', bed);
   assert.equal(side.rot, queen.rot);
