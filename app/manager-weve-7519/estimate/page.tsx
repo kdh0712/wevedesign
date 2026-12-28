@@ -79,7 +79,9 @@ import { DEFAULT_OVERHEAD_RATE, initialOverheadRate, normalizeOverheadRate, over
 import { isVatMode, siteVatMode, vatAmount, vatModeLabel, vatTotal, type VatMode } from '../../lib/estimate-vat';
 import { headlineAmount } from '../../lib/estimate-headline-amount';
 import { siteAreaLabel } from '../../lib/site-area';
+import { ESTIMATE_WORK_PATH, type CardEstimate } from '../../lib/estimate-site-cards';
 import { EstimateSitePicker } from './site-picker';
+import { EstimateSiteCards } from './site-cards';
 import { ToolbarMenu } from './toolbar-menu';
 import { normalizeReceiptId } from '../../lib/site-receipts';
 import { appendMissingLines, parsePaidCell, workLedgerFilterOptions, workLedgerMoney, workLedgerSums, workLinePaid, workLineProcesses } from '../../lib/estimate-work-lines';
@@ -123,6 +125,9 @@ type Site = {
   memo?: string;
   // 현장 부가세, what the 실행 내역서's 남은 받을 금액 counts on (server-written by /api/manager/site-vat; siteVatMode).
   vatMode?: VatMode;
+  // Only with part=siteCards: the 매출 기준 버전 picked for the site, and when it was registered.
+  salesEstimateId?: string;
+  createdAt?: string;
 };
 
 type Material = {
@@ -709,6 +714,8 @@ export default function EstimateWorkspacePage() {
   const [password, setPassword] = useState('');
   const [firebaseToken, setFirebaseToken] = useState('');
   const [isUnlocked, setIsUnlocked] = useState(false);
+  // Opened without a site in the address: the page shows the site cards instead of an estimate (site-cards.tsx).
+  const [isCardsScreen, setIsCardsScreen] = useState(false);
   const [loginId, setLoginId] = useState('admin');
   const [loginPassword, setLoginPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -847,6 +854,14 @@ export default function EstimateWorkspacePage() {
   const [snapshotRequest, setSnapshotRequest] = useState(0);
   const [leaveGuard, setLeaveGuard] = useState<{ proceed: () => void } | null>(null);
   const allowLeaveRef = useRef(false);
+  // The browser may bring this page back as it was left (Back from the site cards): unsaved input asks again from then on.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) allowLeaveRef.current = false;
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
   const [saveConflict, setSaveConflict] = useState<'changed' | 'deleted' | null>(null);
   const [materialSettingsUnavailable, setMaterialSettingsUnavailable] = useState(false);
   // The version id this page just saved: the version load effect leaves the editor alone for it, so a save never
@@ -1133,8 +1148,9 @@ export default function EstimateWorkspacePage() {
   useEffect(() => {
     // Never auto-login from a stored password: only this tab's signed manager session is used.
     window.localStorage.removeItem('weve-manager-password');
-    const siteIdFromUrl = new URLSearchParams(window.location.search).get('siteId') || '';
+    const siteIdFromUrl = (new URLSearchParams(window.location.search).get('siteId') || '').trim();
     if (siteIdFromUrl) setSelectedSiteId(siteIdFromUrl);
+    else setIsCardsScreen(true);
     const session = readStoredSession();
     if (!session) {
       setIsLoadingData(false);
@@ -1146,6 +1162,10 @@ export default function EstimateWorkspacePage() {
     setCanEditSites(hasAnyPermission(session.user, ['sites', 'customers']));
     if (!hasAnyPermission(session.user, ['estimates'])) {
       setAccessDenied(true);
+      setIsLoadingData(false);
+      return;
+    }
+    if (!siteIdFromUrl) {
       setIsLoadingData(false);
       return;
     }
@@ -1411,7 +1431,8 @@ export default function EstimateWorkspacePage() {
         setAccessDenied(true);
         return;
       }
-      await loadData(session.token, selectedSiteId, '', session.firebaseToken);
+      // The site cards read their own data once they show.
+      if (!isCardsScreen) await loadData(session.token, selectedSiteId, '', session.firebaseToken);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '로그인 처리 중 오류가 발생했습니다.');
     } finally {
@@ -1532,6 +1553,23 @@ export default function EstimateWorkspacePage() {
     const data = (await response.json()) as EstimateApiData;
     if (!response.ok) throw new Error(data.error || fallbackError);
     return data;
+  };
+
+  const loadSiteCards = async () => {
+    const data = await fetchEstimateApi({ part: 'siteCards' }, authHeaders(), '현장을 불러오지 못했습니다.');
+    return { sites: data.sites || [], estimates: (data.estimates || []) as CardEstimate[] };
+  };
+
+  // 매출 기준 버전 (the cards' 요약): the version the site's sales use; '' returns to the version order.
+  const saveSalesEstimate = async (siteId: string, salesEstimateId: string) => {
+    const response = await fetch('/api/manager/sales-estimate', {
+      method: 'POST',
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ siteId, estimateId: salesEstimateId }),
+    });
+    if (handleAuthFailure(response)) throw new Error(SESSION_EXPIRED_MESSAGE);
+    const result = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) throw new Error(result.error || '매출 기준 버전을 저장하지 못했습니다.');
   };
 
   // When the server could not read the settings, the empty settings that came with the answer are not used: the page
@@ -2745,6 +2783,17 @@ export default function EstimateWorkspacePage() {
     );
   }
 
+  if (isCardsScreen && password) {
+    return (
+      <EstimateSiteCards
+        load={loadSiteCards}
+        saveSalesEstimate={saveSalesEstimate}
+        canAddSites={canEditSites}
+        manualButton={<ManualDownloadButton book="estimate" authHeaders={() => authHeaders()} />}
+      />
+    );
+  }
+
   if (!isUnlocked && isLoadingData) {
     return (
       <main className="min-h-screen bg-[#eef3f5]">
@@ -2983,13 +3032,25 @@ export default function EstimateWorkspacePage() {
               onClick={() =>
                 guardUnsavedChanges(() => {
                   allowLeaveRef.current = true;
+                  window.location.href = ESTIMATE_WORK_PATH;
+                })
+              }
+              className="inline-flex items-center gap-2 rounded-md border border-[#38bcd4] bg-[#edf8fb] px-3 py-2 text-sm font-semibold text-[#1d6d7b] hover:bg-[#dcf1f6]"
+            >
+              <ArrowLeft size={16} />
+              현장 카드로
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                guardUnsavedChanges(() => {
+                  allowLeaveRef.current = true;
                   window.location.href = '/manager-weve-7519';
                 })
               }
-              className="inline-flex items-center gap-2 text-sm font-semibold text-[#60717d] hover:text-[#171512]"
+              className="text-sm font-semibold text-[#60717d] hover:text-[#171512]"
             >
-              <ArrowLeft size={16} />
-              관리자 현장 목록으로
+              관리 페이지로
             </button>
             <div className="h-8 w-px bg-[#d5dde2]" />
             <div>

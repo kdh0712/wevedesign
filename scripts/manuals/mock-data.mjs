@@ -368,6 +368,7 @@ export function routeMock(data, method, url, body) {
     if (part === 'materials') return ok({ materials: estimate.materials, materialsMeta: estimate.materialsMeta, materialSettings: estimate.materialSettings });
     if (part === 'materialsMeta') return ok({ materialsMeta: estimate.materialsMeta });
     if (part === 'estimates') return ok({ estimates: estimate.estimatesBySite[siteId] || [], estimatesSiteId: siteId });
+    if (part === 'siteCards') return ok({ sites: data.office.sites, estimates: data.office.estimates });
     if (part === 'templates') return ok({ templates: estimate.templates.map(({ lines, updateTime, ...summary }) => summary) });
     if (part === 'template') {
       const template = estimate.templates.find((item) => item.id === params.get('id'));

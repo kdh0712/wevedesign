@@ -21,6 +21,7 @@ import {
   readEstimateMaterialMetaFromFirestore,
   readEstimateMaterialSettingsForUpdate,
   readEstimateMaterialsFromFirestore,
+  readEstimateSiteCardsFromFirestore,
   readSiteEstimateFromFirestore,
   readSiteEstimatesFromFirestore,
   saveEstimateIfUnchangedInFirestore,
@@ -36,6 +37,7 @@ import { normalizeNoticeTerms } from '../../../lib/site-notice';
 import { normalizeServiceItems } from '../../../lib/estimate-service-items';
 import { isBlankDefaultPurchaseOrder, isPurchaseFormKind, normalizePurchaseForm } from '../../../lib/purchase-forms';
 import { estimateLineAmount } from '../../../lib/estimate-reference';
+import { CARD_ESTIMATE_FIELDS, CARD_SITE_FIELDS } from '../../../lib/estimate-site-cards';
 import {
   applyMaterialSettingsOp,
   changeMaterialSettingsSafely,
@@ -218,6 +220,10 @@ const estimateProjection = `{
 const allEstimatesGroq = `*[_type == "siteEstimate" && !defined(deletedAt)] | order(updatedAt desc, _updatedAt desc)[0...300] ${estimateProjection}`;
 const siteEstimatesGroq = `*[_type == "siteEstimate" && siteId == $siteId && !defined(deletedAt)] | order(updatedAt desc, _updatedAt desc) ${estimateProjection}`;
 const newestSiteIdGroq = `*[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0]._id`;
+const siteCardsGroq = `{
+  "sites": *[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...300] {${CARD_SITE_FIELDS.join(', ')}},
+  "estimates": *[_type == "siteEstimate" && !defined(deletedAt)] {${CARD_ESTIMATE_FIELDS.join(', ')}}
+}`;
 const materialsGroq = `*[_type == "estimateMaterial"] | order(category asc, process asc, name asc)[0...5000] {
     _id, category, process, name, spec, unit, unitPrice, executionUnitPrice, note, sourceSheet, updatedAt, defined(commonOptions) => { commonOptions }
   }`;
@@ -246,6 +252,7 @@ type EstimateReadOptions = {
 // - materials=skip: the same without materials
 // - estimates=site&siteId=: only that site's versions ('' = newest site), plus estimatesSiteId
 // - part=estimates&siteId=: { estimates, estimatesSiteId } for one site
+// - part=siteCards: { sites, estimates } of every site, only the fields of the page's site cards
 // - part=materials: { materials, materialsMeta, materialSettings }
 // - part=materialsMeta: { materialsMeta } only (one Firestore read), to check that the page's materials are current
 // - part=templates: { templates } (summaries, no lines)
@@ -299,6 +306,12 @@ async function readEstimatePayload(request: Request, { part, includeMaterials, e
     }
     const data = await managerClient.fetch(`{ "materials": ${materialsGroq}, "materialSettings": ${materialSettingsGroq} }`);
     return { materials: data?.materials || [], materialsMeta: null, materialSettings: decodeMaterialSettings(data?.materialSettings) };
+  }
+
+  if (part === 'siteCards') {
+    if (useFirestore) return readEstimateSiteCardsFromFirestore(request);
+    const data = await managerClient.fetch(siteCardsGroq);
+    return { sites: data?.sites || [], estimates: data?.estimates || [] };
   }
 
   if (part === 'estimates') {

@@ -1,5 +1,5 @@
 // 매출 기준 버전: the estimate version a site's sales use (매출 등록's 기준 견적 and 매출액) and the dashboard's 견적 기준 예상
-// sums. Staff pick it per site in 견적 관리 → 견적 요약 (officeSites.salesEstimateId, written only by
+// sums. Staff pick it per site in 견적 작업's cards → 요약 (officeSites.salesEstimateId, written only by
 // /api/manager/sales-estimate). Without a pick, or when the picked version was deleted, it is 변경견적, then 최종안, 수정안,
 // 초안, the newest of a kind first. A sale already saved keeps its amount. Pure, so the tests load it directly.
 import { isActiveEstimate } from './site-estimate-trash.ts';
@@ -28,6 +28,25 @@ export function sortEstimatesForSales<T extends Version>(versions: readonly T[],
 
 export function pickSalesEstimate<T extends Version>(versions: readonly T[], chosenId = ''): T | undefined {
   return sortEstimatesForSales(versions, chosenId)[0];
+}
+
+// A long list of versions cut to the newest `limit` (rows come newest first), plus the 매출 기준 버전 of every listed site that
+// the cut would drop. Without them the management page would use another version than the one 견적 작업's 요약 shows.
+export function newestAndSalesVersions<T extends Version & { siteId?: unknown }>(
+  rows: readonly T[],
+  limit: number,
+  sites: readonly { _id: string; salesEstimateId?: unknown }[],
+): T[] {
+  if (rows.length <= limit) return [...rows];
+  const bySite = new Map<string, T[]>();
+  for (const row of rows) {
+    const siteId = String(row.siteId || '');
+    const versions = bySite.get(siteId);
+    if (versions) versions.push(row);
+    else bySite.set(siteId, [row]);
+  }
+  const used = new Set(sites.map((site) => pickSalesEstimate(bySite.get(site._id) || [], String(site.salesEstimateId || ''))?._id));
+  return rows.filter((row, index) => index < limit || used.has(row._id));
 }
 
 // Why a version cannot be a site's 매출 기준 버전, or null when it can.

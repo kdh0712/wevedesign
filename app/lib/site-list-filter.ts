@@ -1,4 +1,4 @@
-// The 견적 관리 tab's 현장별 견적 작업 list: a search and the filters 전체 · 진행중 · 미체결 · 완료 · 상담중. 진행중 ·
+// 견적 작업's site cards (estimate/site-cards.tsx): a search and the filters 전체 · 진행중 · 미체결 · 완료 · 상담중. 진행중 ·
 // 미체결 · 완료 are the 현장 폴더 (app/lib/site-folders.ts), so the counts match the other screens; 상담중 narrows to the
 // sites still in 상담중 (a site without a status shows as 상담중 and counts too). Pure, so the tests load it directly.
 import { siteMatchesQuery } from './customer-match.ts';
