@@ -41,7 +41,7 @@ test('pieces do not land on top of each other', () => {
 test('some pieces know where they belong', () => {
   const living = [];
   const stand = put('tvstand', living), tv = put('tv', living);
-  near(tv.x, stand.x); assert.equal(tv.rot, stand.rot); near(F.boxOf(tv)[1], F.boxOf(stand)[1]);
+  assert.equal(tv.rot, 90, 'on a wall without a window or door'); assert.equal(tv.rot, stand.rot); near(tv.y, stand.y); near(F.boxOf(tv)[2], X1); near(F.boxOf(stand)[2], X1);
   const kitchen = [];
   const sink = put('sink', kitchen), cook = put('cooktop', kitchen), upper = put('upper', kitchen);
   assert.equal(cook.rot, sink.rot);
