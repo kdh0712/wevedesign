@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowLeft, Bell, BellOff, Info } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ALL_ROOM, ALL_ROOM_TITLE } from '../../lib/site-chat';
 import type { MobileSite } from '../../lib/mobile-overview';
 import type { ChatClient } from '../chat/chat-client';
@@ -12,7 +12,7 @@ import { Notice } from './mobile-ui';
 
 // 대화 in the staff app (spec docs/superpowers/specs/2026-12-23-site-chat-design.md): the rooms, and one room over the whole screen.
 
-export function ChatTab({ client, sites, onOpen, alerts }: { client: ChatClient; sites: MobileSite[]; onOpen: (roomId: string) => void; alerts?: ReactNode }) {
+export function ChatTab({ client, sites, onOpen }: { client: ChatClient; sites: MobileSite[]; onOpen: (roomId: string) => void }) {
   const { rooms, error } = useChatState(client);
 
   useEffect(() => {
@@ -23,7 +23,6 @@ export function ChatTab({ client, sites, onOpen, alerts }: { client: ChatClient;
   return (
     <div className="space-y-3">
       <h1 className="text-[22px] font-bold text-[#171512]">대화</h1>
-      {alerts}
       {error && <Notice onRetry={() => void client.loadRooms()}>{error}</Notice>}
       {rooms ? (
         <div className="overflow-hidden rounded-2xl border border-[#eadfcd] bg-white">
