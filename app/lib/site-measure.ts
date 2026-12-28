@@ -12,6 +12,7 @@ export const MEASURE_MAX_OPENINGS = 300;
 export const MEASURE_MAX_WALLS = 50; // hand-drawn walls per space
 export const MEASURE_MAX_JSON = 300_000; // characters of a stored plan
 export const MEASURE_MAX_LINES = 200; // guide lines drawn on the plan to close off an area
+export const MEASURE_MAX_ITEMS = 200; // pieces of furniture
 
 export const MEASURE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export type MeasureSide = (typeof MEASURE_SIDES)[number];
@@ -59,7 +60,19 @@ export type MeasureOpening = {
   todo?: MeasureOpeningTodo[]; // numbers still holding the value the opening was placed with
 };
 export type MeasureLine = { x1: number; y1: number; x2: number; y2: number };
-export type MeasurePlan = { rooms: MeasureRoom[]; ops: MeasureOpening[]; lock: boolean; lines?: MeasureLine[] };
+// Furniture the editor can put on the plan. Names, usual sizes and shapes are in the editor's measure-furniture.js (same keys).
+export const MEASURE_ITEM_KINDS = [
+  'sofa3', 'sofa2', 'couch', 'armchair', 'coffee', 'coffeeround', 'tvstand', 'tv', 'rug', 'aircon', 'bookshelf', 'plant', 'lamp', 'curtain',
+  'bedking', 'bedqueen', 'bedsingle', 'nightstand', 'closet', 'dresser', 'vanity', 'desk', 'chair',
+  'counter', 'sink', 'cooktop', 'upper', 'tall', 'island', 'fridge', 'dining4', 'dining6', 'dininground', 'stool',
+  'toilet', 'basin', 'bathcab', 'bathtub', 'shower',
+  'shoes', 'washer', 'washtower', 'storage', 'block',
+] as const;
+export type MeasureItemKind = (typeof MEASURE_ITEM_KINDS)[number];
+// One piece: x, y is its middle on the plan and rot turns it clockwise in degrees (0: its back to the top). Like the finishes it
+// is only for showing: it changes no size, area or CAD file.
+export type MeasureItem = { id: string; t: MeasureItemKind; x: number; y: number; rot: number; w: number; d: number; h: number; c?: string; flip?: boolean };
+export type MeasurePlan = { rooms: MeasureRoom[]; ops: MeasureOpening[]; lock: boolean; lines?: MeasureLine[]; items?: MeasureItem[] };
 
 export const OPENING_LABEL: Record<MeasureOpeningType, string> = { door: '문', win: '창', pass: '통로' };
 const OPENING_PREFIX: Record<MeasureOpeningType, string> = { door: 'D', win: 'W', pass: 'P' };
@@ -180,8 +193,27 @@ export function parseMeasurePlan(input: unknown): Parsed {
     lines.push({ x1: wall.x1, y1: wall.y1, x2: wall.x2, y2: wall.y2 });
   }
 
+  // Furniture is only for showing: a piece that is not ours is left out, never a reason to refuse the measured plan.
+  const items: MeasureItem[] = [];
+  const itemIds = new Set<string>();
+  for (const value of Array.isArray(input.items) ? input.items : []) {
+    if (items.length >= MEASURE_MAX_ITEMS) break;
+    const t = isRecord(value) ? MEASURE_ITEM_KINDS.find((key) => key === value.t) : undefined;
+    if (!t || typeof value.id !== 'string' || !ID.test(value.id) || itemIds.has(value.id)) continue;
+    const { id, x, y, rot, w, d, h } = value;
+    if (!within(x, -COORD, COORD) || !within(y, -COORD, COORD) || !within(rot, -36_000, 36_000)) continue;
+    if (!within(w, 10, 20_000) || !within(d, 10, 20_000) || !within(h, 5, 5_000)) continue;
+    const item: MeasureItem = { id, t, x: Math.round(x), y: Math.round(y), rot: ((Math.round(rot) % 360) + 360) % 360, w: Math.round(w), d: Math.round(d), h: Math.round(h) };
+    const c = colour(value.c);
+    if (c) item.c = c;
+    if (value.flip === true) item.flip = true;
+    itemIds.add(id);
+    items.push(item);
+  }
+
   const plan: MeasurePlan = { rooms, ops, lock: input.lock === true };
   if (lines.length) plan.lines = lines;
+  if (items.length) plan.items = items;
   if (JSON.stringify(plan).length > MEASURE_MAX_JSON) return refuse('도면이 너무 커서 저장할 수 없어요.');
   return { ok: true, plan };
 }

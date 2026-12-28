@@ -117,9 +117,17 @@ input.bad{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
 .pts{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:6px}.pts button,.pts .own{min-height:44px;padding:0;display:grid;place-items:center}.pts .own{position:relative;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;font-weight:600;gap:0;cursor:pointer}.pts .own input{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;opacity:0;cursor:pointer}.pts .own.on .dot{width:20px;height:20px}.pts .own:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 .fls button[aria-pressed=true],.pts button[aria-pressed=true],.pts .own.on{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 @media(max-width:620px){.fls,.pts{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -10px 0 -14px;padding:2px 10px 2px 14px}.fls button{flex:none;width:92px}.pts button,.pts .own{flex:none;width:48px}}
-@media(max-width:420px){.bar .seg button{min-width:50px;padding:0 8px;font-size:15px}}
+@media(max-width:420px){.bar .seg button{min-width:44px;padding:0 7px;font-size:15px}}
+.furnbar{display:grid;gap:8px}.ftabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}.ftabs button{flex:none;min-height:40px;padding:0 14px;font-weight:600;font-size:15px}.ftabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;max-height:226px;overflow-y:auto;scrollbar-width:thin;padding:2px}.fgrid button{display:grid;justify-items:center;gap:2px;padding:4px 4px 6px;font-size:13px;font-weight:600;line-height:1.25}.fgrid .th{display:block;width:84px;height:63px}
+.fgrid{grid-auto-rows:max-content}.fsz label{font-size:13px;color:var(--mut)}.fsz input{width:100%}
+@media(max-width:700px){.fgrid{display:flex;overflow:auto hidden;scrollbar-width:none;margin:0 -10px;padding:2px 10px}.fgrid button{flex:none;width:98px}}
 body.show main{max-width:none;height:100vh;height:100dvh;padding-bottom:12px;grid-template:minmax(0,1fr)/minmax(0,1fr);align-items:stretch}body.show .stage{height:100%;grid-template-rows:auto minmax(0,1fr) auto}body.show figure,body.show #plan,body.show #three{height:100%}
-body.show .side,body.show .wide,body.show footer,body.show .ctl-l,body.show .ctl-t,body.show .coach,body.walk .ctl{display:none}
+body.show .side,body.show .wide,body.show footer,body.show .ctl-l,body.show .ctl-t,body.show .coach,body.walk .ctl{display:none}body.furn .ctl-l{display:flex}
+/* a phone held sideways: the furniture beside the plan, not under it */
+@media(max-height:500px) and (min-width:600px){body.furn .stage{grid-template:auto minmax(0,1fr)/minmax(0,1fr) min(320px,44vw);column-gap:10px}body.furn .bar{grid-column:1/-1}body.furn #tools{overflow-y:auto;align-content:start;max-height:100%}
+body.furn .fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:none;overflow:visible;margin:0;padding:2px}body.furn .fgrid button{width:auto}
+body.furn .pts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;margin:0;padding:2px}body.furn .pts button,body.furn .pts .own{width:auto}}
 .tools.looks{display:flex;gap:8px;align-items:center}.looks .hint{flex:1}.looks #savepic{flex:none;padding:0 16px}.places{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:2px}.places button{flex:none;padding:0 14px;font-weight:600}.places button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pad{position:absolute;left:14px;bottom:14px;width:112px;height:112px;border-radius:50%;background:color-mix(in srgb,var(--panel) 80%,transparent);border:1px solid var(--line);box-shadow:0 2px 10px rgba(20,18,15,.14);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.pad i{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:var(--acc)}
 .cam{position:absolute;right:14px;bottom:14px;width:210px;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px rgba(20,18,15,.14);padding:0 12px}.cam:not([open]){width:auto}.cam summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;font-size:14px;list-style:none}.cam summary::-webkit-details-marker{display:none}.cam label{padding-bottom:6px}.cam input{padding:0;min-height:30px;border:0;background:none;accent-color:var(--acc)}
@@ -151,7 +159,7 @@ svg .tap{cursor:pointer}
 <main>
   <section class="stage">
     <div class="bar">
-      <div class="seg" role="group" aria-label="보기 방식"><button data-v="plan">그리기</button><button data-v="clean">도면</button><button data-v="3d">3D</button><button data-v="walk">걸어 보기</button></div>
+      <div class="seg" role="group" aria-label="보기 방식"><button data-v="plan">그리기</button><button data-v="furn">가구</button><button data-v="clean">도면</button><button data-v="3d">3D</button><button data-v="walk">걸어 보기</button></div>
       <span class="sp"></span>
       <button class="help" id="help" aria-label="사용 방법 보기" title="사용 방법"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4"/><path d="M12 17.6h.01"/></svg></button>
     </div>
@@ -176,6 +184,7 @@ svg .tap{cursor:pointer}
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle" id="sheet"></div></div>
+<script src="measure-furniture.js"></script>
 <script>
 {
 const T=120;
@@ -242,14 +251,19 @@ function normalize(v){
   v.ops=v.ops.filter(o=>o&&TYPE[o.t]&&SIDES.includes(o.side)&&v.rooms.some(r=>r.id===o.room));
   for(const o of v.ops){if(Array.isArray(o.todo)){o.todo=[...new Set(o.todo.filter(x=>['off','w','h','sill'].includes(x)))];if(!o.todo.length)delete o.todo}else delete o.todo}
   v.lines=Array.isArray(v.lines)?v.lines.filter(l=>l&&[l.x1,l.y1,l.x2,l.y2].every(Number.isFinite)).map(l=>({x1:l.x1,y1:l.y1,x2:l.x2,y2:l.y2})):[];
+  v.items=okItems(v.items);delete v.homes;delete v.at;
   v.lock=!!v.lock;v.site=typeof v.site==='string'?v.site:'';return v;
 }
+let FN=window.WEVE_FURNITURE;// measure-furniture.js
+const okItems=a=>(Array.isArray(a)?a:[]).filter(i=>i&&typeof i.id==='string'&&i.id&&(!FN||FN.infoOf(i.t))&&[i.x,i.y,i.rot,i.w,i.d,i.h].every(Number.isFinite)&&i.w>0&&i.d>0&&i.h>0).map(i=>{const {c,...rest}=i;return isPaint(c)?i:rest});
 let S=null,hist=[],pend=null,selR=null,selS=null,selO=null,view='plan',tool=null,M=null;
 let V={s:0.05,tx:20,ty:20},fitted=false,G=null,lastTap={key:'',t:0};
-S={site:'',rooms:[],ops:[],lock:false,lines:[]};
+S={site:'',rooms:[],ops:[],lock:false,lines:[],items:[]};
+// Furniture: selI the chosen piece, editI its bar is open, homeI the space new pieces go to, showF whether the show views have furniture.
+let selI=null,editI=false,homeI=null,furnTab='living',showF=true;
 let toastT=null,attachUI=false,styleUI=false,kept=null,host={},lastJson='';// styleUI: the bar under the plan shows floors and colours; kept: what was chosen on the drawing while another view is open
 // The plan as the app stores it (app/lib/site-measure.ts). Every render calls save(); the app hears only real changes.
-const planOf=()=>Object.assign({rooms:S.rooms,ops:S.ops,lock:S.lock},S.lines&&S.lines.length?{lines:S.lines}:{});
+const planOf=()=>Object.assign({rooms:S.rooms,ops:S.ops,lock:S.lock},S.lines&&S.lines.length?{lines:S.lines}:{},S.items&&S.items.length?{items:S.items}:{});
 let AM=false,AMc=null,EM=false;// EM: wall edit mode for the chosen space// AMc: the place the last line closed off, shown filled with [여기를 공간으로]// area mode: draw guide lines on the plan, then tap a closed-off empty place to make it a space
 function save(){const j=JSON.stringify(planOf());if(j===lastJson)return;lastJson=j;try{host.onChange&&host.onChange(JSON.parse(j))}catch(e){}}
 function toast(msg,undo=true){const el=$('toast');el.innerHTML=`<span>${msg}</span>${undo?'<button id="toastundo">되돌리기</button>':''}`;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},6000)}
@@ -258,6 +272,7 @@ const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();pend
 const step1=fn=>{snap();fn();if(JSON.stringify(S)===hist[hist.length-1])hist.pop()};
 const room=id=>S.rooms.find(r=>r.id===id);
 const opById=id=>S.ops.find(o=>o.id===id);
+const items=()=>S.items||(S.items=[]),item=id=>items().find(i=>i.id===id);
 const W=r=>(r.top+r.bottom)/2,H=r=>(r.left+r.right)/2;
 const isH=s=>s==='top'||s==='bottom';
 const fmtW=r=>Math.abs(r.top-r.bottom)>=1?`${fmt(r.top)}/${fmt(r.bottom)}`:fmt(r.top),fmtH=r=>Math.abs(r.left-r.right)>=1?`${fmt(r.left)}/${fmt(r.right)}`:fmt(r.left);
@@ -440,7 +455,7 @@ function renderPlan(){
   if(!fitted&&svg.clientWidth){fit();fitted=true}
   const s=V.s,px=n=>n/s;
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
-  const cl=view==='clean';
+  const cl=view!=='plan';
   let g=`<defs><pattern id="gr" width="1000" height="1000" patternUnits="userSpaceOnUse"><path d="M1000 0H0V1000" fill="none" stroke="var(--grid)" stroke-width="${px(1)}"/></pattern>${floorDefs()}</defs>`;
   if(!cl)g+=`<rect x="${-V.tx/s}" y="${-V.ty/s}" width="${cw/s}" height="${ch/s}" fill="url(#gr)"/>`;
   g+=planG(px,s,null,cl);
@@ -474,6 +489,16 @@ function planG(px,s,mini,cl){PL=[];
       for(const p of pieces(r,sd))for(const [a0,a1] of cutRange(p[0],p[1],cuts)){const [x0,y0]=sidePt(r,sd,a0,60),[x1,y1]=sidePt(r,sd,a1,Math.min(0,60-px(4)));
         g+=`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" fill="${c}" pointer-events="none"/>`}}
   }
+  if(cl&&!mini&&FN&&(showF||view==='furn')){
+    const home=view==='furn'&&!editI&&homeRoom();if(home)for(const q of grpRooms(home))g+=`<rect x="${q.x}" y="${q.y}" width="${W(q)}" height="${H(q)}" fill="var(--acc)" opacity=".16" pointer-events="none"/>`;
+    const low=i=>FN.infoOf(i.t).y*10+(FN.infoOf(i.t).soft?0:i.h);
+    const grab=view==='furn',all=[...items()].sort((a,b)=>low(a)-low(b));
+    // small pieces get a wider touch area; it lies under all the pieces, so it covers none of them
+    if(grab)for(const i of all){const hw=Math.max(i.w,px(30)),hd=Math.max(i.d,px(30));g+=`<g transform="${FN.place(i)}" data-item="${esc(i.id)}" aria-hidden="true"><rect x="${(i.w-hw)/2}" y="${(i.d-hd)/2}" width="${hw}" height="${hd}" fill="transparent"/></g>`}
+    for(const i of all){const on=grab&&i.id===selI;
+      g+=`<g transform="${FN.place(i)}"${grab?` data-item="${esc(i.id)}" data-shape="1" style="cursor:grab" role="button" aria-label="${FN.infoOf(i.t).name}"`:' pointer-events="none"'}>${FN.symbol(i,px(1))}`
+        +(on?`<rect x="${-px(3)}" y="${-px(3)}" width="${i.w+px(6)}" height="${i.d+px(6)}" rx="${px(4)}" fill="none" stroke="var(--panel)" stroke-width="${px(5)}"/><rect x="${-px(3)}" y="${-px(3)}" width="${i.w+px(6)}" height="${i.d+px(6)}" rx="${px(4)}" fill="none" stroke="var(--acc)" stroke-width="${px(2.5)}"/>`:'')
+        +(grab?`<rect width="${i.w}" height="${i.d}" fill="transparent"/>`:'')+'</g>'}}
   if(!mini&&!cl){for(const l of S.lines||[])g+=`<path d="M${l.x1} ${l.y1}L${l.x2} ${l.y2}" stroke="var(--bad)" stroke-width="${px(AM?3:2)}" stroke-linecap="round" opacity="${AM?1:0.7}" pointer-events="none"/>`+(AM?[[l.x1,l.y1],[l.x2,l.y2]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${px(4)}" fill="var(--bad)" pointer-events="none"/>`).join(''):'');
     if(G&&G.mode==='aline'&&G.on&&G.b)g+=`<path d="M${G.a.x} ${G.a.y}L${G.b.x} ${G.b.y}" stroke="var(--bad)" stroke-width="${px(3)}" stroke-dasharray="${px(6)} ${px(4)}" pointer-events="none"/>`+wallLabel(G.a.x,G.a.y,G.b.x,G.b.y,px(12),'var(--bad)','var(--panel)',px(16),'');
     if(AM&&AMc&&!M)for(const q of AMc.rects)g+=`<rect x="${q.x0}" y="${q.y0}" width="${q.x1-q.x0}" height="${q.y1-q.y0}" fill="var(--acc)" opacity=".35" pointer-events="none"/>`;
@@ -560,7 +585,8 @@ function renderChip(){
   else if(G&&(G.mode==='lift'||G.mode==='drag')){const t=G.mode==='drag'?touching(G.r):[];h=t.length?`<b>${esc(G.r.name)}</b> · <b>${t.map(n=>esc(n.b.name)).join('·')}</b>에 붙음 · 여기서 손을 떼면 돼요`:`<b>${esc(G.r.name)}</b> 옮기는 중 · 옆 공간에 가까이 대면 붙어요`}
   else if(G&&(G.mode==='lift-op'||G.mode==='move-op'))h=`<b>${no.get(G.o)} ${TYPE[G.o.t]}</b> 옮기는 중 · 놓을 벽 위에서 손을 떼세요`;
   if(view==='walk')h=W3.moved?'':`왼쪽 아래 <b>조작판</b>을 밀면 걷고, 화면을 끌면 둘러봐요.${matchMedia('(pointer:fine)').matches?' 키보드 방향키도 돼요.':''}`;
-  el.hidden=!h||!(view==='plan'||view==='walk');el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
+  if(view==='furn'){const i=item(selI),n=i&&FN.infoOf(i.t).name,q=homeRoom();h=G&&G.mode==='item'&&G.on?`<b>${n}</b> 옮기는 중 · 벽이나 옆 가구에 가까이 대면 붙어요`:editI?'':i?`<b>${n}</b> · 끌어서 옮기고, 누르면 돌리기·크기·색을 바꿔요.`:q?`<b>${esc(q.name||'이름 없는 공간')}</b>에 놓을 가구를 누르세요.`:''}
+  el.hidden=!h||!(view==='plan'||view==='walk'||view==='furn');el.innerHTML=h;el.classList.toggle('narrow',!$('editmode').hidden);el.classList.toggle('one',!!(G&&G.mode==='wedge'&&G.started));
 }
 // The house with its walls, in mm.
 function bounds(){
@@ -573,7 +599,8 @@ function fitIn(cw,ch){
   const {x0,y0,x1,y1}=bounds(),m=900,bw=x1-x0+2*m,bh=y1-y0+2*m,s=Math.min(cw/bw,ch/bh);
   return {s,tx:(cw-bw*s)/2-(x0-m)*s,ty:(ch-bh*s)/2-(y0-m)*s};
 }
-function fit(){const svg=$('plan');V=fitIn(svg.clientWidth||600,svg.clientHeight||400)}
+// In the furniture view the plan starts below the line that says what to do.
+function fit(){const svg=$('plan'),top=view==='furn'?40:0;V=fitIn(svg.clientWidth||600,(svg.clientHeight||400)-top);V.ty+=top}
 // Spaces the given space now shares a wall with, with the side and the shared stretch.
 function touching(r){const out=[];for(const sd of SIDES)for(const n of neighbours(r,sd))if(!out.some(x=>x.b===n.b))out.push({...n,sd});return out}
 function snapRoom(r){
@@ -594,11 +621,12 @@ function doorCtl(o){
 // Its own doors, windows and drawn walls turn with it; where the measuring direction reverses, the offset and hinge flip.
 function rotateRoom(r){
   const h=H(r),NEXT={top:'right',right:'bottom',bottom:'left',left:'top'};
+  follow();for(const i of items())if(itemRoom(i)===r){const x=i.x-r.x,y=i.y-r.y;i.x=Math.round(r.x+h-y);i.y=Math.round(r.y+x);i.rot=(i.rot+90)%360}
   for(const o of S.ops)if(o.room===r.id){const L=sideLen(r,o.side),rev=o.side==='right'||o.side==='left';
     if(rev){o.off=Math.max(0,L-o.off-o.w);if(o.t==='door')o.hinge=o.hinge==='b'?'a':'b'}o.side=NEXT[o.side]}
   for(const l of r.walls){const x1=l.x1,y1=l.y1,x2=l.x2,y2=l.y2;l.x1=h-y1;l.y1=x1;l.x2=h-y2;l.y2=x2}
   const t=r.top,ri=r.right,b=r.bottom,le=r.left;r.top=le;r.right=t;r.bottom=ri;r.left=b;if(r.todo)r.todo=r.todo.map(x=>NEXT[x]||x);if(r.accent)r.accent=Object.fromEntries(Object.entries(r.accent).map(([sd,c])=>[NEXT[sd],c]));
-  delete r.growL;delete r.growT;
+  delete r.growL;delete r.growT;S.homes=S.rooms.map(homeOf);
 }
 const flipSwing=(o,k)=>{if(k==='out')o.out=!o.out;else o.hinge=o.hinge==='b'?'a':'b'};
 function renderPanel(){$('panel').innerHTML=''}
@@ -642,6 +670,8 @@ function stylePanel(r,sd){
 const ADDROW='<button class="main" id="addspace">+ 공간</button><button data-tool="door">+ 문</button><button data-tool="pass">+ 통로</button><button data-tool="win">+ 창</button><button id="areatool">경계선</button>';
 function renderTools(){
   const el=$('tools'),o=selO&&opById(selO),r=room(selR),no=numbers();
+  if(view==='furn'){furnTools(el);return}
+  delete el.dataset.key;
   if(view!=='plan'){lookTools(el);return}
   if(AM){attachUI=false;if(AMc&&!(S.lines||[]).some(l=>JSON.stringify(l)===AMc.key))AMc=null;
     el.className=AMc?'tools two':'tools';el.innerHTML=AMc?'<button class="main" id="areafill">여기를 공간으로</button><button id="areaend">끝내기</button>':'<button class="main" id="areaend" style="grid-column:1/-1">경계선 긋기 끝내기</button>';return}
@@ -676,21 +706,25 @@ function setView(v){
   if(v===view){if(is3()&&!T3)open3d();return}
   if(v!=='plan'&&!S.rooms.length)return;
   if(view==='plan'){kept={selR,selS,selO,styleUI,V:{...V}};if(selR)W3.at=selR;W3.ready=W3.ready&&!selR;selR=selS=selO=null;styleUI=EM=AM=false;AMc=tool=null}
+  if(v==='furn'&&!FN){const from=view;loadJs('measure-furniture.js').then(()=>{FN=window.WEVE_FURNITURE;S.items=okItems(S.items);if(view===from)setView(v)}).catch(()=>toast('가구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.',false));return}
+  if(v==='furn'){if(kept&&room(kept.selR))homeI=kept.selR;thumbs()}
   view=v;fitted=false;
   if(v==='plan'&&kept){if(room(kept.selR)){selR=kept.selR;selS=kept.selS;styleUI=kept.styleUI}if(opById(kept.selO))selO=kept.selO;V=kept.V;fitted=true;kept=null}
   renderAll();
+  if(v==='furn'||v==='clean'){fitted=false;renderPlan()}// again, now that the bar below has its height
 }
 // The row under the picture in the three views that only show.
 function lookTools(el){
   el.className='tools looks';
   el.innerHTML=(view==='walk'?`<div class="places" role="group" aria-label="공간으로 가기">${S.rooms.filter(isMain).map(q=>`<button data-go="${q.id}">${esc(q.name||'이름 없음')}</button>`).join('')}</div>`
-    :`<p class="hint">${view==='3d'?'끌면 돌아가고, 두 손가락이나 − + 로 가까이 봐요.':'끌면 움직이고, 두 손가락이나 − + 로 가까이 봐요.'}</p>`)+'<button class="main" id="savepic">그림 저장</button>';
+    :`<p class="hint">${FN&&items().length&&innerWidth<700?'':view==='3d'?'끌면 돌아가고, 두 손가락이나 − + 로 가까이 봐요.':'끌면 움직이고, 두 손가락이나 − + 로 가까이 봐요.'}</p>`)+(FN&&items().length?`<button id="showf">가구 ${showF?'숨기기':'보이기'}</button>`:'')+'<button class="main" id="savepic">그림 저장</button>';
   if(view==='walk')markPlace();
 }
 function renderAll(){
   if(!S.rooms.length)view='plan';
+  follow();if(view!=='furn'||!item(selI)){selI=null;editI=false}
   if(styleUI&&(selO||tool||!room(selR)))styleUI=false;
-  document.body.classList.toggle('show',view!=='plan');document.body.classList.toggle('walk',view==='walk');$('pad').hidden=$('cam').hidden=view!=='walk';
+  document.body.classList.toggle('show',view!=='plan');document.body.classList.toggle('walk',view==='walk');document.body.classList.toggle('furn',view==='furn');$('pad').hidden=$('cam').hidden=view!=='walk';
   for(const b of document.querySelectorAll('[data-v]')){b.setAttribute('aria-pressed',b.dataset.v===view);b.disabled=b.dataset.v!=='plan'&&!S.rooms.length}
   $('plan').toggleAttribute('hidden',is3());$('three').toggleAttribute('hidden',!is3());$('lock').hidden=view!=='plan';
   if(is3())open3d();else{seen3='';renderPlan()}
@@ -714,8 +748,14 @@ function ghostAt(p){
 $('plan').addEventListener('pointerdown',e=>{
   const svg=$('plan');try{svg.setPointerCapture(e.pointerId)}catch(_){}
   P.set(e.pointerId,pt(e));
-  if(P.size===2){const [a,b]=[...P.values()];G={mode:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v0:{...V}};return}
+  if(P.size===2){const [a,b]=[...P.values()];
+    // the first of two fingers may have pushed a piece a little: back again
+    if(G&&G.mode==='item'&&G.on){if(e.timeStamp-G.t<400){S=JSON.parse(hist.pop());$('undo').disabled=!hist.length}else{const i=item(G.id);if(i)moveIn(i,G.r)}}
+    G={mode:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v0:{...V}};return}
   if(view==='clean'){G={mode:'look',p0:pt(e),v0:{...V}};return}
+  if(view==='furn'){ // the chosen piece if it lies under the finger, else the topmost one
+    const ids=[...new Set(document.elementsFromPoint(e.clientX,e.clientY).map(q=>q.closest('#plan [data-item]')).filter(Boolean).map(q=>q.dataset.item))],i=item(ids.includes(selI)?selI:ids[0]);
+    G=i?{mode:'item',id:i.id,ids,x0:i.x,y0:i.y,r:itemRoom(i),p0:pt(e),t:e.timeStamp}:{mode:'look',p0:pt(e),v0:{...V}};return}
   const p=pt(e),el=e.target.closest('[data-wedge],[data-move],[data-plus],[data-handle],[data-op],[data-room]');
   if(AM){G={mode:'aline',p0:p,a:lineSnap(toW(p),null),on:false};return}
   if(tool){G={mode:'place',p0:p};ghostAt(p);renderPlan();return}
@@ -735,6 +775,11 @@ $('plan').addEventListener('pointermove',e=>{
     const s=clamp(G.v0.s*d/G.d0,0.01,0.6),wx=(G.m0.x-G.v0.tx)/G.v0.s,wy=(G.m0.y-G.v0.ty)/G.v0.s;V={s,tx:m.x-wx*s,ty:m.y-wy*s};renderPlan();return}
   const p=pt(e),dx=p.x-G.p0.x,dy=p.y-G.p0.y,far=Math.hypot(dx,dy)>6;
   if(G.mode==='place'){ghostAt(p);renderPlan();return}
+  if(G.mode==='item'){const i=item(G.id);if(!i||(!G.on&&!far))return;if(!G.on){snap();G.on=true;if(selI!==i.id)editI=false;selI=i.id}
+    const x=G.x0+dx/V.s,y=G.y0+dy/V.s,r=G.r&&holds(G.r,x,y)?G.r:roomAt(x,y)||G.r;if(r&&(r!==G.r||!G.space)){G.r=r;G.space=spaceOf(r)}
+    FN.moveTo(i,x,y,G.space||null,[...items().filter(q=>q!==i),...G.space?G.space.blocks:[]],clamp(10/V.s,40,200));
+    // only this piece is drawn again, so it keeps up with the finger
+    const el=$('plan').querySelector(`[data-item="${CSS.escape(i.id)}"][data-shape]`);if(el&&selI===i.id&&G.drawn)el.setAttribute('transform',FN.place(i));else{G.drawn=true;renderPlan()}return}
   if(G.mode==='wedge'){if(!G.started){if(!far)return;snap();G.started=true;G.base=JSON.stringify(S);G.ok=G.base}
     const hz=G.e.sd==='top'||G.e.sd==='bottom',raw=(hz?dy:dx)/V.s;let d=Math.round(raw/10)*10;
     const al=alignWall(G,raw);if(al){d=al.d;if(!G.guide||G.guide.key!==al.key)navigator.vibrate?.(10)}G.guide=al;
@@ -761,6 +806,12 @@ const up=e=>{
   if(!P.has(e.pointerId))return;P.delete(e.pointerId);
   if(!G){return}
   const g=G;clearTimeout(g.lp);if(P.size===0||g.mode==='pinch')G=null;
+  if(view==='furn'){if(g.mode==='item'){
+      // pieces that lie over each other: another tap goes on to the next one
+      if(!g.on){selI=editI&&selI===g.id?g.ids[(g.ids.indexOf(g.id)+1)%g.ids.length]:g.id;editI=true}
+      const i=item(selI);if(i){if(g.on)moveIn(i,g.r);const r=itemRoom(i);if(r)homeI=r.id}}
+    else if(g.mode==='look'){const w=toW(g.p0),r=roomAt(w.x,w.y);selI=null;editI=false;if(r)homeI=r.id}
+    renderAll();if(g.mode==='item'&&editI)reveal();return}
   if(g.mode==='lift'||g.mode==='lift-op'){hist.pop();$('undo').disabled=!hist.length;if(g.mode==='lift'){selR=g.r.id;selS=null;selO=null}else{selO=g.o.id;selR=g.o.room;selS=g.o.side}renderAll();return}
   if(g.mode==='aline'){
     if(g.on&&g.b&&Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y)>=100){snap();const l={x1:g.a.x,y1:g.a.y,x2:g.b.x,y2:g.b.y};(S.lines||(S.lines=[])).push(l);AMc=closedBy(l);if(AMc)navigator.vibrate?.(15);renderAll()}
@@ -789,7 +840,114 @@ const up=e=>{
 };
 $('plan').addEventListener('pointerup',up);$('plan').addEventListener('pointercancel',up);
 $('plan').addEventListener('wheel',e=>{e.preventDefault();const p=pt(e),k=Math.exp(-e.deltaY*0.0015),s=clamp(V.s*k,0.01,0.6),wx=(p.x-V.tx)/V.s,wy=(p.y-V.ty)/V.s;V={s,tx:p.x-wx*s,ty:p.y-wy*s};renderPlan()},{passive:false});
-const roPlan=new ResizeObserver(()=>{if(!is3()){if(view==='clean')fitted=false;renderPlan()}});roPlan.observe($('plan'));
+let planW=0;
+const roPlan=new ResizeObserver(()=>{if(!is3()){const w=$('plan').clientWidth;if(view==='clean'||(view==='furn'&&w!==planW))fitted=false;planW=w;renderPlan()}});roPlan.observe($('plan'));
+
+// ---------- furniture: put into a space, moved by dragging, changed in the bar below. Only for showing; no measured value changes. ----------
+const homeOf=r=>({id:r.id,x:r.x,y:r.y,w:W(r),h:H(r),growL:r.growL,growT:r.growT});
+// S.homes: where the spaces were when the furniture was last put right. S.at: the space each piece belongs to, by id. It is remembered, not
+// looked up, so a space that is laid over another one for a moment does not take the furniture there. Both go into the undo steps with S and
+// are not saved. Without measure-furniture.js the furniture is not drawn, but still goes along with a space that is moved.
+function follow(){
+  const now=S.rooms.map(homeOf),at=S.at||{},was=S.homes;
+  if(was&&items().length)S.items=FN?FN.follow(items(),was,now,i=>at[i.id]):items().map(i=>{const a=was.find(r=>r.id===at[i.id]),b=a&&now.find(r=>r.id===a.id);return b&&(a.x!==b.x||a.y!==b.y)&&a.w===b.w&&a.h===b.h?{...i,x:Math.round(i.x+b.x-a.x),y:Math.round(i.y+b.y-a.y)}:i});
+  S.homes=now;S.at={};for(const i of items()){const r=room(at[i.id]),q=r?(i.x>=r.x&&i.x<=r.x+W(r)&&i.y>=r.y&&i.y<=r.y+H(r)?r:holds(r,i.x,i.y)||r):roomAt(i.x,i.y);if(q)S.at[i.id]=q.id}
+}
+const holds=(r,x,y)=>grpRooms(r).find(q=>x>=q.x&&x<=q.x+W(q)&&y>=q.y&&y<=q.y+H(q)),itemRoom=i=>room((S.at||{})[i.id])||roomAt(i.x,i.y);
+function moveIn(i,r){const q=(r&&holds(r,i.x,i.y))||roomAt(i.x,i.y)||r;if(q)(S.at||(S.at={}))[i.id]=q.id}
+const homeRoom=()=>{const r=room(homeI);if(r)return r.grp?grpMain(r):r;return S.rooms.filter(isMain).reduce((a,q)=>!a||grpArea(q)>grpArea(a)?q:a,null)};
+// A space as measure-furniture.js wants it. blocks: the walls drawn by hand inside it, as pieces nothing can stand in.
+function spaceOf(r){
+  const rs=grpRooms(r),at=(q,sd,a0,a1)=>{const [x0,y0]=sidePt(q,sd,a0,0),[x1,y1]=sidePt(q,sd,a1,0);return isH(sd)?{sd,a0:x0,a1:x1,c:y0}:{sd,a0:y0,a1:y1,c:x0}};
+  return {ceil:Math.min(...rs.map(q=>q.ceil||2300)),rects:rs.map(q=>[q.x,q.y,q.x+W(q),q.y+H(q)]),walls:wallEdges(r).map(({sd,a0,a1,c})=>({sd,a0,a1,c})),
+    ops:rs.flatMap(q=>SIDES.flatMap(sd=>sideOps(q,sd).map(({o,off})=>({...at(q,sd,off,off+o.w),t:o.t,sill:o.sill,h:o.h})))),
+    blocks:rs.flatMap(q=>q.walls.map(l=>({t:'block',x:q.x+(l.x1+l.x2)/2,y:q.y+(l.y1+l.y2)/2,rot:Math.atan2(l.y2-l.y1,l.x2-l.x1)*180/Math.PI,w:Math.hypot(l.x2-l.x1,l.y2-l.y1)+WT,d:WT,h:l.h||2300})))};
+}
+const settleItem=i=>{const r=itemRoom(i);if(r)FN.settle(i,spaceOf(r));i.x=Math.round(i.x);i.y=Math.round(i.y);moveIn(i,r)};
+const MAXI=200;// as many as a save accepts
+function addItem(t,like){
+  const from=like&&itemRoom(like),r=from||homeRoom();if(!r||!FN.infoOf(t))return;
+  if(items().length>=MAXI){toast(`가구는 ${MAXI}개까지 놓을 수 있어요.`,false);return}
+  const i={...(like||FN.make(t)),id:uid('f')},sp=spaceOf(r),rest=[...items(),...sp.blocks];
+  let put=false;
+  // a copy goes right beside the first one, if there is room
+  if(like&&!FN.infoOf(t).seat){const a=like.rot*Math.PI/180;for(const k of [1,-1]){const c={...i,x:like.x+Math.cos(a)*like.w*k,y:like.y+Math.sin(a)*like.w*k},x=c.x,y=c.y;if(!from||!holds(from,x,y))continue;FN.settle(c,sp);if(Math.hypot(c.x-x,c.y-y)<2&&!rest.some(q=>FN.clash(c,q))){i.x=Math.round(x);i.y=Math.round(y);put=true;break}}}
+  if(!put&&!FN.findPlace(i,sp,rest))toast('빈 자리가 없어 가운데에 놓았어요. 끌어서 옮겨 주세요.',false);
+  snap();items().push(i);moveIn(i,r);selI=i.id;editI=false;homeI=r.id;renderAll();reveal();
+}
+function itemAct(d){
+  const i=item(selI);
+  if(d.itemdup){addItem(i.t,i);return}
+  if(d.itemclose){selI=null;editI=false;renderAll();return}
+  if(d.itemdel){snap();S.items=items().filter(q=>q!==i);selI=null;editI=false;renderAll();return}
+  step1(()=>{
+    if(d.itemturn){i.rot=(i.rot+ +d.itemturn+360)%360;settleItem(i)}
+    if(d.itemflip){if(i.flip)delete i.flip;else i.flip=true}
+    if(d.itemcolor){if(d.itemcolor===FN.infoOf(i.t).color)delete i.c;else i.c=d.itemcolor}
+  });renderAll();
+}
+// Bring the chosen piece into view when the bar below covers it.
+function reveal(){
+  const i=item(selI),svg=$('plan');if(!i||view!=='furn')return;const b=FN.boxOf(i),m=16,go=(lo,hi,from,to)=>lo<from?from-lo:hi>to?Math.max(from-lo,to-hi):0;// clear of the hint above and the buttons below
+  V.tx+=go(b[0]*V.s+V.tx,b[2]*V.s+V.tx,m,svg.clientWidth-m);V.ty+=go(b[1]*V.s+V.ty,b[3]*V.s+V.ty,m+(editI?0:44),svg.clientHeight-m-52);renderPlan();
+}
+const THUMB={};let thumbing=false;
+const thumb=t=>{if(THUMB[t])return `<img class="th" src="${THUMB[t]}" alt="" draggable="false">`;const i=FN.make(t),m=Math.max(i.w,i.d*4/3)*1.12;return `<svg class="th" viewBox="${-m/2} ${-m*3/8} ${m} ${m*3/4}" aria-hidden="true"><g transform="${FN.place(i)}">${FN.symbol(i,m/84)}</g></svg>`};
+// Small 3D pictures for the list, made once. Until they are ready, or without 3D, the list shows the pieces from above.
+async function thumbs(){
+  if(thumbing)return;thumbing=true;let g=null;
+  try{
+    await need3d();THREE.ColorManagement.legacyMode=false;g=new THREE.WebGLRenderer({antialias:true,alpha:true});g.outputEncoding=THREE.sRGBEncoding;g.setSize(252,189,false);
+    const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(22,4/3,0.05,100),L=[[-3,1,1,0.16],[1,1,-3,0.09],[2,3,3,0.4]];sc.add(new THREE.HemisphereLight(0xffffff,0xf5f2ed,0.8));
+    for(const [x,y,z,k] of L){const l=new THREE.DirectionalLight(0xffffff,k);l.position.set(x,y,z);sc.add(l)}
+    let last=performance.now();
+    for(const t of Object.keys(FN.KINDS)){
+      if(performance.now()-last>30){await new Promise(ok=>setTimeout(ok));last=performance.now()}// a slow phone stays usable meanwhile
+      const i=FN.make(t),solid=tris(),glass=tris(),made=[];FN.mesh(i,solid,glass,c=>new THREE.Color(c));
+      for(const [l,o] of [[solid,{}],[glass,{transparent:true,opacity:0.3,depthWrite:false}]]){if(!l.p.length)continue;const q=new THREE.BufferGeometry(),m=new THREE.MeshLambertMaterial({vertexColors:true,...o});
+        for(const [n,a] of [['position',l.p],['normal',l.n],['color',l.c]])q.setAttribute(n,new THREE.Float32BufferAttribute(a,3));const mesh=new THREE.Mesh(q,m);sc.add(mesh);made.push([mesh,q,m])}
+      const y=(FN.infoOf(t).y+i.h/2)/1000,k=Math.hypot(i.w,i.d,i.h)/2000/Math.sin(11.5*Math.PI/180);cam.position.set(0.5*k,y+0.42*k,0.76*k);cam.lookAt(0,y,0);g.render(sc,cam);THUMB[t]=g.domElement.toDataURL();
+      for(const [mesh,q,m] of made){sc.remove(mesh);q.dispose();m.dispose()}
+    }
+    if(view==='furn'&&!editI)renderTools();
+  }catch(e){thumbing=false}finally{if(g){g.dispose();g.forceContextLoss()}}
+}
+const ICON=p=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
+function furnTools(el){
+  const i=editI&&item(selI);
+  if(!i){
+    const key=furnTab+(THUMB.sofa3?'+':'');if(el.className==='furnbar'&&el.dataset.key===key)return;// kept as it is, so the list does not jump back
+    el.className='furnbar';el.dataset.key=key;el.scrollTop=0;
+    el.innerHTML=`<div class="ftabs" role="group" aria-label="가구 종류">${FN.GROUPS.map(([k,n])=>`<button data-ftab="${k}" aria-pressed="${k===furnTab}">${n}</button>`).join('')}</div><div class="fgrid">${Object.keys(FN.KINDS).filter(t=>FN.infoOf(t).group===furnTab).map(t=>`<button data-put="${t}">${thumb(t)}<span>${FN.infoOf(t).name}</span></button>`).join('')}</div>`;return}
+  // Built once for a piece and then only filled in: the field one types in, the button being pressed and an open colour picker stay.
+  const f=FN.infoOf(i.t),key='i:'+i.id;if(el.className==='actbar'&&el.dataset.key===key){fillBar(el,i);return}
+  el.className='actbar';el.dataset.key=key;el.scrollTop=0;
+  el.innerHTML=`<div class="acthead"><div><b>${f.name}</b><span id="itemat"></span></div><button class="icon danger" data-itemdel="1" aria-label="지우기" title="지우기">${ICON('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}</button><button class="icon" data-itemclose="1" aria-label="다 골랐어요" title="닫기">${ICON('M6 6l12 12M18 6 6 18')}</button></div>
+    <div class="acts" style="grid-template-columns:repeat(${f.flip?4:3},1fr)"><button class="main" data-itemturn="90">90° 돌리기</button><button data-itemturn="15">조금 돌리기</button>${f.flip?'<button data-itemflip="1">좌우 바꾸기</button>':''}<button data-itemdup="1">하나 더</button></div>
+    <div class="three fsz">${[['w','가로'],['d','깊이'],['h','높이']].map(([k,n])=>`<label><small>${n}</small><input type="number" inputmode="numeric" data-isz="${k}"></label>`).join('')}</div>`
+    +(f.plain?'':`<div class="pts" role="group" aria-label="색">${[...new Set([f.color,...FN.COLORS])].map(c=>`<button data-itemcolor="${c}" aria-label="${c===f.color?'처음 색':'색 '+c}">${dot(c)}</button>`).join('')}<label class="own" title="색 직접 고르기"><span>직접</span><input type="color" id="itemown" aria-label="색 직접 고르기"></label></div>`);
+  fillBar(el,i);
+}
+function fillBar(el,i,picking){
+  const f=FN.infoOf(i.t),r=itemRoom(i),now=i.c||f.color,own=$('itemown');
+  $('itemat').textContent=(r?(r.name||'이름 없는 공간')+' · ':'')+(f.y?`바닥에서 ${fmt(f.y)} 위 · `:'')+(i.rot?i.rot+'° 돌림':'치수는 mm');
+  for(const x of el.querySelectorAll('[data-isz]'))if(x.value!==String(i[x.dataset.isz]))x.value=i[x.dataset.isz];
+  if(!own)return;let mine=true;
+  for(const b of el.querySelectorAll('[data-itemcolor]')){const on=b.dataset.itemcolor===now;b.setAttribute('aria-pressed',on);if(on)mine=false}
+  const l=own.closest('.own'),o=l.querySelector('.dot');if(o)o.remove();if(mine)l.insertAdjacentHTML('afterbegin',dot(now));l.classList.toggle('on',mine);
+  if(!picking){if(own.value!==now)own.value=now;delete own.dataset.on}
+}
+let heldI=null;
+document.addEventListener('keyup',()=>{heldI=null});
+document.addEventListener('keydown',e=>{
+  const i=item(selI);if(view!=='furn'||!i||M||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return;
+  const n=e.shiftKey?100:10,mv={ArrowLeft:[-n,0],ArrowRight:[n,0],ArrowUp:[0,-n],ArrowDown:[0,n]}[e.code];
+  if(mv){e.preventDefault();const go=()=>{i.x+=mv[0];i.y+=mv[1];settleItem(i)};if(e.repeat&&heldI===i.id)go();else{step1(go);heldI=i.id}renderAll()}// a key held down is one undo step
+  else if(e.repeat)return;
+  else if(e.code==='Delete'){e.preventDefault();itemAct({itemdel:'1'})}
+  else if(e.code==='KeyR'){e.preventDefault();itemAct({itemturn:'90'})}
+  else if(e.code==='Escape')itemAct({itemclose:'1'});
+});
 
 // ---------- area mode: guide lines and filling a closed-off place ----------
 // A guide line end sticks to the outer face of a space or to another line, and the line runs straight across or down.
@@ -886,6 +1044,7 @@ function renderModal(){
     <h3>고객에게 보여 주기</h3>
     <ul>
       <li>공간을 누르고 <b>[바닥·벽 색]</b>을 누르면 바닥재와 벽 색을 골라요. 벽 하나를 누르면 그 벽만 칠해요. 고르지 않은 바닥은 공간 이름에 맞춰 나와요.</li>
+      <li><b>[가구]</b>에서 공간을 누르고 가구를 누르면 그 공간의 알맞은 자리에 들어가요. 끌면 벽과 옆 가구에 붙고, 가구를 누르면 돌리기·크기·색을 바꿔요. 겹쳐 있으면 한 번 더 눌러 다음 가구를 골라요. 잰 치수와 CAD 파일은 달라지지 않아요.</li>
       <li><b>[도면]</b>은 번호를 뺀 깔끔한 도면, <b>[3D]</b>는 위에서 본 집, <b>[걸어 보기]</b>는 집 안에 서서 보는 화면이에요.</li>
       <li>걸어 보기: 왼쪽 아래 조작판으로 걷고 돌아요. 화면을 끌면 둘러보고, 아래 공간 이름을 누르면 그 공간으로 가요.</li>
       <li><b>[그림 저장]</b>을 누르면 지금 보는 화면이 그림 파일로 저장돼요.</li>
@@ -1281,6 +1440,9 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset,r=room(selR);
   if(d.v){setView(d.v);return}
   if(d.go){walkTo(d.go);return}
+  if(d.ftab){furnTab=d.ftab;renderTools();return}
+  if(d.put){addItem(d.put);return}
+  if(view==='furn'&&item(selI)&&Object.keys(d).some(k=>k.startsWith('item'))){itemAct(d);return}
   if(d.tool){AM=false;AMc=null;tool=tool===d.tool?null:d.tool;selO=null;if(view!=='plan')view='plan';renderAll();return}
   if(d.editRoom)return openRoom(d.editRoom,selS);
   if(d.elev){const o=opById(d.elev);if(o)openElev(o.room,o.side,o.id);return}
@@ -1320,16 +1482,22 @@ document.addEventListener('click',e=>{
     case 'areatool':AM=true;AMc=null;tool=null;selR=null;selS=null;selO=null;view='plan';renderAll();break;
     case 'areafill':if(AMc)openAdd(null,AMc.rects);renderPlan();break;
     case 'help':openHelp();break;
-    case 'p-del':if(r){const gr=grpRooms(r),ids=new Set(gr.map(q=>q.id)),k=S.ops.filter(o=>ids.has(o.room)).length;snap();S.rooms=S.rooms.filter(q=>!ids.has(q.id));S.ops=S.ops.filter(o=>!ids.has(o.room));selR=null;selS=null;renderAll();toast(`${esc(r.name)} 지움${k?` · 문·창 ${k}개 함께`:''}`)}break;
+    case 'p-del':if(r){const gr=grpRooms(r),ids=new Set(gr.map(q=>q.id)),k=S.ops.filter(o=>ids.has(o.room)).length,gone=items().filter(i=>ids.has((itemRoom(i)||{}).id)),f=gone.length;snap();S.items=items().filter(i=>!gone.includes(i));S.rooms=S.rooms.filter(q=>!ids.has(q.id));S.ops=S.ops.filter(o=>!ids.has(o.room));selR=null;selS=null;renderAll();toast(`${esc(r.name)} 지움${k?` · 문·창 ${k}개 함께`:''}${f?` · 가구 ${f}개 함께`:''}`)}break;
     case 'toastundo':$('toast').hidden=true;if(hist.length){S=JSON.parse(hist.pop());pend=null;if(!room(selR)){selR=null;selS=null}if(selO&&!opById(selO))selO=null;renderAll()}break;
     case 'coachok':if(tipAt<TIPS.length-1){tipAt++;drawCoach();break}
     // falls through
     case 'coachskip':showCoach(false);try{localStorage.setItem(COACH,'1')}catch(e){}break;
+    case 'showf':showF=!showF;renderAll();break;
     case 'p-close':selR=null;selS=null;selO=null;renderAll();break;
   }
 });
 // Some phones report every colour tried while the picker is open. The bar stays as it is then (building it anew would close the
 // picker), and all of it is one undo step.
+$('tools').addEventListener('change',e=>{const i=item(selI),t=e.target,k=t.dataset.isz;if(!i)return;
+  if(t.id==='itemown'&&isPaint(t.value)){if(!t.dataset.on){snap();t.dataset.on='1'}i.c=t.value;renderPlan();save();fillBar($('tools'),i,true);return}
+  if(!k)return;const n=Math.round(+t.value),v=n>0?clamp(n,k==='h'?5:20,k==='h'?5000:20000):i[k];
+  // it grows to the front, away from the wall behind it
+  step1(()=>{if(k==='d'){const a=i.rot*Math.PI/180;i.x-=Math.sin(a)*(v-i.d)/2;i.y+=Math.cos(a)*(v-i.d)/2}i[k]=v;settleItem(i)});renderAll()});
 $('tools').addEventListener('change',e=>{const r=room(selR),i=e.target,c=i.value;if(i.id!=='ownpaint'||!r||!isPaint(c))return;
   if(!i.dataset.on){snap();i.dataset.on='1'}setPaint(r,selS,c);renderPlan();save();
   const l=i.closest('.own'),o=l.querySelector('.dot');if(o)o.remove();l.insertAdjacentHTML('afterbegin',dot(c));l.classList.add('on');$('paintnow').textContent=paintName(c);
@@ -1347,11 +1515,13 @@ const FIMG={};let floorsReady=null;
 const loadFloors=()=>floorsReady||(floorsReady=Promise.all(Object.entries(FLOORS).map(async([k,[,w,h,g]])=>{
   const cw=1024,ch=w===h?1024:512,i=await loadImg(svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${g}</svg>`));if(!i)return;
   const c=document.createElement('canvas');c.width=cw;c.height=ch;c.getContext('2d').drawImage(i,0,0,cw,ch);FIMG[k]=c})));
+let ready3=null;
+const need3d=()=>ready3||(ready3=(async()=>{if(!window.THREE)await loadJs('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js');if(!THREE.OrbitControls)await loadJs('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js')})().catch(e=>{ready3=null;throw e}));
 async function open3d(){
   const box=$('three');
   if(!window.THREE||!THREE.OrbitControls){
     if(T3busy)return;T3busy=true;box.textContent='3D 도구를 불러오는 중…';
-    try{if(!window.THREE)await loadJs('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js');await loadJs('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js')}
+    try{await need3d()}
     catch(e){box.textContent='3D 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';T3busy=false;return}
     T3busy=false;box.textContent='';
   }
@@ -1459,7 +1629,8 @@ function build3d(resetCam){
   const add=(L,mat,cast)=>{if(!L.p.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(L.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(L.n,3));
     if(L.c)g.setAttribute('color',new THREE.Float32BufferAttribute(L.c,3));if(L.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(L.uv,2));
     const m=new THREE.Mesh(g,mat);m.castShadow=!!cast;m.receiveShadow=!mat.transparent;group.add(m);bin.push(g,mat)};
-  layWalls(solid);add(solid,new THREE.MeshLambertMaterial({vertexColors:true,shadowSide:THREE.FrontSide}),true);
+  layWalls(solid);W3.items=showF&&FN?items():[];for(const i of W3.items)FN.mesh(i,solid,glass,c=>new THREE.Color(c));
+  add(solid,new THREE.MeshLambertMaterial({vertexColors:true,shadowSide:THREE.FrontSide}),true);
   // Floors of one finish share one picture laid from the plan's origin, so it runs on through a bent space.
   for(const [k,rs] of Object.entries(floors)){const L={p:[],n:[],uv:[]},[,tw,th]=FLOORS[k];
     for(const r of rs){const x1=r.x+W(r),z1=r.y+H(r);for(const [x,z] of [[r.x,z1],[x1,z1],[x1,r.y],[r.x,z1],[x1,r.y],[r.x,r.y]]){L.p.push(x/1000,0,z/1000);L.n.push(0,1,0);L.uv.push(x/tw,-z/th)}}
@@ -1484,8 +1655,10 @@ function build3d(resetCam){
 
 // ---------- walking: the eye stands at x,z (mm on the plan) and looks along yaw / pitch ----------
 const RAD=180;// how close one can get to a wall
-const W3={x:0,z:0,yaw:0,pitch:0,eye:1550,fov:58,at:null,ready:false,moved:false,rects:[],segs:[],keys:new Set(),pad:null,raf:0,t:0};
-const free=(x,z)=>!W3.rects.some(([a,b,c,d])=>Math.hypot(Math.max(a-x,0,x-c),Math.max(b-z,0,z-d))<RAD)&&!W3.segs.some(l=>segDist({x,y:z},l)<RAD+WT/2);
+const W3={x:0,z:0,yaw:0,pitch:0,eye:1550,fov:58,at:null,ready:false,moved:false,rects:[],segs:[],items:[],keys:new Set(),pad:null,raf:0,t:0};
+// clear: no wall in the way; free: no furniture either
+const free=(x,z)=>clear(x,z)&&!W3.items.some(i=>FN.stops(i,x,z,RAD));
+const clear=(x,z)=>!W3.rects.some(([a,b,c,d])=>Math.hypot(Math.max(a-x,0,x-c),Math.max(b-z,0,z-d))<RAD)&&!W3.segs.some(l=>segDist({x,y:z},l)<RAD+WT/2);
 const roomAt=(x,z)=>S.rooms.find(r=>x>=r.x&&x<=r.x+W(r)&&z>=r.y&&z<=r.y+H(r));
 function look(){
   if(!T3)return;const c=T3.camera;c.position.set(W3.x/1000,W3.eye/1000,W3.z/1000);c.rotation.set(W3.pitch,W3.yaw,0);
@@ -1500,6 +1673,21 @@ function freeNear(rs,x,z){
   for(const q of rs)for(let px=q.x+RAD+5;px<=q.x+W(q)-RAD-5;px+=60)for(let pz=q.y+RAD+5;pz<=q.y+H(q)-RAD-5;pz+=60){const e=Math.hypot(px-x,pz-z);if(e<d&&free(px,pz)){d=e;best=[px,pz]}}
   return best;
 }
+// The floor one can get to from x, z in steps of 100 mm, as a set of such places; no more than lim of them.
+function floorFrom(x,z,lim){
+  const seen=new Set(),todo=[[x,z]];
+  while(todo.length&&seen.size<lim){const [a,b]=todo.pop(),k=a+','+b;if(seen.has(k)||!free(a,b))continue;seen.add(k);todo.push([a+100,b],[a-100,b],[a,b+100],[a,b-100])}
+  return seen;
+}
+// Shut in by furniture at x, z: the nearest place in the spaces rs from where one gets furthest.
+function openNear(rs,x,z){
+  const here=floorFrom(x,z,150);if(here.size>=150)return [x,z];
+  let best=[x,z],size=here.size,d=0;const seen=new Set();
+  for(const q of rs)for(let a=Math.ceil(q.x/100)*100;a<=q.x+W(q);a+=100)for(let b=Math.ceil(q.y/100)*100;b<=q.y+H(q);b+=100){
+    if(seen.has(a+','+b)||!free(a,b))continue;const all=floorFrom(a,b,20000);for(const k of all)seen.add(k);if(all.size<=size)continue;
+    size=all.size;d=Infinity;for(const k of all){const [px,pz]=k.split(',').map(Number),e=Math.hypot(px-x,pz-z);if(e<d&&rs.some(r=>px>=r.x&&px<=r.x+W(r)&&pz>=r.y&&pz<=r.y+H(r))){d=e;best=[px,pz]}}}
+  return best;
+}
 // Go and stand in a space (the largest one without an id): opposite its largest window, a little to the side, looking at it.
 function walkTo(id){
   const main=S.rooms.filter(isMain),r=room(id)||main.reduce((a,q)=>grpArea(q)>grpArea(a)?q:a,main[0]);if(!r||!T3)return;
@@ -1508,9 +1696,10 @@ function walkTo(id){
   for(const q of rs)for(const sd of SIDES)for(const {o,off} of sideOps(q,sd))if(o.t==='win'&&(!b||o.w*o.h>b.size))b=face(q,sd,off+o.w/2,o.w*o.h);
   if(!b){const sd=W(big)>=H(big)?'right':'bottom';b=face(big,sd,sideLen(big,sd)/2,0)}
   let x=big.x+W(big)/2,z=big.y+H(big)/2,far=0;
-  for(let d=RAD+20;d<7000;d+=40){const px=b.x+b.dx*d,pz=b.z+b.dz*d;if(!inside(px,pz)||!free(px,pz))break;far=d;x=px;z=pz}
+  for(let d=RAD+20;d<7000;d+=40){const px=b.x+b.dx*d,pz=b.z+b.dz*d;if(!inside(px,pz)||!clear(px,pz))break;if(free(px,pz)){far=d;x=px;z=pz}}
   if(far){let best=0;for(const s of [1,-1])for(let k=40;k<=900;k+=40){const px=x+b.dz*s*k,pz=z+b.dx*s*k;if(!inside(px,pz)||!free(px,pz))break;if(k>Math.abs(best))best=s*k}x+=b.dz*best;z+=b.dx*best}
   if(!free(x,z))[x,z]=freeNear(rs,x,z);
+  if(W3.items.length)[x,z]=openNear(rs,x,z);
   Object.assign(W3,{x,z,yaw:Math.atan2(x-b.x,z-b.z),pitch:far<2500?-0.25:-0.08,ready:true,at:r.id});look();markPlace();
 }
 const KEYS={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',ArrowRight:'r',KeyA:'sl',KeyD:'sr'};
@@ -1569,8 +1758,8 @@ async function savePicture(){
 window.weveMeasure={
   load(plan,options){
     const v=normalize(JSON.parse(JSON.stringify(Object.assign({site:''},plan||{}))));
-    S=v||{site:'',rooms:[],ops:[],lock:false};host=options||{};lastJson=JSON.stringify(planOf());
-    hist=[];pend=null;selR=null;selS=null;selO=null;tool=null;M=null;$('modal').hidden=true;fitted=false;view='plan';styleUI=false;kept=null;W3.at=null;W3.ready=false;
+    S=v||{site:'',rooms:[],ops:[],lock:false,items:[]};host=options||{};lastJson=JSON.stringify(planOf());
+    hist=[];pend=null;selR=null;selS=null;selO=null;selI=homeI=null;editI=false;showF=true;tool=null;M=null;$('modal').hidden=true;fitted=false;view='plan';styleUI=false;kept=null;W3.at=null;W3.ready=false;
     renderAll();fit();renderAll();
   },
   plan:()=>JSON.parse(JSON.stringify(planOf())),
