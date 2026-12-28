@@ -99,10 +99,18 @@ img {
   }
 }
 
-/* 공사 안내문: the pressed notice grows into its place beside the photos, and goes back (live-sites-view.tsx). */
+/* 공사 안내문: the pressed notice grows into its place in the popup, and goes back (live-sites-view.tsx). */
 ::view-transition-group(live-notice) {
   animation-duration: 0.45s;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Only the notice it turns into, stretched to the box on the way: two of different heights fading over each other show two stamps. */
+::view-transition-old(live-notice) {
+  display: none;
+}
+::view-transition-new(live-notice) {
+  height: 100%;
+  animation: none;
 }
 
 /* The one entrance on the page: a short rise from a visible default (content never waits on JavaScript to appear). */

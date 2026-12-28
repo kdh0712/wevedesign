@@ -5,18 +5,16 @@
 // phone's back button close it. Pinch zoom is never blocked: nothing here cancels a touch, and a swipe only counts with
 // one finger on an unzoomed page (photo-lightbox-rules.ts).
 //
-// The homepage's 공사 안내문 uses it too, with the notice as `aside`: the notice stands on the left and the photos on the
-// right; on a phone the notice is on top and all its photos follow, one under the other.
+// usePhotoViewer is everything but the looks; the popup of a 공사 안내문 on the homepage (live-site-popup.tsx) uses it too.
 //
 // The manager has its own viewer (app/manager-weve-7519/project-photo-viewer.tsx), but that one sorts uploaded files into
 // rooms; it shares nothing with this one but the dark background.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { clampPhotoIndex, swipeDirection, wrapPhotoIndex } from './photo-lightbox-rules';
 
-/** width and height hold a photo's place in the phone's column until it has loaded (aside only). */
-export type LightboxPhoto = { src: string; alt: string; caption: string; width?: number; height?: number };
+export type LightboxPhoto = { src: string; alt: string; caption: string };
 
 const VIEWER_STATE_KEY = 'photoViewer';
 
@@ -32,17 +30,19 @@ export function pushPhotoViewerEntry() {
 /** True while the viewer's own history entry is the current one. */
 export const isPhotoViewerEntry = () => Boolean(window.history.state?.[VIEWER_STATE_KEY]);
 
-export function PhotoLightbox({
+/**
+ * Which photo is shown, and moving, closing, focus, keys and swipes, for a dialog that shows photos one at a time. The
+ * dialog takes boxRef, its close button closeButtonRef, and the area the photo is in the swipe handlers.
+ */
+export function usePhotoViewer<Photo extends { src: string }>({
   photos,
   startIndex,
   onClosed,
-  aside,
 }: {
-  photos: LightboxPhoto[];
+  photos: readonly Photo[];
   startIndex: number;
   // Called once the viewer has closed (its history entry is gone): hide it and give focus back to the photo.
   onClosed: () => void;
-  aside?: ReactNode;
 }) {
   const count = photos.length;
   const empty = count === 0;
@@ -105,7 +105,7 @@ export function PhotoLightbox({
       else if (event.key === 'ArrowRight') go(1);
       else if (event.key === 'ArrowLeft') go(-1);
       else if (event.key === 'Tab' && boxRef.current) {
-        const buttons = Array.from(boxRef.current.querySelectorAll<HTMLElement>('button')).filter((button) => button.getClientRects().length > 0);
+        const buttons = Array.from(boxRef.current.querySelectorAll<HTMLElement>('button'));
         const first = buttons[0];
         const last = buttons[buttons.length - 1];
         const active = document.activeElement;
@@ -129,6 +129,46 @@ export function PhotoLightbox({
     }
   }, [count, shown, photos]);
 
+  return {
+    boxRef,
+    closeButtonRef,
+    photo,
+    shown,
+    count,
+    go,
+    show: setIndex,
+    close,
+    swipe: {
+      onTouchStart: (event: TouchEvent) => {
+        const first = event.touches[0];
+        // A second finger turns the gesture into a pinch; the start point stays the first finger's.
+        touchRef.current =
+          touchRef.current && event.touches.length > 1
+            ? { ...touchRef.current, fingers: Math.max(touchRef.current.fingers, event.touches.length) }
+            : { x: first.clientX, y: first.clientY, fingers: event.touches.length };
+      },
+      onTouchEnd: (event: TouchEvent) => {
+        const start = touchRef.current;
+        if (!start || event.touches.length > 0) return;
+        touchRef.current = null;
+        const end = event.changedTouches[0];
+        const direction = swipeDirection({
+          dx: end.clientX - start.x,
+          dy: end.clientY - start.y,
+          fingers: start.fingers,
+          zoomed: (window.visualViewport?.scale ?? 1) > 1.01,
+        });
+        if (direction) go(direction === 'next' ? 1 : -1);
+      },
+      onTouchCancel: () => {
+        touchRef.current = null;
+      },
+    },
+  };
+}
+
+export function PhotoLightbox(props: { photos: LightboxPhoto[]; startIndex: number; onClosed: () => void }) {
+  const { boxRef, closeButtonRef, photo, shown, count, go, close, swipe } = usePhotoViewer(props);
   if (!photo) return null;
 
   return createPortal(
@@ -137,12 +177,10 @@ export function PhotoLightbox({
       role="dialog"
       aria-modal="true"
       aria-label="사진 크게 보기"
-      className={`fixed inset-0 z-[90] overscroll-none bg-[#0f0e0c] text-white ${
-        aside ? 'grid grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)]' : 'flex flex-col'
-      }`}
+      className="fixed inset-0 z-[90] flex flex-col overscroll-none bg-[#0f0e0c] text-white"
     >
-      <div className={`flex items-center justify-between gap-3 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] md:px-6 ${aside ? 'sm:col-start-2 sm:row-start-1' : ''}`}>
-        <p className={`min-w-0 truncate text-[15px] ${aside ? 'invisible sm:visible' : ''}`} aria-live="polite">
+      <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] md:px-6">
+        <p className="min-w-0 truncate text-[15px]" aria-live="polite">
           <span className="font-bold tabular-nums">
             {shown + 1} / {count}
           </span>
@@ -159,48 +197,7 @@ export function PhotoLightbox({
         </button>
       </div>
 
-      {aside && (
-        // On a phone one column that scrolls; from sm up only the notice is left of it, in the column beside the photo.
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:contents">
-          <div className="sm:col-start-1 sm:row-span-2 sm:row-start-1 sm:self-center">{aside}</div>
-          <div className="mt-4 grid gap-3 sm:hidden">
-            {photos.map((item, position) => (
-              <figure key={item.src}>
-                <img src={item.src} alt={item.alt} width={item.width} height={item.height} loading={position ? 'lazy' : undefined} className="h-auto w-full bg-white/5" />
-                <figcaption className="py-1.5 text-[15px] text-white/80">{item.caption}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div
-        className={`relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] ${aside ? 'hidden sm:col-start-2 sm:row-start-2 sm:mx-6 sm:mb-6 sm:block' : ''}`}
-        onTouchStart={(event) => {
-          const first = event.touches[0];
-          // A second finger turns the gesture into a pinch; the start point stays the first finger's.
-          touchRef.current =
-            touchRef.current && event.touches.length > 1
-              ? { ...touchRef.current, fingers: Math.max(touchRef.current.fingers, event.touches.length) }
-              : { x: first.clientX, y: first.clientY, fingers: event.touches.length };
-        }}
-        onTouchEnd={(event) => {
-          const start = touchRef.current;
-          if (!start || event.touches.length > 0) return;
-          touchRef.current = null;
-          const end = event.changedTouches[0];
-          const direction = swipeDirection({
-            dx: end.clientX - start.x,
-            dy: end.clientY - start.y,
-            fingers: start.fingers,
-            zoomed: (window.visualViewport?.scale ?? 1) > 1.01,
-          });
-          if (direction) go(direction === 'next' ? 1 : -1);
-        }}
-        onTouchCancel={() => {
-          touchRef.current = null;
-        }}
-      >
+      <div className="relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]" {...swipe}>
         <img key={photo.src} src={photo.src} alt={photo.alt} className="absolute inset-0 h-full w-full select-none object-contain" draggable={false} />
         {count > 1 && (
           <>

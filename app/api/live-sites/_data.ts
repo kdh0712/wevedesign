@@ -34,7 +34,7 @@ async function readLiveSites(today: string): Promise<LiveSiteOnServer[]> {
         getProgressUpdatesByIds([...new Set(choice.photos.map((photo) => photo.updateId))]),
       ]);
       const live = buildLiveSite(sites[index], estimates, today);
-      return live && { ...live, photos: chosenPhotos(siteId, choice.photos, updates) };
+      return live && { ...live, photos: chosenPhotos(siteId, choice, updates) };
     }),
   );
   // key is only the place in the row: the site's own id stays on the server.
@@ -58,7 +58,7 @@ async function liveSitesOnServer(): Promise<LiveSiteOnServer[]> {
 export async function getLiveSites(): Promise<LiveSite[]> {
   return (await liveSitesOnServer()).map((site) => ({
     ...site,
-    photos: site.photos.map(({ id, date, width, height }) => ({ id, date, width, height })),
+    photos: site.photos.map(({ id, date, width, height, group }) => ({ id, date, width, height, group })),
   }));
 }
 

@@ -1,14 +1,14 @@
 // 홈페이지 공사 안내문: which sites staff turned on and which progress photos they ticked, one record per site. Server
 // service account only, like the progress records; the browser never reads or writes this collection itself.
-import { LIVE_SITE_MAX_PHOTOS, readPhotoPicks, type LiveSiteChoice } from '../../lib/live-sites';
+import { LIVE_SITE_MAX_PHOTOS, readGroupBy, readPhotoPicks, type LiveSiteChoice } from '../../lib/live-sites';
 import { deleteFirestoreDocument, getFirestoreDocument, queryFirestoreCollectionByField, saveFirestoreDocument } from './firestore';
 
 const LIVE_SITES_COLLECTION = 'homepageLiveSites';
 
-type ChoiceRecord = { _id: string; state?: unknown; photos?: unknown };
+type ChoiceRecord = { _id: string; state?: unknown; groupBy?: unknown; photos?: unknown };
 
 // state is text ('on' / 'off') because the equality query reads text fields.
-const toChoice = (record: ChoiceRecord | null): LiveSiteChoice => ({ on: record?.state === 'on', photos: readPhotoPicks(record?.photos) });
+const toChoice = (record: ChoiceRecord | null): LiveSiteChoice => ({ on: record?.state === 'on', groupBy: readGroupBy(record?.groupBy), photos: readPhotoPicks(record?.photos) });
 
 /** A site nobody touched is off, with no photos. */
 export async function readLiveSiteChoice(siteId: string): Promise<LiveSiteChoice> {
@@ -25,7 +25,7 @@ export async function listLiveSiteChoices(): Promise<Map<string, LiveSiteChoice>
 export async function saveLiveSiteChoice(siteId: string, choice: LiveSiteChoice, updatedBy: string): Promise<void> {
   await saveFirestoreDocument(
     LIVE_SITES_COLLECTION,
-    { state: choice.on ? 'on' : 'off', photos: choice.photos.slice(0, LIVE_SITE_MAX_PHOTOS), updatedAt: new Date().toISOString(), updatedBy },
+    { state: choice.on ? 'on' : 'off', groupBy: choice.groupBy, photos: choice.photos.slice(0, LIVE_SITE_MAX_PHOTOS), updatedAt: new Date().toISOString(), updatedBy },
     undefined,
     siteId,
   );

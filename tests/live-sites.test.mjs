@@ -7,10 +7,14 @@ import {
   liveCountText,
   livePeriodText,
   livePlaceText,
+  LIVE_ROOMS,
+  LIVE_WORKS,
   liveSiteProblem,
   publicKind,
   publicPlace,
   publicSize,
+  photosByGroup,
+  readGroupBy,
   readPhotoPicks,
   sortLiveSites,
   upcomingStartText,
@@ -124,8 +128,11 @@ test('시공 중, 계약 완료, 완공 순서로 놓는다', () => {
 });
 
 test('고른 사진은 모양이 맞는 것만, 한 번씩, 정해진 수까지 읽는다', () => {
-  const pick = (photoId, updateId = 'progress-1') => ({ updateId, photoId });
+  const pick = (photoId, updateId = 'progress-1') => ({ updateId, photoId, room: '', work: '' });
   assert.deepEqual(readPhotoPicks([pick('a'), pick('a'), pick(''), null, 'x', { photoId: 'b' }, pick('../c'), { ...pick('d'), url: 'https://x' }]), [pick('a'), pick('d')]);
+  assert.deepEqual(readPhotoPicks([{ ...pick('a'), room: ' 거실 ' }, { ...pick('b'), room: '홍길동 씨 방' }, { updateId: 'u', photoId: 'c' }]).map((item) => item.room), ['거실', '', '']);
+  assert.deepEqual(readPhotoPicks([{ ...pick('a'), room: '안방', work: '도배' }, { ...pick('b'), work: '안방' }]).map((item) => [item.room, item.work]), [['안방', '도배'], ['', '']]);
+  assert.deepEqual(['work', 'room', undefined, '홍길동'].map(readGroupBy), ['work', 'room', 'room', 'room']);
   assert.deepEqual(readPhotoPicks('아님'), []);
   assert.equal(readPhotoPicks(Array.from({ length: 30 }, (_, index) => pick(`p${index}`))).length, LIVE_SITE_MAX_PHOTOS);
 });
@@ -138,9 +145,10 @@ test('고른 사진은 그 현장의 기록에 아직 있는 것만, 최근 날�
     { _id: 'u3', siteId: 'other', reportDate: '2026-12-28', photos: [photo('d')] },
     null,
   ];
-  const picks = [{ updateId: 'u1', photoId: 'a' }, { updateId: 'u2', photoId: 'c' }, { updateId: 'u3', photoId: 'd' }, { updateId: 'u1', photoId: 'gone' }];
-  assert.deepEqual(chosenPhotos('site-1', picks, updates).map((item) => item.id), ['c', 'a']);
-  assert.deepEqual(chosenPhotos('site-1', [], updates), []);
+  const picks = [{ updateId: 'u1', photoId: 'a', room: '현관', work: '타일' }, { updateId: 'u2', photoId: 'c' }, { updateId: 'u3', photoId: 'd' }, { updateId: 'u1', photoId: 'gone' }];
+  assert.deepEqual(chosenPhotos('site-1', { groupBy: 'room', photos: picks }, updates).map((item) => [item.id, item.group]), [['c', ''], ['a', '현관']]);
+  assert.deepEqual(chosenPhotos('site-1', { groupBy: 'work', photos: picks }, updates).map((item) => [item.id, item.group]), [['c', ''], ['a', '타일']]);
+  assert.deepEqual(chosenPhotos('site-1', { groupBy: 'room', photos: [] }, updates), []);
 });
 
 test('홈페이지 문구', () => {
@@ -153,4 +161,15 @@ test('홈페이지 문구', () => {
   assert.equal(upcomingStartText([upcoming('2027-01-11'), upcoming('2027-01-25')]), '1월에 시작합니다');
   assert.equal(upcomingStartText([upcoming('2027-02-01'), upcoming('2027-01-25')]), '1월부터 시작합니다');
   assert.equal(upcomingStartText([{ state: 'upcoming', startDate: '', startsInDays: null }]), '곧 시작합니다');
+});
+
+test('사진은 위치별은 현관부터, 공사별은 철거부터 묶고 고르지 않은 사진은 맨 뒤 기타로 간다', () => {
+  const photo = (id, group) => ({ id, group });
+  const names = (photos) => photosByGroup(photos).map((group) => [group.name, group.photos.map((item) => item.id).join('')]);
+  assert.deepEqual(names([photo('a', '화장실'), photo('b', ''), photo('c', '현관'), photo('d', '화장실'), photo('e', '거실')]), [['현관', 'c'], ['거실', 'e'], ['화장실', 'ad'], ['기타', 'b']]);
+  assert.deepEqual(names([photo('a', '도배'), photo('b', '목공'), photo('c', '철거')]), [['철거', 'c'], ['목공', 'b'], ['도배', 'a']]);
+  assert.deepEqual(names([photo('a', ''), photo('b', undefined)]), [['', 'ab']]);
+  assert.deepEqual(names([]), []);
+  const words = [...LIVE_ROOMS, ...LIVE_WORKS, '기타'];
+  assert.equal(new Set(words).size, words.length);
 });

@@ -14,7 +14,8 @@ import { NO_REGION, siteRegion } from './site-folders.ts';
 
 export type LiveSiteState = 'working' | 'upcoming' | 'done';
 
-export type LiveSitePhoto = { id: string; date: string; width: number; height: number };
+/** group: a word of LIVE_ROOMS or LIVE_WORKS, whichever the site is sorted by, or '' when staff chose none */
+export type LiveSitePhoto = { id: string; date: string; width: number; height: number; group: string };
 
 export type LiveSite = {
   key: string;
@@ -33,6 +34,14 @@ export type LiveSite = {
 };
 
 export const LIVE_SITE_MAX_PHOTOS = 12;
+
+/**
+ * What the photos of a site can be sorted by in the popup: the place (위치별) or the kind of work (공사별). Chosen from these
+ * lists, never typed; the popup lists them in this order, the works as they follow each other on a site.
+ */
+export const LIVE_ROOMS = ['현관', '거실', '주방', '안방', '작은방', '드레스룸', '화장실', '다용도실', '베란다', '복도', '입구', '홀', '외관'];
+export const LIVE_WORKS = ['철거', '창호', '설비', '난방', '단열', '방수', '전기', '에어컨', '목공', '금속', '유리', '타일', '욕실', '필름', '도장', '도배', '바닥', '중문', '가구', '조명', '외부', '청소'];
+export type LiveGroupBy = 'room' | 'work';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
@@ -144,8 +153,12 @@ export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | '
 
 // ---- What staff chose, one record per site (Firestore homepageLiveSites/<siteId>) ----
 
-export type LivePhotoPick = { updateId: string; photoId: string };
-export type LiveSiteChoice = { on: boolean; photos: LivePhotoPick[] };
+// A photo keeps both words, so changing groupBy and back loses nothing.
+export type LivePhotoPick = { updateId: string; photoId: string; room: string; work: string };
+export type LiveSiteChoice = { on: boolean; groupBy: LiveGroupBy; photos: LivePhotoPick[] };
+
+export const readGroupBy = (value: unknown): LiveGroupBy => (value === 'work' ? 'work' : 'room');
+const known = (words: readonly string[], value: unknown) => (words.includes(text(value)) ? text(value) : '');
 
 const PICK_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -157,7 +170,7 @@ export function readPhotoPicks(value: unknown): LivePhotoPick[] {
     const updateId = text((item as LivePhotoPick | null)?.updateId);
     const photoId = text((item as LivePhotoPick | null)?.photoId);
     if (!PICK_ID.test(updateId) || !PICK_ID.test(photoId) || picks.some((pick) => pick.photoId === photoId)) continue;
-    picks.push({ updateId, photoId });
+    picks.push({ updateId, photoId, room: known(LIVE_ROOMS, item.room), work: known(LIVE_WORKS, item.work) });
   }
   return picks.slice(0, LIVE_SITE_MAX_PHOTOS);
 }
@@ -166,16 +179,28 @@ type PhotoRecord = { _id: string; siteId: string; reportDate: string; photos: Re
 export type ChosenPhoto = LiveSitePhoto & { pathname: string };
 
 /** The chosen photos that still exist in this site's own records, newest day first. pathname stays on the server. */
-export function chosenPhotos(siteId: string, picks: readonly LivePhotoPick[], updates: ReadonlyArray<PhotoRecord | null>): ChosenPhoto[] {
-  const wanted = new Set(picks.map((pick) => `${pick.updateId}/${pick.photoId}`));
+export function chosenPhotos(siteId: string, { photos: picks, groupBy }: Pick<LiveSiteChoice, 'photos' | 'groupBy'>, updates: ReadonlyArray<PhotoRecord | null>): ChosenPhoto[] {
+  const groups = new Map(picks.map((pick) => [`${pick.updateId}/${pick.photoId}`, pick[groupBy]]));
   return updates
     .filter((update): update is PhotoRecord => update !== null && update.siteId === siteId)
     .sort((a, b) => b.reportDate.localeCompare(a.reportDate))
     .flatMap((update) =>
       update.photos
-        .filter((photo) => photo.id && wanted.has(`${update._id}/${photo.id}`))
-        .map((photo) => ({ id: photo.id, pathname: photo.pathname, date: update.reportDate, width: photo.width, height: photo.height })),
+        .filter((photo) => photo.id && groups.has(`${update._id}/${photo.id}`))
+        .map((photo) => ({ id: photo.id, pathname: photo.pathname, date: update.reportDate, width: photo.width, height: photo.height, group: groups.get(`${update._id}/${photo.id}`) || '' })),
     );
+}
+
+const GROUP_ORDER = [...LIVE_ROOMS, ...LIVE_WORKS];
+/**
+ * The photos by place or by work, in the order of the lists above; those without a word come last as 기타. When no photo has
+ * one there is a single group with no name, and the popup then shows no list.
+ */
+export function photosByGroup<T extends Pick<LiveSitePhoto, 'group'>>(photos: readonly T[]): Array<{ name: string; photos: T[] }> {
+  const groups = GROUP_ORDER.map((name) => ({ name, photos: photos.filter((photo) => photo.group === name) })).filter((group) => group.photos.length > 0);
+  const rest = photos.filter((photo) => !GROUP_ORDER.includes(photo.group));
+  if (rest.length) groups.push({ name: groups.length ? '기타' : '', photos: rest });
+  return groups;
 }
 
 // ---- The words on the homepage ----

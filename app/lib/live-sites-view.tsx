@@ -1,8 +1,8 @@
 'use client';
 
 // 홈페이지 공사 안내문: the strip along the bottom of the first screen (지금 3곳 공사 중입니다) and the row of notices under it,
-// drawn like the paper a builder puts up in the lift. A pressed notice with photos grows and moves to the left,
-// with its photos on the right (photo-lightbox.tsx); the photos are not in the row. What a notice may say: live-sites.ts.
+// drawn like the paper a builder puts up in the lift. A pressed notice with photos grows into a popup that
+// shows them beside it, by place or by work (live-site-popup.tsx); the photos are not in the row. What a notice may say: live-sites.ts.
 import { useRef, useState, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -17,7 +17,8 @@ import {
   type LiveSite,
   type LiveSiteState,
 } from './live-sites';
-import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from './photo-lightbox';
+import { LiveSitePopup } from './live-site-popup';
+import { pushPhotoViewerEntry } from './photo-lightbox';
 
 const COMPANY_NAME = '위브디자인';
 const STRIP_SITES = 3;
@@ -115,7 +116,7 @@ function Stamp({ state }: { state: LiveSiteState }) {
 
 /**
  * One notice. Every measure is in em, so it is the same sheet at any size: whoever places it sets the font size (16px in the
- * row, larger beside the photos). onOpenPhotos: the whole notice is then a button.
+ * row, larger in the popup). onOpenPhotos: the whole notice is then a button.
  */
 export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; phone: string; onOpenPhotos?: (opener: HTMLElement) => void }) {
   const rows = [
@@ -167,7 +168,7 @@ export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; ph
   );
 }
 
-// The notice in the row and the one beside the photos take turns with this name, so the browser draws one growing into the other.
+// The notice in the row and the one in the popup take turns with this name, so the browser draws one growing into the other.
 const NOTICE_TRANSITION = 'live-notice';
 
 /** Runs update as a view transition; without support, or for a visitor who asked for less motion, it just runs. */
@@ -188,23 +189,16 @@ const boardTitle = (sites: readonly LiveSite[]) => {
 export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; phone: string }) {
   const rowRef = useRef<HTMLUListElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const [opened, setOpened] = useState<{ site: LiveSite; photos: LightboxPhoto[] } | null>(null);
+  const [opened, setOpened] = useState<LiveSite | null>(null);
 
   const openPhotos = (site: LiveSite, opener: HTMLElement) => {
     openerRef.current = opener;
     const notice = opener.closest('article');
-    const photos = site.photos.map((photo, index) => ({
-      src: livePhotoSrc(photo.id, 1600),
-      alt: `${livePlaceText(site)} 현장 사진 ${index + 1}`,
-      caption: liveDateText(photo.date),
-      width: photo.width,
-      height: photo.height,
-    }));
     pushPhotoViewerEntry();
     if (notice) notice.style.viewTransitionName = NOTICE_TRANSITION;
     void withTransition(() => {
       if (notice) notice.style.viewTransitionName = '';
-      flushSync(() => setOpened({ site, photos }));
+      flushSync(() => setOpened(site));
     });
   };
   const closed = () => {
@@ -260,14 +254,12 @@ export function LiveSitesBoard({ sites, phone }: { sites: readonly LiveSite[]; p
         )}
       </div>
       {opened && (
-        <PhotoLightbox
-          photos={opened.photos}
-          startIndex={0}
+        <LiveSitePopup
+          site={opened}
           onClosed={closed}
-          aside={
-            // From sm up as large as the window allows: 19em wide and about 24em high.
-            <div className="text-base sm:ml-6 sm:w-[19em] sm:text-[length:clamp(14px,min(2vw,3.6vh),23px)] lg:ml-12" style={{ viewTransitionName: NOTICE_TRANSITION }}>
-              <LiveSiteCard site={opened.site} phone={phone} />
+          notice={
+            <div className="h-full" style={{ viewTransitionName: NOTICE_TRANSITION }}>
+              <LiveSiteCard site={opened} phone={phone} />
             </div>
           }
         />
