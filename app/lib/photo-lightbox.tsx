@@ -25,6 +25,9 @@ export function pushPhotoViewerEntry() {
   window.history.pushState({ ...(window.history.state || {}), [VIEWER_STATE_KEY]: true }, '');
 }
 
+/** True while the viewer's own history entry is the current one. */
+export const isPhotoViewerEntry = () => Boolean(window.history.state?.[VIEWER_STATE_KEY]);
+
 export function PhotoLightbox({
   photos,
   startIndex,

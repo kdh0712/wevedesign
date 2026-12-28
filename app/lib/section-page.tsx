@@ -2,14 +2,9 @@ import type { Metadata } from 'next';
 import WeveDesignLanding from '@/app/lib/weve-design-landing';
 import { getInitialPortfolio } from '@/app/lib/portfolio-data';
 
-export type SectionKey = 'statement' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
+export type SectionKey = 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
 
 const sectionCopy: Record<SectionKey, { path: string; title: string; description: string }> = {
-  statement: {
-    path: '/introduction',
-    title: '위브디자인 소개',
-    description: '공간을 오래 쓰기 편하도록 설계하고 시공하는 위브디자인의 방향을 소개합니다.',
-  },
   'portfolio-preview': {
     path: '/projects',
     title: '위브디자인 시공 사례',

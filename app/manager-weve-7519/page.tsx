@@ -78,6 +78,7 @@ import { SITE_ESTIMATE_COUNT_FAILED, officeDeleteConfirmText, trashDeleteForever
 import { CONSULTATION_PRIVACY_TEXT } from '../lib/consultation-guard';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
+import { LiveSitesManager } from './live-sites-manager';
 import { latestToastText } from '../lib/manager-toast';
 import { ToastRegion, useToasts } from './toast';
 import { FieldError, focusField, invalidFieldClass } from './field-error';
@@ -118,7 +119,7 @@ type TabKey =
   | 'accounts'
   | 'trash';
 
-type HomepageTabKey = 'basic' | 'hero' | 'sections' | 'history' | 'contact' | 'popup' | 'projects' | 'survey';
+type HomepageTabKey = 'basic' | 'hero' | 'liveSites' | 'sections' | 'history' | 'contact' | 'popup' | 'projects' | 'survey';
 
 type ManagerUser = {
   id: string;
@@ -373,9 +374,6 @@ const homepagePreviewTargets = {
   heroDescription: { key: 'heroDescription', label: '첫 화면 설명', src: '/#home' },
   primaryButtonLabel: { key: 'primaryButtonLabel', label: '메인 버튼 문구', src: '/#home' },
   secondaryButtonLabel: { key: 'secondaryButtonLabel', label: '보조 버튼 문구', src: '/#home' },
-  statementLabel: { key: 'statementLabel', label: '브랜드 작은 문구', src: '/#statement' },
-  statementTitle: { key: 'statementTitle', label: '브랜드 큰 문구', src: '/#statement' },
-  statementBody: { key: 'statementBody', label: '브랜드 설명', src: '/#statement' },
   projectSectionTitle: { key: 'projectSectionTitle', label: 'Project 섹션 제목', src: '/#portfolio-preview' },
   projectButtonLabel: { key: 'projectButtonLabel', label: 'Project 버튼 문구', src: '/#portfolio-preview' },
   portfolioTitle: { key: 'portfolioTitle', label: 'Project 목록 페이지 제목', src: '/#portfolio-preview' },
@@ -3055,6 +3053,7 @@ export default function ManagerPage() {
               {[
                 { key: 'basic', label: '기본 정보' },
                 { key: 'hero', label: '첫 화면' },
+                { key: 'liveSites', label: '공사 안내문' },
                 { key: 'sections', label: '섹션 문구' },
                 { key: 'history', label: '연혁' },
                 { key: 'contact', label: '상담/위치' },
@@ -3066,8 +3065,8 @@ export default function ManagerPage() {
                   key={item.key}
                   type="button"
                   onClick={() => {
-                    // Leaving 시공 사례 closes its project form, so an unsaved one asks first.
-                    if (homepageTab === 'projects' && item.key !== 'projects' && !unsavedChanges.confirmLeave('tab')) return;
+                    // Leaving 시공 사례 or 공사 안내문 closes its form, so an unsaved one asks first.
+                    if ((homepageTab === 'projects' || homepageTab === 'liveSites') && item.key !== homepageTab && !unsavedChanges.confirmLeave('tab')) return;
                     setHomepageTab(item.key as HomepageTabKey);
                   }}
                   className={`rounded-md px-4 py-2 text-sm font-semibold transition ${
@@ -3078,7 +3077,12 @@ export default function ManagerPage() {
                 </button>
               ))}
             </div>
-            {homepageTab !== 'projects' && (
+            {homepageTab === 'liveSites' && (
+              <Panel title="공사 안내문">
+                <LiveSitesManager authHeaders={() => authHeaders()} phone={homepageSettings.companyPhone} />
+              </Panel>
+            )}
+            {homepageTab !== 'projects' && homepageTab !== 'liveSites' && (
             <Panel title="홈페이지 관리">
                 <div className={`grid gap-5 ${homepageTab === 'popup' || homepageTab === 'history' ? '' : '2xl:grid-cols-[minmax(0,1fr)_460px]'}`}>
                   <div className="grid gap-5">
@@ -3136,9 +3140,6 @@ export default function ManagerPage() {
                       <section className="rounded-lg border border-[#d5dde2] bg-[#f7fafb] p-4">
                         <h3 className="mb-3 font-semibold">섹션 문구</h3>
                         <div className="grid gap-3 md:grid-cols-2">
-                          <SettingInput label="브랜드 작은 문구" value={homepageSettings.statementLabel} onChange={(value) => setHomepageSettings({ ...homepageSettings, statementLabel: value })} {...previewFocus('statementLabel')} />
-                          <SettingInput label="브랜드 큰 문구" value={homepageSettings.statementTitle} onChange={(value) => setHomepageSettings({ ...homepageSettings, statementTitle: value })} textarea {...previewFocus('statementTitle')} />
-                          <SettingInput label="브랜드 설명" value={homepageSettings.statementBody} onChange={(value) => setHomepageSettings({ ...homepageSettings, statementBody: value })} textarea {...previewFocus('statementBody')} />
                           <SettingInput label="Project 섹션 제목" value={homepageSettings.projectSectionTitle} onChange={(value) => setHomepageSettings({ ...homepageSettings, projectSectionTitle: value })} {...previewFocus('projectSectionTitle')} />
                           <SettingInput label="Project 버튼 문구" value={homepageSettings.projectButtonLabel} onChange={(value) => setHomepageSettings({ ...homepageSettings, projectButtonLabel: value })} {...previewFocus('projectButtonLabel')} />
                           <SettingInput label="Project 목록 페이지 제목" value={homepageSettings.portfolioTitle} onChange={(value) => setHomepageSettings({ ...homepageSettings, portfolioTitle: value })} {...previewFocus('portfolioTitle')} />

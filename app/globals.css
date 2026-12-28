@@ -250,6 +250,11 @@ img {
   scrollbar-width: thin;
 }
 
+/* The sites on the 공사 안내문 strip (phones): swiped, without a scrollbar on top of the photo. */
+.live-strip-row {
+  scrollbar-width: none;
+}
+
 .portfolio-scroll::-webkit-scrollbar {
   height: 8px;
 }

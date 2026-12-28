@@ -50,7 +50,9 @@ import {
   type ConsultationContactProblem,
 } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
-import { PhotoLightbox, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
+import type { LiveSite } from '@/app/lib/live-sites';
+import { LiveSitesBoard, LiveSitesStrip, hasLiveStrip } from '@/app/lib/live-sites-view';
+import { PhotoLightbox, isPhotoViewerEntry, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
 import { historyLatestYear, readHistoryItems, splitBarTitle } from '@/app/lib/history-wall-rules';
 
 type Category = {
@@ -745,11 +747,11 @@ const imageObjectPosition = (value?: string, x?: number, y?: number) => {
   return positions[value || 'center'] || positions.center;
 };
 
-type LandingSection = 'home' | 'statement' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
+type LandingSection = 'home' | 'portfolio-preview' | 'about' | 'work-method' | 'process' | 'location' | 'faq' | 'contact';
 
 // Projects and categories the server page loaded for the first HTML (without detail photos). null or missing when it
 // could not load them; the browser then loads them, as it also does to refresh them.
-export type InitialPortfolio = { projects: Project[]; categories: Category[] };
+export type InitialPortfolio = { projects: Project[]; categories: Category[]; liveSites: LiveSite[] };
 
 type WeveDesignLandingProps = {
   initialProject?: Project;
@@ -770,7 +772,6 @@ type MenuSection = 'home' | 'about' | 'history' | 'work-method' | 'faq' | 'locat
 
 const sectionPaths: Record<LandingSection, string> = {
   home: '/',
-  statement: '/introduction',
   'portfolio-preview': '/projects',
   about: '/about',
   'work-method': '/work-method',
@@ -782,7 +783,6 @@ const sectionPaths: Record<LandingSection, string> = {
 
 const sectionBreadcrumbNames: Record<LandingSection, string> = {
   home: '위브디자인',
-  statement: '위브디자인 소개',
   'portfolio-preview': '시공 사례',
   about: '회사 소개',
   'work-method': '공사 방식',
@@ -807,6 +807,8 @@ export default function WeveDesignLanding({
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [sectionNavigationReady, setSectionNavigationReady] = useState(initialSection === 'home' || initialViewMode === 'portfolio');
   const [categories, setCategories] = useState<Category[]>(initialPortfolio?.categories || []);
+  // 공사 안내문: the sites staff put on the homepage. None: no strip and no section.
+  const [liveSites, setLiveSites] = useState<LiveSite[]>(initialPortfolio?.liveSites || []);
   const [filter, setFilter] = useState('all');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'home' | 'about' | 'portfolio' | 'location' | 'contact'>('home');
@@ -1011,6 +1013,7 @@ export default function WeveDesignLanding({
         const data = (await response.json()) as {
           projects?: Project[];
           categories?: Category[];
+          liveSites?: LiveSite[];
           settings?: SiteSettings | null;
           error?: string;
         };
@@ -1019,6 +1022,7 @@ export default function WeveDesignLanding({
         setProjects(data.projects || (initialProject ? [initialProject] : []));
         setProjectsLoaded(true);
         setCategories(data.categories || []);
+        setLiveSites(data.liveSites || []);
         setSettings({ ...defaultSettings, ...(data.settings || {}) });
       } catch (error) {
         console.warn('포트폴리오 데이터를 불러오지 못했습니다.', error);
@@ -1115,8 +1119,10 @@ export default function WeveDesignLanding({
     }
     if (!sectionNavigationReady) return;
 
-    const sectionIds: LandingSection[] = ['home', 'statement', 'portfolio-preview', 'about', 'work-method', 'process', 'location', 'faq', 'contact'];
+    const sectionIds: LandingSection[] = ['home', 'portfolio-preview', 'about', 'work-method', 'process', 'location', 'faq', 'contact'];
     const updateActiveSection = () => {
+      // The address belongs to the open photo viewer: writing over its history entry would break the back button.
+      if (isPhotoViewerEntry()) return;
       const marker = window.innerHeight * 0.38;
       let id: LandingSection = 'home';
 
@@ -1125,7 +1131,7 @@ export default function WeveDesignLanding({
         if (section && section.getBoundingClientRect().top <= marker) id = sectionId;
       }
 
-        setActiveSection(id === 'portfolio-preview' ? 'portfolio' : id === 'statement' || id === 'work-method' || id === 'process' || id === 'faq' ? 'about' : (id as typeof activeSection));
+        setActiveSection(id === 'portfolio-preview' ? 'portfolio' : id === 'work-method' || id === 'process' || id === 'faq' ? 'about' : (id as typeof activeSection));
         const nextPath = sectionPaths[id];
         const nextUrl = id === 'contact' && entrySourceRef.current
           ? `${nextPath}?source=${encodeURIComponent(entrySourceRef.current)}`
@@ -1166,6 +1172,7 @@ export default function WeveDesignLanding({
     [categories, projects],
   );
 
+  const showLiveStrip = hasLiveStrip(liveSites);
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const PageHeading = selectedProject ? 'h2' : 'h1';
   const openProject = (project: Project) => {
@@ -1792,7 +1799,8 @@ export default function WeveDesignLanding({
       />
 
       <main>
-        <section id="home" className="relative min-h-screen overflow-hidden">
+        {/* With the 공사 안내문 strip the first screen is exactly the visible height, so the strip sits at its bottom edge. */}
+        <section id="home" className={`relative overflow-hidden ${showLiveStrip ? 'flex min-h-[100svh] flex-col' : 'min-h-screen'}`}>
           <div className="absolute inset-0">
             <img
               key={`${activeHero.image}-${activeHeroIndex}`}
@@ -1812,7 +1820,11 @@ export default function WeveDesignLanding({
             <div className="absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#17120d]/42 to-transparent" />
           </div>
 
-          <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-[1600px] items-center px-5 pb-14 pt-24 sm:px-8 md:px-10 md:pb-16 md:pt-28 lg:px-12 xl:px-16">
+          <div
+            className={`relative z-10 mx-auto flex w-full max-w-[1600px] items-center px-5 pt-24 sm:px-8 md:px-10 md:pt-28 lg:px-12 xl:px-16 ${
+              showLiveStrip ? 'flex-1 pb-6 md:pb-10' : 'min-h-[100svh] pb-14 md:pb-16'
+            }`}
+          >
             <div className="fade-up w-full max-w-[680px]">
               <PageHeading data-preview-target="heroTitle" className="hero-title max-w-[660px] text-[2.18rem] font-semibold leading-[1.12] tracking-[-0.01em] text-balance sm:text-[3.25rem] md:text-[4.1rem] md:leading-[1.08] lg:text-[4.55rem]">
                 {settings.heroTitle || activeHero.title}
@@ -1825,11 +1837,12 @@ export default function WeveDesignLanding({
                   <li key={service}>{service}</li>
                 ))}
               </ul>
-              <div ref={heroButtonsRef} className="mt-7 flex flex-col gap-3 sm:flex-row">
+              {/* Side by side on phones when the strip is there, so both fit on the first screen. */}
+              <div ref={heroButtonsRef} className={`mt-7 gap-3 sm:flex sm:flex-row ${showLiveStrip ? 'grid grid-cols-2' : 'flex flex-col'}`}>
                 <a
                   href="#contact"
                   data-preview-target="primaryButtonLabel"
-                  className="btn btn-primary px-5 py-3 text-sm shadow-[0_14px_34px_rgba(191,143,51,0.25)]"
+                  className="btn btn-primary px-3 py-3 text-sm shadow-[0_14px_34px_rgba(191,143,51,0.25)] sm:px-5"
                 >
                   {settings.primaryButtonLabel || defaultSettings.primaryButtonLabel}
                   <ChevronRight size={18} />
@@ -1844,7 +1857,7 @@ export default function WeveDesignLanding({
                     showPortfolio();
                   }}
                   data-preview-target="secondaryButtonLabel"
-                  className="btn btn-secondary border-white px-5 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)]"
+                  className="btn btn-secondary border-white px-3 py-3 text-sm shadow-[0_14px_34px_rgba(0,0,0,0.14)] sm:px-5"
                 >
                   {siteLabel(settings.secondaryButtonLabel, defaultSettings.secondaryButtonLabel)}
                   <ArrowUpRight size={18} />
@@ -1880,23 +1893,12 @@ export default function WeveDesignLanding({
               )}
             </div>
           </div>
+          {showLiveStrip && (
+            <LiveSitesStrip sites={liveSites} onOpen={() => document.getElementById('live-sites')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+          )}
         </section>
 
-        <section id="statement" className="scroll-mt-8 bg-white px-4 py-16 md:px-8 md:py-24">
-          <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-12">
-            <div className="aspect-[16/10] overflow-hidden rounded-[10px] bg-[#eadfcd] lg:aspect-[16/11]">
-              <img src="/hero-kitchen-bright.webp" width={1600} height={1000} alt="WEVE DESIGN 밝은 주방 인테리어" className="h-full w-full object-cover" loading="lazy" />
-            </div>
-            <div>
-              <h2 data-preview-target="statementTitle" className="max-w-5xl text-3xl font-semibold leading-tight text-[#171512] text-balance md:text-[44px]">
-                {settings.statementTitle || defaultSettings.statementTitle}
-              </h2>
-              <p data-preview-target="statementBody" className="mt-4 text-base leading-7 text-[#625d54] md:mt-7 md:text-lg md:leading-8">
-                {settings.statementBody || defaultSettings.statementBody}
-              </p>
-            </div>
-          </div>
-        </section>
+        {liveSites.length > 0 && <LiveSitesBoard sites={liveSites} phone={companyPhone} />}
 
         <section id="portfolio-preview" className="scroll-mt-8 bg-[#fffaf0] px-4 py-16 md:px-8 md:py-24">
           <div className="mx-auto max-w-7xl">
