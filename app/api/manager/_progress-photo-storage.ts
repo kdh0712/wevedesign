@@ -43,3 +43,10 @@ const chatStore = createProgressPhotoStore({ bucket: progressPhotoBucket, folder
 export const uploadChatPhoto = chatStore.upload;
 export const signChatPhotos = chatStore.sign;
 export const deleteChatPhotos = chatStore.remove;
+
+// 홈페이지 공사 안내문 photos: the same bucket, under homepage/. Visitors get them redrawn (api/live-sites/photo), never a URL.
+const liveSiteStore = createProgressPhotoStore({ bucket: progressPhotoBucket, folder: 'homepage' });
+
+export const uploadLiveSitePhoto = liveSiteStore.upload;
+export const signLiveSitePhotos = liveSiteStore.sign;
+export const deleteLiveSitePhotos = liveSiteStore.remove;

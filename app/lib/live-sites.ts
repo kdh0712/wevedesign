@@ -1,6 +1,6 @@
 // 홈페이지 공사 안내문 (첫 화면 띠 + 안내문 줄): which sites the public homepage shows as under construction, and exactly
-// what it says about them. Staff turn a site on and tick its photos in 홈페이지 관리 > 공사 안내문; everything else is
-// filled from the site and its 공정표.
+// what it says about them. Staff turn a site on and upload its photos in 홈페이지 관리 > 공사 안내문; everything else
+// is filled from the site and its 공정표.
 //
 // The homepage is public, so nothing typed freely leaves this file: the place is a 시·군·구 and a 동·읍·면 read out of the
 // address, the kind is a word from the list below, and the size is a number. A site title, a customer name, a phone number,
@@ -8,14 +8,14 @@
 // days, not even until the start (대표, 2026-12-28).
 // Pure, so Node tests load it directly. Spec: docs/superpowers/specs/2026-12-28-live-site-notices-design.md
 // (공사안내문 on the 서류 출력 tab, the paper put up for the neighbours, is app/lib/site-notice.ts.)
-import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
+import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask, type StoredProgressPhoto } from './site-progress.ts';
 import { isDateKey, scheduleTaskEnd } from './schedule-calendar.ts';
 import { NO_REGION, siteRegion } from './site-folders.ts';
 
 export type LiveSiteState = 'working' | 'upcoming' | 'done';
 
 /** group: a word of LIVE_ROOMS or LIVE_WORKS, whichever the site is sorted by, or '' when staff chose none */
-export type LiveSitePhoto = { id: string; date: string; width: number; height: number; group: string };
+export type LiveSitePhoto = { id: string; width: number; height: number; group: string };
 
 export type LiveSite = {
   key: string;
@@ -139,56 +139,51 @@ export function liveSiteProblem(site: SiteRecord): string {
 const STATE_ORDER: Record<LiveSiteState, number> = { working: 0, upcoming: 1, done: 2 };
 
 /**
- * 시공 중 first (the latest start first), then 계약 완료 (the nearest start first), then 완공 (the latest end first). Within each,
- * the sites with photos come before those without.
+ * 시공 중 first, then 계약 완료, each by its period: the earliest start first, the earliest end first when two start together.
+ * 완공 comes last, the latest end first. Sites without a start date close their group.
  */
-export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | 'endDate'> & { photos: readonly unknown[] }>(sites: readonly T[]): T[] {
+export function sortLiveSites<T extends Pick<LiveSite, 'state' | 'startDate' | 'endDate'>>(sites: readonly T[]): T[] {
   return [...sites].sort((a, b) => {
     if (a.state !== b.state) return STATE_ORDER[a.state] - STATE_ORDER[b.state];
-    if (!a.photos.length !== !b.photos.length) return a.photos.length ? -1 : 1;
-    if (a.state === 'upcoming') return (a.startDate || '9999').localeCompare(b.startDate || '9999');
-    return a.state === 'working' ? b.startDate.localeCompare(a.startDate) : b.endDate.localeCompare(a.endDate);
+    if (a.state === 'done') return b.endDate.localeCompare(a.endDate);
+    return (a.startDate || '9999').localeCompare(b.startDate || '9999') || (a.endDate || '9999').localeCompare(b.endDate || '9999');
   });
 }
 
 // ---- What staff chose, one record per site (Firestore homepageLiveSites/<siteId>) ----
 
-// A photo keeps both words, so changing groupBy and back loses nothing.
-export type LivePhotoPick = { updateId: string; photoId: string; room: string; work: string };
-export type LiveSiteChoice = { on: boolean; groupBy: LiveGroupBy; photos: LivePhotoPick[] };
+// A photo uploaded on that tab for the homepage; the 일일 보고서 photos, which only the customer sees, never come here (대표,
+// 2026-12-28). It keeps both words, so changing groupBy and back loses nothing.
+export type LiveSiteUpload = StoredProgressPhoto & { room: string; work: string };
+export type LiveSiteChoice = { on: boolean; groupBy: LiveGroupBy; photos: LiveSiteUpload[] };
 
 export const readGroupBy = (value: unknown): LiveGroupBy => (value === 'work' ? 'work' : 'room');
 const known = (words: readonly string[], value: unknown) => (words.includes(text(value)) ? text(value) : '');
 
-const PICK_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const PHOTO_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const PHOTO_PATHNAME = /^homepage\/[0-9a-f]{24}\.(jpg|png|webp)$/;
+export const isLiveSitePhotoPathname = (value: unknown): value is string => typeof value === 'string' && PHOTO_PATHNAME.test(value);
+const isPhotoEdge = (value: unknown): value is number => Number.isInteger(value) && Number(value) > 0 && Number(value) <= 20000;
 
-/** The chosen photos as saved or as sent by the manager: known shape only, each photo once, at most LIVE_SITE_MAX_PHOTOS. */
-export function readPhotoPicks(value: unknown): LivePhotoPick[] {
+/** The photos as saved or as sent by the manager: known shape only, each photo once, at most LIVE_SITE_MAX_PHOTOS. */
+export function readLiveSiteUploads(value: unknown): LiveSiteUpload[] {
   if (!Array.isArray(value)) return [];
-  const picks: LivePhotoPick[] = [];
+  const photos: LiveSiteUpload[] = [];
   for (const item of value) {
-    const updateId = text((item as LivePhotoPick | null)?.updateId);
-    const photoId = text((item as LivePhotoPick | null)?.photoId);
-    if (!PICK_ID.test(updateId) || !PICK_ID.test(photoId) || picks.some((pick) => pick.photoId === photoId)) continue;
-    picks.push({ updateId, photoId, room: known(LIVE_ROOMS, item.room), work: known(LIVE_WORKS, item.work) });
+    const { id, pathname, width, height, room, work } = (item ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !PHOTO_ID.test(id) || !isLiveSitePhotoPathname(pathname) || !isPhotoEdge(width) || !isPhotoEdge(height)) continue;
+    if (photos.some((photo) => photo.id === id || photo.pathname === pathname)) continue;
+    photos.push({ id, pathname, width, height, room: known(LIVE_ROOMS, room), work: known(LIVE_WORKS, work) });
   }
-  return picks.slice(0, LIVE_SITE_MAX_PHOTOS);
+  return photos.slice(0, LIVE_SITE_MAX_PHOTOS);
 }
 
-type PhotoRecord = { _id: string; siteId: string; reportDate: string; photos: ReadonlyArray<{ id: string; pathname: string; width: number; height: number }> };
-export type ChosenPhoto = LiveSitePhoto & { pathname: string };
+/** With its place in the private bucket: never sent to a visitor. */
+export type LiveSitePhotoFile = LiveSitePhoto & { pathname: string };
 
-/** The chosen photos that still exist in this site's own records, newest day first. pathname stays on the server. */
-export function chosenPhotos(siteId: string, { photos: picks, groupBy }: Pick<LiveSiteChoice, 'photos' | 'groupBy'>, updates: ReadonlyArray<PhotoRecord | null>): ChosenPhoto[] {
-  const groups = new Map(picks.map((pick) => [`${pick.updateId}/${pick.photoId}`, pick[groupBy]]));
-  return updates
-    .filter((update): update is PhotoRecord => update !== null && update.siteId === siteId)
-    .sort((a, b) => b.reportDate.localeCompare(a.reportDate))
-    .flatMap((update) =>
-      update.photos
-        .filter((photo) => photo.id && groups.has(`${update._id}/${photo.id}`))
-        .map((photo) => ({ id: photo.id, pathname: photo.pathname, date: update.reportDate, width: photo.width, height: photo.height, group: groups.get(`${update._id}/${photo.id}`) || '' })),
-    );
+/** The photos with the one word the site is sorted by, in the order they were uploaded. */
+export function sitePhotos({ photos, groupBy }: Pick<LiveSiteChoice, 'photos' | 'groupBy'>): LiveSitePhotoFile[] {
+  return photos.map(({ id, pathname, width, height, [groupBy]: group }) => ({ id, pathname, width, height, group }));
 }
 
 const GROUP_ORDER = [...LIVE_ROOMS, ...LIVE_WORKS];
@@ -208,7 +203,6 @@ export function photosByGroup<T extends Pick<LiveSitePhoto, 'group'>>(photos: re
 export const livePlaceText = (site: Pick<LiveSite, 'place' | 'kind'>) => [site.place, site.kind].filter(Boolean).join(' ');
 
 const monthDay = (date: string) => (isDateKey(date) ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일` : '');
-export const liveDateText = monthDay;
 
 export function livePeriodText({ startDate, endDate }: Pick<LiveSite, 'startDate' | 'endDate'>): string {
   return monthDay(startDate) && monthDay(endDate) ? `${monthDay(startDate)} ~ ${monthDay(endDate)}` : '';

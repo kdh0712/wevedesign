@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { liveDateText, livePhotoSrc, livePlaceText, photosByGroup, type LiveSite } from './live-sites';
+import { livePhotoSrc, livePlaceText, photosByGroup, type LiveSite } from './live-sites';
 import { usePhotoViewer } from './photo-lightbox';
 
 export function LiveSitePopup({ site, notice, onClosed }: { site: LiveSite; notice: ReactNode; onClosed: () => void }) {
@@ -21,7 +21,6 @@ export function LiveSitePopup({ site, notice, onClosed }: { site: LiveSite; noti
           alt: `${livePlaceText(site)} ${group.name || '현장'} 사진 ${index + 1}`,
           group: group.name,
           count: group.photos.length > 1 ? `${index + 1} / ${group.photos.length}` : '',
-          date: liveDateText(photo.date),
         })),
       ),
     };
@@ -92,21 +91,22 @@ export function LiveSitePopup({ site, notice, onClosed }: { site: LiveSite; noti
             <div className="relative aspect-square bg-[#e6e2da] md:aspect-auto md:min-h-0 md:flex-1" {...swipe}>
               <img key={photo.src} src={photo.src} alt={photo.alt} className="absolute inset-0 h-full w-full select-none object-contain" draggable={false} />
             </div>
-            <div className="flex min-h-14 items-center justify-between gap-3 pl-4 pr-2">
-              <p className="min-w-0 truncate text-base" aria-live="polite">
-                <span className="font-semibold tabular-nums">{[photo.group, photo.count].filter(Boolean).join(' ')}</span>
-                <span className="ml-3 text-[#625d54]">{photo.date}</span>
-              </p>
-              {count > 1 && (
-                <div className="flex shrink-0">
-                  {([-1, 1] as const).map((step) => (
-                    <button key={step} type="button" onClick={() => go(step)} aria-label={step < 0 ? '이전 사진' : '다음 사진'} className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-[#f4f1eb]">
-                      {step < 0 ? <ChevronLeft size={24} /> : <ChevronRight size={24} />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {(photo.group || count > 1) && (
+              <div className="flex min-h-14 items-center justify-between gap-3 pl-4 pr-2">
+                <p className="min-w-0 truncate text-base font-semibold tabular-nums" aria-live="polite">
+                  {[photo.group, photo.count].filter(Boolean).join(' ')}
+                </p>
+                {count > 1 && (
+                  <div className="flex shrink-0">
+                    {([-1, 1] as const).map((step) => (
+                      <button key={step} type="button" onClick={() => go(step)} aria-label={step < 0 ? '이전 사진' : '다음 사진'} className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-[#f4f1eb]">
+                        {step < 0 ? <ChevronLeft size={24} /> : <ChevronRight size={24} />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

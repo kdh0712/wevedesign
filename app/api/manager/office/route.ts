@@ -7,7 +7,7 @@ import { requireManager } from '../_session';
 import { dropBrowserSiteFields, stripServerOwnedSiteFields } from '../_site-fields';
 import { shouldCloseLinkOnSave } from '../_progress-link-rules';
 import { deleteProgressUpdate, isProgressStoreReady, listProgressUpdates, saveSiteProgressFields } from '../_progress-store';
-import { deleteChatPhotos, deleteProgressPhotos, deleteReceiptPhotos } from '../_progress-photo-storage';
+import { deleteChatPhotos, deleteLiveSitePhotos, deleteProgressPhotos, deleteReceiptPhotos } from '../_progress-photo-storage';
 import { deleteLiveSiteChoice } from '../_live-sites-store';
 import { deleteChatOfSite, syncChatWithSite } from '../_site-chat';
 import { deleteSiteNotesOfSite } from '../_site-notes';
@@ -625,12 +625,13 @@ export async function DELETE(request: Request) {
           await deleteSiteNotesOfSite(id);
           await deleteSiteMeasure(id);
           const receiptPathnames = await deleteReceiptsOfSite(id);
-          // Its place on the homepage (공사 안내문) and the photos ticked for it.
-          await deleteLiveSiteChoice(id);
+          // Its place on the homepage (공사 안내문) with the photos uploaded for it.
+          const livePathnames = await deleteLiveSiteChoice(id);
           await deleteChatOfSite(id, (pathnames) => after(() => deleteChatPhotos(pathnames)));
           const pathnames = updates.flatMap((update) => update.photos.map((photo) => photo.pathname));
           if (pathnames.length) after(() => deleteProgressPhotos(pathnames));
           if (receiptPathnames.length) after(() => deleteReceiptPhotos(receiptPathnames));
+          if (livePathnames.length) after(() => deleteLiveSitePhotos(livePathnames));
         }
 
         if (useFirestore) await deleteOfficeRecordFromFirestore(request, type, id);

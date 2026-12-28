@@ -332,6 +332,17 @@ test('a receipts store uploads under receipts/<24 hex>.<ext> and never deletes a
   assert.deepEqual(fake.calls.delete, [{ pathname: receiptPath, options: { ignoreNotFound: true } }]);
 });
 
+// 홈페이지 공사 안내문 (spec 2026-12-28-live-site-notices): uploaded for the homepage, apart from the customer's photos.
+test('a homepage store uploads under homepage/<24 hex>.<ext> and never deletes a progress photo', async () => {
+  const fake = fakeBucket();
+  const store = createProgressPhotoStore({ bucket: () => fake.bucket, folder: 'homepage', log: () => {} });
+  const uploaded = await store.upload(Buffer.from('jpeg bytes'), 'image/jpeg');
+  assert.match(uploaded.pathname, /^homepage\/[0-9a-f]{24}\.jpg$/);
+
+  await store.remove([uploaded.pathname, stored(1).pathname]);
+  assert.deepEqual(fake.calls.delete, [{ pathname: uploaded.pathname, options: { ignoreNotFound: true } }]);
+});
+
 test('a progress store never deletes a receipt photo', async () => {
   const fake = fakeBucket();
   const { store } = storeWith(fake);
