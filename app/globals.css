@@ -255,6 +255,37 @@ img {
   scrollbar-width: none;
 }
 
+/* The 시공 사례 row that flows by itself (app/lib/flowing-row.tsx): a hand instead of a scrollbar. */
+.flowing-row {
+  cursor: grab;
+  scrollbar-width: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.flowing-row a {
+  cursor: grab;
+  -webkit-user-drag: none;
+}
+
+.flowing-row[data-grabbed],
+.flowing-row[data-grabbed] a {
+  cursor: grabbing;
+}
+
+.live-strip-row::-webkit-scrollbar,
+.flowing-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cards leave and enter softly beside the column of the heading; on a phone the row ends at the screen itself. */
+@media (min-width: 768px) {
+  .flowing-row {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  }
+}
+
 .portfolio-scroll::-webkit-scrollbar {
   height: 8px;
 }

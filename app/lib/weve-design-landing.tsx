@@ -50,6 +50,7 @@ import {
   type ConsultationContactProblem,
 } from '@/app/lib/consultation-guard';
 import { HistoryWall } from '@/app/lib/history-wall';
+import { FlowingRow } from '@/app/lib/flowing-row';
 import type { LiveSite } from '@/app/lib/live-sites';
 import { LiveSitesBoard, LiveSitesStrip, hasLiveStrip } from '@/app/lib/live-sites-view';
 import { PhotoLightbox, isPhotoViewerEntry, pushPhotoViewerEntry, type LightboxPhoto } from '@/app/lib/photo-lightbox';
@@ -839,7 +840,6 @@ export default function WeveDesignLanding({
   const consultationAdvanceTimerRef = useRef<number | undefined>(undefined);
   // The contact step's fields, so a failed send can move focus to the first one that needs attention.
   const contactFieldRefs = useRef<Partial<Record<ConsultationContactProblem['field'], HTMLElement | null>>>({});
-  const featuredRowRef = useRef<HTMLDivElement | null>(null);
   const formOpenedAtRef = useRef(0);
   useEffect(() => {
     formOpenedAtRef.current = Date.now();
@@ -1216,12 +1216,6 @@ export default function WeveDesignLanding({
   // Shown once a send was refused, and kept up to date while the customer fixes each field.
   const contactProblems = showContactProblems ? consultationContactProblems(formData) : [];
   const contactProblem = (field: ConsultationContactProblem['field']) => contactProblems.find((problem) => problem.field === field)?.message;
-  const scrollFeaturedRow = (direction: 1 | -1) => {
-    const row = featuredRowRef.current;
-    if (!row) return;
-    const card = row.firstElementChild as HTMLElement | null;
-    row.scrollBy({ left: direction * ((card?.offsetWidth || 340) + 20), behavior: 'smooth' });
-  };
   const methodLists = [
     { title: '고객이 준비할 것', items: selectedConstructionModel.customerRole.slice(0, 3) },
     { title: '좋은 점', items: selectedConstructionModel.pros.slice(0, 3) },
@@ -1916,46 +1910,27 @@ export default function WeveDesignLanding({
               </button>
             </div>
 
-            {/* A row the visitor moves (swipe, scroll or the arrows), never by itself: cards stay still to read and tap. */}
-            <div
-              ref={featuredRowRef}
-              className="portfolio-scroll -mx-4 flex snap-x snap-mandatory items-stretch gap-5 overflow-x-auto scroll-px-4 px-4 pb-5 md:-mx-8 md:scroll-px-8 md:px-8"
-              aria-busy={featuredListState === 'loading' || undefined}
-            >
-              {featuredProjects.map((project) => (
-                <div key={project.id} className="w-[78vw] max-w-[320px] shrink-0 snap-start sm:w-[340px] sm:max-w-none lg:w-[390px]">
-                  <ProjectCard project={project} onClick={() => openProject(project)} />
-                </div>
-              ))}
-              {featuredListState === 'loading' &&
-                Array.from({ length: 3 }, (_, index) => (
+            {featuredProjects.length > 0 && (
+              <FlowingRow
+                items={featuredProjects}
+                itemKey={(project) => project.id}
+                renderItem={(project, copy) => <ProjectCard project={project} copy={copy} onClick={() => openProject(project)} />}
+                itemClassName="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]"
+                name="시공 사례"
+                held={Boolean(selectedProject)}
+              />
+            )}
+            {featuredListState === 'loading' && (
+              <div className="-mx-4 flex items-stretch gap-5 overflow-hidden px-4 pb-5 md:-mx-8 md:px-8" aria-busy="true">
+                {Array.from({ length: 3 }, (_, index) => (
                   <div key={index} className="w-[78vw] max-w-[320px] shrink-0 sm:w-[340px] sm:max-w-none lg:w-[390px]">
                     <ProjectCardSkeleton />
                   </div>
                 ))}
-            </div>
+              </div>
+            )}
             {featuredListState === 'empty' && (
               <div className="rounded-[10px] border border-dashed border-[#cfc6b8] bg-white p-10 text-[#625d54]">준비 중인 시공 사례가 없습니다.</div>
-            )}
-            {featuredProjects.length > 1 && (
-              <div className="mt-3 hidden justify-end gap-2 md:flex">
-                <button
-                  type="button"
-                  onClick={() => scrollFeaturedRow(-1)}
-                  aria-label="이전 시공 사례"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8d1c5] bg-white text-[#171512] transition hover:border-[#171512]"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollFeaturedRow(1)}
-                  aria-label="다음 시공 사례"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8d1c5] bg-white text-[#171512] transition hover:border-[#171512]"
-                >
-                  <ChevronRight size={20} />
-                </button>
-              </div>
             )}
           </div>
         </section>
@@ -3468,7 +3443,8 @@ function ProjectCardSkeleton() {
   );
 }
 
-function ProjectCard({ project, onClick }: { project: Project; onClick: () => void }) {
+// copy: a repeat of the card in the flowing row, which the Tab key passes over.
+function ProjectCard({ project, copy = false, onClick }: { project: Project; copy?: boolean; onClick: () => void }) {
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -3479,6 +3455,7 @@ function ProjectCard({ project, onClick }: { project: Project; onClick: () => vo
     <a
       href={projectPath(project)}
       onClick={handleClick}
+      tabIndex={copy ? -1 : undefined}
       className="project-card-3d group flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-white text-left transition-shadow"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-[#ded7cc]">
