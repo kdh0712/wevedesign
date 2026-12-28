@@ -4,8 +4,8 @@
 //
 // The homepage is public, so nothing typed freely leaves this file: the place is a 시·군·구 and a 동·읍·면 read out of the
 // address, the kind is a word from the list below, and the size is a number. A site title, a customer name, a phone number,
-// an apartment name or a 동·호수 can therefore never appear. Nor does it say how the work is going: no 공정, no day count
-// (대표, 2026-12-28).
+// an apartment name or a 동·호수 can therefore never appear. Nor does it say how the work is going: no 공정, no count of
+// days, not even until the start (대표, 2026-12-28).
 // Pure, so Node tests load it directly. Spec: docs/superpowers/specs/2026-12-28-live-site-notices-design.md
 // (공사안내문 on the 서류 출력 tab, the paper put up for the neighbours, is app/lib/site-notice.ts.)
 import { parseHolidays, pickScheduleEstimate, summarizeSchedule, type ProgressScheduleTask } from './site-progress.ts';
@@ -187,11 +187,6 @@ export const liveDateText = monthDay;
 
 export function livePeriodText({ startDate, endDate }: Pick<LiveSite, 'startDate' | 'endDate'>): string {
   return monthDay(startDate) && monthDay(endDate) ? `${monthDay(startDate)} ~ ${monthDay(endDate)}` : '';
-}
-
-export function liveStartText(site: Pick<LiveSite, 'startsInDays'>): string {
-  if (site.startsInDays === null) return '';
-  return site.startsInDays === 1 ? '내일' : `${site.startsInDays}일 뒤`;
 }
 
 export function countLiveSites(sites: ReadonlyArray<Pick<LiveSite, 'state'>>) {

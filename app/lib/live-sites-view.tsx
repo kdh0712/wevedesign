@@ -12,7 +12,6 @@ import {
   livePeriodText,
   livePhotoSrc,
   livePlaceText,
-  liveStartText,
   upcomingStartText,
   type LiveSite,
   type LiveSiteState,
@@ -25,18 +24,8 @@ const STRIP_SITES = 3;
 /** The strip says what is going on or about to; 완공 alone gives it nothing to say. */
 export const hasLiveStrip = (sites: readonly LiveSite[]) => sites.some((site) => site.state !== 'done');
 
-/** The line under the place: '아파트, 26평', and for a site not started yet when it starts. */
-function StripDetails({ site }: { site: LiveSite }) {
-  const start = site.state === 'upcoming' && (site.startsInDays === null ? '곧 시작합니다' : `${liveStartText(site)} 시작`);
-  const details = [site.kind, site.size].filter(Boolean).join(', ');
-  return (
-    <>
-      {details || (!start && '공사 중')}
-      {details && start && ', '}
-      {start && <span className="font-semibold text-[#f1c76a]">{start}</span>}
-    </>
-  );
-}
+/** The line under the place: '아파트, 26평' */
+const stripLine = (site: LiveSite) => [site.kind, site.size].filter(Boolean).join(', ') || (site.state === 'working' ? '공사 중' : '공사 예정');
 
 export function LiveSitesStrip({ sites, onOpen }: { sites: readonly LiveSite[]; onOpen: () => void }) {
   const { working, upcoming } = countLiveSites(sites);
@@ -63,9 +52,7 @@ export function LiveSitesStrip({ sites, onOpen }: { sites: readonly LiveSite[]; 
           {shown.map((site) => (
             <span key={site.key} className="w-[212px] shrink-0 rounded-md bg-white/10 px-3.5 py-2.5 md:w-auto md:flex-1">
               <span className="block truncate text-[15px] font-semibold leading-6">{site.place}</span>
-              <span className="block truncate text-sm leading-5 text-white/85">
-                <StripDetails site={site} />
-              </span>
+              <span className="block truncate text-sm leading-5 text-white/85">{stripLine(site)}</span>
             </span>
           ))}
         </span>
@@ -87,9 +74,7 @@ export function LiveSitesStrip({ sites, onOpen }: { sites: readonly LiveSite[]; 
             <span className="block truncate text-[17px] font-semibold leading-7 group-hover:underline group-hover:underline-offset-4">
               {site.place}
             </span>
-            <span className="block text-[15px] leading-6 text-white/85">
-              <StripDetails site={site} />
-            </span>
+            <span className="block text-[15px] leading-6 text-white/85">{stripLine(site)}</span>
           </span>
         ))}
         {working > 0 && upcoming > 0 && (
@@ -130,12 +115,11 @@ function Stamp({ state }: { state: LiveSiteState }) {
 /** One notice. In the manager's preview there is no onOpenPhotos, and the photo button is only drawn. */
 export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; phone: string; onOpenPhotos?: (opener: HTMLElement) => void }) {
   const photosText = site.photos.length > 0 && `현장 사진 ${site.photos.length}장 보기`;
-  const photosLook = 'btn btn-secondary mt-5 min-h-[48px] w-full px-4';
+  const photosLook = 'btn btn-secondary min-h-[48px] w-full px-4';
   const rows = [
     ['장소', livePlaceText(site)],
     ['크기', site.size],
     ['기간', livePeriodText(site)],
-    ['시작', liveStartText(site)],
   ].filter(([, value]) => value);
   return (
     <article className="flex h-full flex-col bg-white px-5 pb-5 pt-5 text-[#171512] shadow-[0_8px_22px_rgba(40,34,24,0.16)] md:px-6 md:pb-6">
@@ -148,8 +132,17 @@ export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; ph
           </div>
         ))}
       </dl>
-      <div className="mt-auto pt-4">
-        <div className="relative flex min-h-[84px] items-center text-[15px] font-semibold leading-6">
+      {/* Pushed to the foot, so buttons and stamps stand level in the row whatever a notice leaves out. */}
+      <div className="mt-auto pt-5">
+        {photosText &&
+          (onOpenPhotos ? (
+            <button type="button" onClick={(event) => onOpenPhotos(event.currentTarget)} aria-label={`${livePlaceText(site)} ${photosText}`} className={photosLook}>
+              <span className="text-base font-semibold">{photosText}</span>
+            </button>
+          ) : (
+            <span className={photosLook}>{photosText}</span>
+          ))}
+        <div className={`relative flex min-h-[84px] items-center text-[15px] font-semibold leading-6 ${photosText ? 'mt-4' : ''}`}>
           <p>
             {COMPANY_NAME}
             <br />
@@ -158,14 +151,6 @@ export function LiveSiteCard({ site, phone, onOpenPhotos }: { site: LiveSite; ph
           <Stamp state={site.state} />
         </div>
       </div>
-      {photosText &&
-        (onOpenPhotos ? (
-          <button type="button" onClick={(event) => onOpenPhotos(event.currentTarget)} aria-label={`${livePlaceText(site)} ${photosText}`} className={photosLook}>
-            <span className="text-base font-semibold">{photosText}</span>
-          </button>
-        ) : (
-          <span className={photosLook}>{photosText}</span>
-        ))}
     </article>
   );
 }

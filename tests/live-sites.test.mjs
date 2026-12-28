@@ -8,7 +8,6 @@ import {
   livePeriodText,
   livePlaceText,
   liveSiteProblem,
-  liveStartText,
   publicKind,
   publicPlace,
   publicSize,
@@ -98,8 +97,6 @@ test('계약 현장은 시작까지 남은 날을 센다', () => {
   const upcoming = buildLiveSite(site({ status: '계약' }), estimates, '2026-12-28');
   assert.equal(upcoming.state, 'upcoming');
   assert.equal(upcoming.startsInDays, 14);
-  assert.equal(liveStartText(upcoming), '14일 뒤');
-  assert.equal(liveStartText({ startsInDays: 1 }), '내일');
   assert.equal(buildLiveSite(site({ status: '계약' }), estimates, '2027-01-11').startsInDays, null);
   assert.equal(buildLiveSite(site({ status: '계약' }), [], '2026-12-28').startsInDays, null);
 });
