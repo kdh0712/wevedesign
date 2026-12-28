@@ -519,7 +519,7 @@ export default {
             path: '/manager-weve-7519/estimate',
             ready: { text: '견적 작업할 현장을 골라 주세요', closest: 'h2' },
             marks: [
-              { n: 1, target: { selector: 'main ul > li' }, box: true },
+              { n: 1, target: { selector: 'main ul > li', nth: 0 }, box: true },
               { n: 2, target: { selector: 'input[aria-label="견적 현장 찾기"]', closest: 'label' }, box: true },
               { n: 3, target: { text: '요약', nth: 0 } },
               { n: 4, target: '새 현장 등록', place: 'tr' },
