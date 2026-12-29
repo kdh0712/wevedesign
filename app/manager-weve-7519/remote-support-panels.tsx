@@ -190,6 +190,13 @@ export function RemoteHelpedPanel() {
     else setProblem(answer.error);
   };
 
+  // RustDesk starts with the request: when it is off, this PC cannot be reached and the 총괄 관리자 only sees 'offline'.
+  const ask = () => {
+    if (sending.current) return;
+    window.open(RUSTDESK_OPEN_URL, REMOTE_SUPPORT_FRAME);
+    void send('ask');
+  };
+
   const savePc = (event: FormEvent) => {
     event.preventDefault();
     const parsed = parsePcNumber(typed);
@@ -276,7 +283,7 @@ export function RemoteHelpedPanel() {
         {problem && <Problem>{problem}</Problem>}
         <Warning>대표님과 통화 중이 아니라면 [수락]을 누르지 마세요.</Warning>
         <Small>
-          창이 안 뜨면{' '}
+          RustDesk 창 아래쪽에 <b>[준비 완료]</b>가 보여야 연결돼요. 창이 안 뜨면{' '}
           <a href={RUSTDESK_OPEN_URL} target={REMOTE_SUPPORT_FRAME} className={linkStyle}>
             RustDesk 켜기
           </a>
@@ -301,13 +308,16 @@ export function RemoteHelpedPanel() {
       <button
         type="button"
         disabled={busy}
-        onClick={() => void send('ask')}
+        onClick={ask}
         className="rounded-md bg-[#f1c76a] px-4 py-3 text-base font-semibold hover:bg-[#ebbd57] disabled:opacity-60"
       >
         {busy ? '보내는 중' : problem ? '다시 보내기' : '원격 요청하기'}
       </button>
       <Small>
-        누르면 대표님의 [원격 지원]에 바로 보여요. 이 PC 번호 {formatPcNumber(pc)} ·{' '}
+        누르면 RustDesk가 켜지고, 대표님의 [원격 지원]에 바로 보여요. 브라우저가 RustDesk를 열지 물으면 허락해 주세요.
+      </Small>
+      <Small>
+        이 PC 번호 {formatPcNumber(pc)} ·{' '}
         <button type="button" onClick={() => type(true)} className={linkStyle}>
           바꾸기
         </button>
@@ -363,7 +373,7 @@ export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }
             아직 들어온 요청이 없어요. 직원에게 <b>[원격 지원] → [원격 요청하기]</b>를 눌러 달라고 해 주세요. 누르면 여기에 바로 보여요.
           </p>
           <Small>
-            이 PC에도 RustDesk가 있어야 해요. 없으면 <InstallLink />
+            이 PC에서 처음이면 RustDesk를 설치하고(<InstallLink />), RustDesk의 <b>설정 → 계정 → 로그인</b>을 눌러 주세요. 한 번만 하면 돼요.
           </Small>
           <Small>
             이 PC가 도움받아야 하나요?{' '}

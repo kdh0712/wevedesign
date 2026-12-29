@@ -46,12 +46,13 @@ export const agoText = (minutes: number) => (minutes < 1 ? '방금 요청' : `${
 
 export const sentFromText = (from: RemoteRequestFrom) => (from === 'estimate' ? '견적 화면에서 보냄' : '관리 화면에서 보냄');
 
-// '연결이 안 되나요?': what the 총괄 관리자 sees (RustDesk's own Korean words) and what to do about it.
+// '연결이 안 되나요?': what the 총괄 관리자 sees (RustDesk's own words, ' · ' between two ways of saying it) and what to do about
+// it. The public server's messages are English whatever the program's language.
 export const REMOTE_FAILURES: ReadonlyArray<{ shows: string; fix: string }> = [
   { shows: '아무것도 안 열림', fix: '이 PC에 RustDesk가 있는지 확인해 주세요.' },
-  { shows: '오프라인입니다', fix: '직원에게 PC 번호가 맞는지 묻고, [RustDesk 켜기]를 눌러 달라고 해 주세요.' },
+  { shows: 'connection is not allowed · 로그인하라고 나옴', fix: '이 PC의 RustDesk에서 설정 → 계정 → 로그인을 눌러 주세요. Google 계정으로 하고, 처음 한 번만 하면 돼요. 로그인 화면이 안 열리면 그때만 휴대폰 핫스팟으로 바꿔서 해 보세요.' },
+  { shows: 'target device is offline · 오프라인입니다', fix: '직원의 RustDesk 창 아래쪽에 [준비 완료]가 보이는지, PC 번호가 맞는지 물어봐 주세요. 안 보이면 [RustDesk 켜기]를 눌러 달라고 해 주세요.' },
   { shows: 'ID가 존재하지 않습니다', fix: '직원이 [요청 취소] → [바꾸기]로 PC 번호를 다시 넣어야 해요.' },
-  { shows: '로그인하라고 나옴', fix: '이 PC의 RustDesk에서 설정 → 계정으로 가서 로그인해 주세요.' },
   { shows: '계속 기다리는 중', fix: '직원 화면에서 [수락] 창을 찾아 달라고 해 주세요. 다른 창 뒤에 있을 수 있어요.' },
   { shows: '피어가 수동으로 닫았습니다', fix: '직원이 거부했거나 창을 닫았어요. [다시 연결하기]를 눌러 주세요.' },
   { shows: '비밀번호를 물음', fix: '두 PC의 RustDesk를 새 버전으로 업데이트해 주세요.' },
