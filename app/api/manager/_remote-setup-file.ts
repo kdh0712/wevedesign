@@ -43,7 +43,8 @@ export function toCp949(text: string): Uint8Array {
 }
 
 // No parentheses around several lines and no quotes inside quotes: the command window reads both in surprising ways.
-// It leaves the folder it was opened in first, because the window would run a curl.exe lying there. CONF is what RustDesk's
+// It leaves the folder it was opened in first, because the window would run a curl.exe lying there, and looks for programs only
+// where Windows keeps its own: other tools bring a different 'find'. CONF is what RustDesk's
 // service reads; until the service answers, RustDesk writes to and reads from the signed-in user's own settings instead, so its
 // own word is taken only when that file never appears. The number is read ten seconds later: our server may give out a new one.
 // The elevated copy is started through cmd with doubled quotes, because 'WEVE (1).bat' does not start as administrator otherwise.
@@ -53,6 +54,7 @@ chcp 949 >nul
 title WEVE 원격 지원 준비
 set "SELF=%~f0"
 set "WORK="
+set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0"
 cd /d "%SystemRoot%\System32"
 fltmc >nul 2>&1
 if not errorlevel 1 goto admin

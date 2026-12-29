@@ -62,10 +62,11 @@ test('the file installs, sets and reports, in that order, with Windows line ends
 });
 
 // It runs as administrator: a folder named by someone's own WORK variable, or a curl.exe lying in Downloads, must never be used.
-test('before anything else the file forgets an inherited work folder and leaves the folder it was opened in', () => {
+// And with Git's tools first in the PATH, 'find' is another program altogether (found in a rehearsal, 2026-12-29).
+test('before anything else the file forgets an inherited work folder, leaves the folder it was opened in and uses only Windows tools', () => {
   const lines = new TextDecoder('euc-kr').decode(buildSetupFile({ settings, origin, token: 'abc.def' })).split('\r\n');
   const first = lines.findIndex((line) => /goto|fltmc|powershell|curl|find|sc |ping/.test(line));
-  for (const needed of ['set "WORK="', 'cd /d "%SystemRoot%\\System32"']) {
+  for (const needed of ['set "WORK="', 'set "PATH=%SystemRoot%\\System32;%SystemRoot%;%SystemRoot%\\System32\\Wbem;%SystemRoot%\\System32\\WindowsPowerShell\\v1.0"', 'cd /d "%SystemRoot%\\System32"']) {
     const at = lines.indexOf(needed);
     assert.ok(at > 0 && at < first, needed);
   }
