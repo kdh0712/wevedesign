@@ -36,7 +36,8 @@ const adminOnly = () => refuse(403, '총괄 관리자만 사용할 수 있습니
 const gone = () => refuse(404, '직원이 요청을 취소했거나 10분이 지났어요. 다시 요청해 달라고 해 주세요.');
 
 // The account id with only safe characters, two different ids never becoming the same one.
-const requestId = (userId: string, pc: string) => `${userId.replace(/[^A-Za-z0-9-]/g, (char) => `_${char.codePointAt(0)!.toString(16)}_`)}.${pc}`;
+export const accountDocumentId = (userId: string) => userId.replace(/[^A-Za-z0-9-]/g, (char) => `_${char.codePointAt(0)!.toString(16)}_`);
+const requestId = (userId: string, pc: string) => `${accountDocumentId(userId)}.${pc}`;
 
 // A stored document as a request, or null when anything in it is not what this code writes.
 export function toRemoteRequest(record: Record<string, unknown>): RemoteRequest | null {

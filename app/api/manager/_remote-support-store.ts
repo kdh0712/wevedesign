@@ -2,9 +2,17 @@
 // list clears the old ones away. This collection is not tracked by the office change markers.
 import { FirestoreConflictError } from './_firestore-rest';
 import { deleteFirestoreDocument, getFirestoreDocument, getFirestoreDocumentWithVersion, listFirestoreCollection, patchFirestoreFields } from './firestore';
-import { toRemoteRequest, type RemoteRequestStore } from './_remote-support-core';
+import { accountDocumentId, toRemoteRequest, type RemoteRequestStore } from './_remote-support-core';
+import type { RemoteSetupDone, RemoteSetupStore } from './_remote-setup-core';
 
 const COLLECTION = 'managerRemoteRequests';
+const SETUP_COLLECTION = 'managerRemoteSetups';
+
+// The last PC number a setup file reported, one document per account.
+export const remoteSetupStore: RemoteSetupStore = {
+  get: (userId) => getFirestoreDocument<RemoteSetupDone>(SETUP_COLLECTION, accountDocumentId(userId)),
+  put: async (done) => void (await patchFirestoreFields(SETUP_COLLECTION, accountDocumentId(done.userId), { ...done })),
+};
 
 export const remoteRequestStore: RemoteRequestStore = {
   list: async () => (await listFirestoreCollection<Record<string, unknown>>(COLLECTION)).flatMap((record) => toRemoteRequest(record) ?? []),

@@ -78,19 +78,25 @@ test('every failure RustDesk can show has a way out, in the words it shows', () 
   assert.match(REMOTE_FAILURES.find((failure) => /오프라인/.test(failure.shows)).fix, /PC 번호가 맞는지/);
 });
 
+const rowFor = (message) => {
+  const rows = REMOTE_FAILURES.filter((failure) => failure.shows.split(' · ').some((words) => message.includes(words)));
+  assert.equal(rows.length, 1, message);
+  return rows[0];
+};
+
 // RustDesk's public server answers in English whatever the program's language (the first real trial, 2026-12-29).
 test('what the public server said in the first real trial is on the list, each once, with its way out', () => {
-  const rowFor = (message) => {
-    const rows = REMOTE_FAILURES.filter((failure) => failure.shows.split(' · ').some((words) => message.includes(words)));
-    assert.equal(rows.length, 1, message);
-    return rows[0];
-  };
   const offline = rowFor('Failed to connect: the target device is offline or does not exist.: 나중에 시도해 주세요');
   assert.match(offline.fix, /준비 완료/);
   assert.match(offline.fix, /PC 번호가 맞는지/);
   const login = rowFor('The connection is not allowed.\n\nDue to ongoing scamming and botnet abuse, this public server currently requires users to log in before connecting.');
-  assert.match(login.fix, /설정 → 계정 → 로그인/);
-  assert.match(login.fix, /Google/);
-  // Some networks block RustDesk's site, so its login page never opens there (the 대표's own, the same day).
-  assert.match(login.fix, /로그인 화면이 안 열리면.*핫스팟/);
+  // Only the public server asks for a login: this PC has not been pointed at our own server yet.
+  assert.match(login.fix, /설치 파일/);
+  assert.match(login.fix, /로그인은 하지 않아도/);
+});
+
+test('what our own server refuses is on the list too, and names the PC the setup file has to run on', () => {
+  assert.match(rowFor('ID가 존재하지 않습니다').fix, /직원 PC에서 설치 파일/);
+  assert.match(rowFor('키가 일치하지 않습니다').fix, /이 PC에서 설치 파일/);
+  assert.match(rowFor('원격 데스크탑이 오프라인입니다').fix, /준비 완료/);
 });
