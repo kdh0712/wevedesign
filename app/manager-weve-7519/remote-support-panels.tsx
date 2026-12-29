@@ -6,6 +6,7 @@ import { MANAGER_SESSION_STORAGE_KEY, parseStoredSession } from '../lib/manager-
 import {
   REMOTE_FAILURES,
   REMOTE_REQUEST_MINUTES,
+  REMOTE_SETUP_MINUTES,
   RUSTDESK_DOWNLOAD_URL,
   RUSTDESK_OPEN_URL,
   agoText,
@@ -23,6 +24,7 @@ import {
 
 export const REMOTE_SUPPORT_FRAME = 'remote-support-opener';
 const PC_STORAGE_KEY = 'weve-remote-pc';
+const SETUP_STORAGE_KEY = 'weve-remote-setup';
 const API = '/api/manager/remote-support';
 
 type Answer<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -85,6 +87,101 @@ const readPc = () => {
   }
 };
 
+const keepPc = (pc: string) => {
+  try {
+    window.localStorage.setItem(PC_STORAGE_KEY, pc);
+  } catch {
+    // Not kept on this PC; it still works until the panel closes.
+  }
+};
+
+// The setup file this browser downloaded and has not heard from yet. Kept, so the number still arrives after a reload.
+const readPendingSetup = () => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(SETUP_STORAGE_KEY) ?? 'null') as { id?: unknown; at?: unknown } | null;
+    // As long as the server keeps the answer: the file may report in its last minute, with this panel closed.
+    const fresh = typeof stored?.at === 'number' && Date.now() - stored.at < 2 * REMOTE_SETUP_MINUTES * 60_000;
+    return fresh && typeof stored?.id === 'string' ? stored.id : '';
+  } catch {
+    return '';
+  }
+};
+const keepPendingSetup = (id: string) => {
+  try {
+    if (id) window.localStorage.setItem(SETUP_STORAGE_KEY, JSON.stringify({ id, at: Date.now() }));
+    else window.localStorage.removeItem(SETUP_STORAGE_KEY);
+  } catch {
+    // Not kept; the panel waits for the number as long as it stays open.
+  }
+};
+
+function saveFile(name: string, base64: string) {
+  const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+  const address = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  const link = document.createElement('a');
+  link.href = address;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(address), 60_000);
+}
+
+// The setup file: downloads it, then waits until it has run on this PC and reported the PC's number.
+function useSetupFile(onReady: (pc: string) => void) {
+  const [pending, setPending] = useState(readPendingSetup);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [problem, setProblem] = useState('');
+  const latest = useRef({ pending, onReady });
+  latest.current = { pending, onReady };
+
+  const wait = (id: string) => {
+    keepPendingSetup(id);
+    setPending(id);
+  };
+
+  const check = useCallback(async () => {
+    const answer = await call<{ pc: string | null }>(`${API}?setup=${pending}`);
+    // A failed look is not worth a message: the file's own window says what went wrong on this PC.
+    if (!answer.ok || !answer.data.pc || latest.current.pending !== pending) return;
+    keepPc(answer.data.pc);
+    keepPendingSetup('');
+    setPending('');
+    latest.current.onReady(answer.data.pc);
+  }, [pending]);
+  usePolling(check, Boolean(pending));
+
+  const request = async () => {
+    setBusy(true);
+    setProblem('');
+    setCopied(false);
+    const answer = await call<{ id: string; name: string; file: string; settings: string }>(API, { action: 'setup', id: pending });
+    setBusy(false);
+    if (answer.ok) return answer.data;
+    setProblem(answer.error);
+    return null;
+  };
+
+  const download = async () => {
+    const setup = await request();
+    if (!setup) return;
+    saveFile(setup.name, setup.file);
+    wait(setup.id);
+  };
+
+  const copySettings = async () => {
+    const setup = await request();
+    if (!setup) return;
+    try {
+      await navigator.clipboard.writeText(setup.settings);
+      setCopied(true);
+    } catch {
+      setProblem('복사하지 못했어요. 한 번 더 눌러 주세요.');
+    }
+  };
+
+  return { waiting: Boolean(pending), busy, copied, problem, download, copySettings, forget: () => wait(''), clearProblem: () => setProblem('') };
+}
+
 // says is read out by a screen reader when it changes. When what is shown changes (view) and the pressed button went away
 // with it, the keyboard goes on from the title instead of the top of the page.
 function Frame({ side, view, says, children }: { side: string; view: string; says: string; children: ReactNode }) {
@@ -136,10 +233,35 @@ const Warning = ({ children }: { children: ReactNode }) => (
 const Small = ({ children }: { children: ReactNode }) => <p className="break-keep text-xs leading-5 text-[#4d5d66]">{children}</p>;
 
 const linkStyle = 'font-semibold text-[#1d6d7b] underline underline-offset-2';
-const InstallLink = () => (
-  <a href={RUSTDESK_DOWNLOAD_URL} target="_blank" rel="noreferrer" className={linkStyle}>
-    설치 파일 받기
-  </a>
+const Ready = () => (
+  <p className="flex items-center gap-2 break-keep rounded-md bg-[#e4f4ea] px-3 py-2 text-sm font-semibold leading-6 text-[#1f7a45]">
+    <Check size={16} strokeWidth={3} aria-hidden="true" />
+    <span>이 PC의 준비가 끝났어요.</span>
+  </p>
+);
+
+type SetupFile = ReturnType<typeof useSetupFile>;
+
+// What the setup file does, by hand: for a PC where an antivirus or the browser does not let the file through.
+const ByHandSteps = ({ setup }: { setup: SetupFile }) => (
+  <>
+    <Step number={1}>
+      RustDesk를 설치해요.{' '}
+      <a href={RUSTDESK_DOWNLOAD_URL} target="_blank" rel="noreferrer" className={linkStyle}>
+        RustDesk 받기
+      </a>
+      <br />
+      받은 파일을 열고 왼쪽의 <b>[설치하기]</b>를 눌러요.
+    </Step>
+    <Step number={2} done={setup.copied}>
+      우리 회사 설정을 넣어요.{' '}
+      <button type="button" disabled={setup.busy} onClick={() => void setup.copySettings()} className={linkStyle}>
+        {setup.copied ? '복사했어요' : '설정 복사하기'}
+      </button>
+      <br />
+      RustDesk의 <b>설정 → 네트워크 → ID/릴레이 서버</b>를 열어 위쪽의 붙여넣기 아이콘과 <b>[확인]</b>을 눌러요.
+    </Step>
+  </>
 );
 
 // The staff side: once per PC its RustDesk number, then one button.
@@ -151,11 +273,24 @@ export function RemoteHelpedPanel() {
   const [problem, setProblem] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [byHand, setByHand] = useState(false);
+  const [ready, setReady] = useState(false);
   // Counts what the person pressed: an answer to a question asked before that no longer counts.
   const actions = useRef(0);
   const sending = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const setup = useSetupFile((number) => {
+    // A request sent with the number from before would stay on the 총괄 관리자's list, out of reach from here.
+    if (stateRef.current && number !== pc) {
+      void call(API, { action: 'cancel', pc });
+      setState(null);
+    }
+    setPc(number);
+    type(false, number);
+    setReady(true);
+  });
 
   const check = useCallback(async () => {
     // While a press is on its way the server may still answer with the state from before it.
@@ -190,15 +325,20 @@ export function RemoteHelpedPanel() {
     else setProblem(answer.error);
   };
 
+  // RustDesk starts with the request: when it is off, this PC cannot be reached and the 총괄 관리자 only sees 'offline'.
+  const ask = () => {
+    if (sending.current) return;
+    setReady(false);
+    window.open(RUSTDESK_OPEN_URL, REMOTE_SUPPORT_FRAME);
+    void send('ask');
+  };
+
   const savePc = (event: FormEvent) => {
     event.preventDefault();
     const parsed = parsePcNumber(typed);
     if (!parsed.ok) return setProblem(parsed.error);
-    try {
-      window.localStorage.setItem(PC_STORAGE_KEY, parsed.pc);
-    } catch {
-      // Not kept on this PC; it still works until the panel closes.
-    }
+    keepPc(parsed.pc);
+    setup.forget();
     setPc(parsed.pc);
     type(false, parsed.pc);
   };
@@ -207,24 +347,64 @@ export function RemoteHelpedPanel() {
   const type = (on: boolean, number = pc) => {
     actions.current += 1;
     setProblem('');
+    setup.clearProblem();
     setNotice('');
     setTyped(formatPcNumber(number));
     setTyping(on);
+    setByHand(false);
+    setReady(false);
   };
+
+  if (typing && !pc && !byHand) {
+    return (
+      <Frame side="처음 한 번만" view="setup" says={setup.waiting ? '설치 파일을 받았어요. 받은 파일을 더블클릭해 주세요.' : ''}>
+        <button
+          type="button"
+          disabled={setup.busy}
+          onClick={() => void setup.download()}
+          className={`rounded-md px-4 py-3 text-base font-semibold disabled:opacity-60 ${setup.waiting ? 'border border-[#d5dde2] bg-white hover:bg-[#f7fafb]' : 'bg-[#f1c76a] hover:bg-[#ebbd57]'}`}
+        >
+          {setup.busy ? '준비하는 중' : setup.waiting ? '설치 파일 다시 받기' : '설치 파일 받기'}
+        </button>
+        {setup.problem && <Problem>{setup.problem}</Problem>}
+        <ol className="grid gap-2.5">
+          <Step number={1}>
+            받은 파일을 <b>더블클릭</b>해요.
+            <br />
+            <span className="text-xs text-[#4d5d66]">
+              파란 &lsquo;Windows의 PC 보호&rsquo; 창이 뜨면 <b>추가 정보 → 실행</b>
+            </span>
+          </Step>
+          <Step number={2}>
+            변경을 허용할지 물으면 <b>[예]</b>를 눌러요.
+          </Step>
+          <Step number={3}>1~2분 기다리면 이 화면이 저절로 바뀌어요.</Step>
+        </ol>
+        <Small>
+          설치, 회사 설정, PC 번호 등록까지 저절로 돼요. 안 되면{' '}
+          <button type="button" onClick={() => setByHand(true)} className={linkStyle}>
+            직접 하기
+          </button>
+        </Small>
+      </Frame>
+    );
+  }
 
   if (typing) {
     return (
-      <Frame side={pc ? 'PC 번호 바꾸기' : '처음 한 번만'} view="number" says="">
-        <ol className="grid gap-2.5">
-          <Step number={1}>
-            RustDesk를 설치해요. <InstallLink />
-            <br />
-            받은 파일을 열고 왼쪽의 <b>[설치하기]</b>를 눌러요.
-          </Step>
-          <Step number={2}>
+      <Frame side={pc ? 'PC 번호 바꾸기' : '직접 하기'} view="number" says={setup.copied ? '설정을 복사했어요.' : ''}>
+        {pc ? (
+          <p className="break-keep text-sm leading-6">
             RustDesk를 열면 왼쪽 위에 보이는 <b>내 PC 번호(ID)</b>를 넣어요.
-          </Step>
-        </ol>
+          </p>
+        ) : (
+          <ol className="grid gap-2.5">
+            <ByHandSteps setup={setup} />
+            <Step number={3}>
+              RustDesk를 열면 왼쪽 위에 보이는 <b>내 PC 번호(ID)</b>를 넣어요.
+            </Step>
+          </ol>
+        )}
         <form onSubmit={savePc} className="flex gap-2">
           <input
             value={typed}
@@ -244,8 +424,23 @@ export function RemoteHelpedPanel() {
             </button>
           )}
         </form>
-        {problem && <Problem>{problem}</Problem>}
-        <Small>이 PC에서 한 번만 넣으면 다음부터는 묻지 않아요.</Small>
+        {(problem || setup.problem) && <Problem>{problem || setup.problem}</Problem>}
+        {pc ? (
+          <Small>
+            연결이 안 되면{' '}
+            <button type="button" disabled={setup.busy} onClick={() => void setup.download()} className={linkStyle}>
+              설치 파일
+            </button>
+            을 받아 더블클릭해 주세요. {setup.waiting ? '끝나면 이 화면이 저절로 바뀌어요.' : '회사 설정과 PC 번호를 다시 맞춰 줘요.'}
+          </Small>
+        ) : (
+          <Small>
+            이 PC에서 한 번만 하면 다음부터는 묻지 않아요.{' '}
+            <button type="button" onClick={() => type(true, '')} className={linkStyle}>
+              설치 파일로 하기
+            </button>
+          </Small>
+        )}
       </Frame>
     );
   }
@@ -276,7 +471,7 @@ export function RemoteHelpedPanel() {
         {problem && <Problem>{problem}</Problem>}
         <Warning>대표님과 통화 중이 아니라면 [수락]을 누르지 마세요.</Warning>
         <Small>
-          창이 안 뜨면{' '}
+          RustDesk 창 아래쪽에 <b>[준비 완료]</b>가 보여야 연결돼요. 창이 안 뜨면{' '}
           <a href={RUSTDESK_OPEN_URL} target={REMOTE_SUPPORT_FRAME} className={linkStyle}>
             RustDesk 켜기
           </a>
@@ -295,19 +490,23 @@ export function RemoteHelpedPanel() {
   }
 
   return (
-    <Frame side="도움받는 쪽" view="ask" says={notice}>
+    <Frame side="도움받는 쪽" view="ask" says={ready ? '이 PC의 준비가 끝났어요.' : notice}>
+      {ready && <Ready />}
       {notice && <Warning>{notice}</Warning>}
       {problem && <Problem>{problem}</Problem>}
       <button
         type="button"
         disabled={busy}
-        onClick={() => void send('ask')}
+        onClick={ask}
         className="rounded-md bg-[#f1c76a] px-4 py-3 text-base font-semibold hover:bg-[#ebbd57] disabled:opacity-60"
       >
         {busy ? '보내는 중' : problem ? '다시 보내기' : '원격 요청하기'}
       </button>
       <Small>
-        누르면 대표님의 [원격 지원]에 바로 보여요. 이 PC 번호 {formatPcNumber(pc)} ·{' '}
+        누르면 RustDesk가 켜지고, 대표님의 [원격 지원]에 바로 보여요. 브라우저가 RustDesk를 열지 물으면 허락해 주세요.
+      </Small>
+      <Small>
+        이 PC 번호 {formatPcNumber(pc)} ·{' '}
         <button type="button" onClick={() => type(true)} className={linkStyle}>
           바꾸기
         </button>
@@ -323,6 +522,9 @@ export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }
   // null until the first answer.
   const [requests, setRequests] = useState<RemoteRequestRow[] | null>(null);
   const [problem, setProblem] = useState('');
+  const [ready, setReady] = useState(false);
+  const [byHand, setByHand] = useState(false);
+  const setup = useSetupFile(() => setReady(true));
   // Why the last 연결하기 did not reach the staff member's screen. Kept until that person is on the list again or the next one.
   const [missed, setMissed] = useState<{ id: string; error: string } | null>(null);
   // Counts the presses: a list asked for before one, or while it is on its way, still has the state from before it.
@@ -353,8 +555,33 @@ export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }
     if (!answer.ok) setMissed({ id: row.id, error: answer.error });
   };
 
+  const setupLink = (
+    <button
+      type="button"
+      disabled={setup.busy}
+      onClick={() => {
+        setReady(false);
+        void setup.download();
+      }}
+      className={linkStyle}
+    >
+      설치 파일
+    </button>
+  );
+  const setupNews = (
+    <>
+      {ready && <Ready />}
+      {setup.problem && <Problem>{setup.problem}</Problem>}
+      {setup.waiting && <Warning>받은 파일을 더블클릭하고 [예]를 눌러 주세요. 끝나면 여기에 알려 드려요.</Warning>}
+    </>
+  );
+
   return (
-    <Frame side="도와주는 쪽" view="list" says={requests?.length ? `원격 요청: ${requests.map((row) => row.name).join(', ')}` : ''}>
+    <Frame
+      side="도와주는 쪽"
+      view="list"
+      says={requests?.length ? `원격 요청: ${requests.map((row) => row.name).join(', ')}` : ready ? '이 PC의 준비가 끝났어요.' : ''}
+    >
       {(missed || problem) && <Problem>{missed?.error || problem}</Problem>}
       {requests === null && !problem && <Small>요청을 불러오고 있어요.</Small>}
       {requests?.length === 0 && (
@@ -362,9 +589,18 @@ export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }
           <p className="break-keep text-sm leading-6">
             아직 들어온 요청이 없어요. 직원에게 <b>[원격 지원] → [원격 요청하기]</b>를 눌러 달라고 해 주세요. 누르면 여기에 바로 보여요.
           </p>
+          {setupNews}
           <Small>
-            이 PC에도 RustDesk가 있어야 해요. 없으면 <InstallLink />
+            이 PC에서 처음이면 {setupLink}을 받아 더블클릭해 주세요. 한 번만 하면 돼요. 안 되면{' '}
+            <button type="button" aria-expanded={byHand} onClick={() => setByHand(!byHand)} className={linkStyle}>
+              직접 하기
+            </button>
           </Small>
+          {byHand && (
+            <ol className="grid gap-2.5 border-y border-[#edf2f5] py-3">
+              <ByHandSteps setup={setup} />
+            </ol>
+          )}
           <Small>
             이 PC가 도움받아야 하나요?{' '}
             <button type="button" onClick={onAskForHelp} className={linkStyle}>
@@ -408,6 +644,8 @@ export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }
                 </div>
               ))}
             </dl>
+            <Small>이 PC에 넣을 파일: {setupLink}</Small>
+            {setupNews}
           </div>
         </>
       )}
