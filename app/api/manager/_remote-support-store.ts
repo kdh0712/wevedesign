@@ -3,15 +3,15 @@
 import { FirestoreConflictError } from './_firestore-rest';
 import { deleteFirestoreDocument, getFirestoreDocument, getFirestoreDocumentWithVersion, listFirestoreCollection, patchFirestoreFields } from './firestore';
 import { accountDocumentId, toRemoteRequest, type RemoteRequestStore } from './_remote-support-core';
-import type { RemoteSetupDone, RemoteSetupStore } from './_remote-setup-core';
+import type { RemoteSetupRecord, RemoteSetupStore } from './_remote-setup-core';
 
 const COLLECTION = 'managerRemoteRequests';
 const SETUP_COLLECTION = 'managerRemoteSetups';
 
-// The last PC number a setup file reported, one document per account.
+// The PC numbers the setup files of an account reported.
 export const remoteSetupStore: RemoteSetupStore = {
-  get: (userId) => getFirestoreDocument<RemoteSetupDone>(SETUP_COLLECTION, accountDocumentId(userId)),
-  put: async (done) => void (await patchFirestoreFields(SETUP_COLLECTION, accountDocumentId(done.userId), { ...done })),
+  get: (userId) => getFirestoreDocument<RemoteSetupRecord>(SETUP_COLLECTION, accountDocumentId(userId)),
+  put: async (record) => void (await patchFirestoreFields(SETUP_COLLECTION, accountDocumentId(record.userId), { ...record })),
 };
 
 export const remoteRequestStore: RemoteRequestStore = {

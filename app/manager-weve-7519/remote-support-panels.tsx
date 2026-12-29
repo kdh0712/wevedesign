@@ -99,7 +99,8 @@ const keepPc = (pc: string) => {
 const readPendingSetup = () => {
   try {
     const stored = JSON.parse(window.localStorage.getItem(SETUP_STORAGE_KEY) ?? 'null') as { id?: unknown; at?: unknown } | null;
-    const fresh = typeof stored?.at === 'number' && Date.now() - stored.at < REMOTE_SETUP_MINUTES * 60_000;
+    // As long as the server keeps the answer: the file may report in its last minute, with this panel closed.
+    const fresh = typeof stored?.at === 'number' && Date.now() - stored.at < 2 * REMOTE_SETUP_MINUTES * 60_000;
     return fresh && typeof stored?.id === 'string' ? stored.id : '';
   } catch {
     return '';
@@ -178,7 +179,7 @@ function useSetupFile(onReady: (pc: string) => void) {
     }
   };
 
-  return { waiting: Boolean(pending), busy, copied, problem, download, copySettings, forget: () => wait('') };
+  return { waiting: Boolean(pending), busy, copied, problem, download, copySettings, forget: () => wait(''), clearProblem: () => setProblem('') };
 }
 
 // says is read out by a screen reader when it changes. When what is shown changes (view) and the pressed button went away
@@ -281,6 +282,11 @@ export function RemoteHelpedPanel() {
   stateRef.current = state;
 
   const setup = useSetupFile((number) => {
+    // A request sent with the number from before would stay on the 총괄 관리자's list, out of reach from here.
+    if (stateRef.current && number !== pc) {
+      void call(API, { action: 'cancel', pc });
+      setState(null);
+    }
     setPc(number);
     type(false, number);
     setReady(true);
@@ -341,6 +347,7 @@ export function RemoteHelpedPanel() {
   const type = (on: boolean, number = pc) => {
     actions.current += 1;
     setProblem('');
+    setup.clearProblem();
     setNotice('');
     setTyped(formatPcNumber(number));
     setTyping(on);
@@ -549,7 +556,15 @@ export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }
   };
 
   const setupLink = (
-    <button type="button" disabled={setup.busy} onClick={() => void setup.download()} className={linkStyle}>
+    <button
+      type="button"
+      disabled={setup.busy}
+      onClick={() => {
+        setReady(false);
+        void setup.download();
+      }}
+      className={linkStyle}
+    >
       설치 파일
     </button>
   );

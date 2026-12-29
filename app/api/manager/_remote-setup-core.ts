@@ -4,10 +4,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { REMOTE_SETUP_MINUTES, parsePcNumber } from '../../lib/remote-support.ts';
 import { SETUP_FILE_NAME, buildSetupFile, rustdeskSettingsText, type RemoteServerSettings } from './_remote-setup-file.ts';
 
-export type RemoteSetupDone = { userId: string; setupId: string; pc: string; at: string };
-
-// One document per account, so there is never anything to clear away.
-export type RemoteSetupStore = { get: (userId: string) => Promise<RemoteSetupDone | null>; put: (done: RemoteSetupDone) => Promise<void> };
+// The newest reports of one account, which may set up several PCs. One document each, so there is never anything to clear away.
+export type RemoteSetupRecord = { userId: string; reports: { setupId: string; pc: string; at: string }[] };
+export type RemoteSetupStore = { get: (userId: string) => Promise<RemoteSetupRecord | null>; put: (record: RemoteSetupRecord) => Promise<void> };
+const KEPT_REPORTS = 10;
 
 type Reply = { status: number; body: Record<string, unknown> };
 
@@ -50,15 +50,16 @@ export async function remoteSetupReady(store: RemoteSetupStore, key: Buffer | nu
   if (!setup) return refuse(403, '받은 지 1시간이 지났거나 올바르지 않은 파일입니다.');
   const parsed = parsePcNumber(input.pc);
   if (!parsed.ok) return refuse(400, parsed.error);
-  await store.put({ userId: setup.sub, setupId: setup.id, pc: parsed.pc, at: new Date(nowMs).toISOString() });
+  const earlier = ((await store.get(setup.sub))?.reports ?? []).filter((report) => report.setupId !== setup.id);
+  const reports = [{ setupId: setup.id, pc: parsed.pc, at: new Date(nowMs).toISOString() }, ...earlier].slice(0, KEPT_REPORTS);
+  await store.put({ userId: setup.sub, reports });
   return { status: 200, body: { ok: true } };
 }
 
 // The number reported by the file with this id, for the account that downloaded it; null until then.
 export async function remoteSetupGet(store: RemoteSetupStore, who: { sub: string }, setupId: string, nowMs: number): Promise<Reply> {
   if (!SETUP_ID.test(setupId)) return refuse(400, '요청 형식이 올바르지 않습니다.');
-  const done = await store.get(who.sub);
-  const parsed = parsePcNumber(done?.pc);
-  const mine = done?.setupId === setupId && parsed.ok && nowMs - Date.parse(done.at) < 2 * REMOTE_SETUP_MINUTES * 60_000;
-  return { status: 200, body: { pc: mine ? parsed.pc : null } };
+  const report = (await store.get(who.sub))?.reports.find((item) => item.setupId === setupId);
+  const fresh = report && nowMs - Date.parse(report.at) < 2 * REMOTE_SETUP_MINUTES * 60_000;
+  return { status: 200, body: { pc: fresh ? report.pc : null } };
 }

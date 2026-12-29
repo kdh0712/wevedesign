@@ -20,7 +20,7 @@ const origin = 'https://www.example.com';
 
 const memory = () => {
   const docs = new Map();
-  return { docs, get: async (userId) => docs.get(userId) ?? null, put: async (done) => void docs.set(done.userId, done) };
+  return { docs, get: async (userId) => docs.get(userId) ?? null, put: async (record) => void docs.set(record.userId, structuredClone(record)) };
 };
 const start = (who = staff, now = T0) => remoteSetupStart(who, { key, settings, origin }, now);
 const fileText = (body) => new TextDecoder('euc-kr').decode(Buffer.from(body.file, 'base64'));
@@ -61,6 +61,24 @@ test('the file installs, sets and reports, in that order, with Windows line ends
   assert.ok(text.includes('token=abc.def'));
 });
 
+// It runs as administrator: a folder named by someone's own WORK variable, or a curl.exe lying in Downloads, must never be used.
+test('before anything else the file forgets an inherited work folder and leaves the folder it was opened in', () => {
+  const lines = new TextDecoder('euc-kr').decode(buildSetupFile({ settings, origin, token: 'abc.def' })).split('\r\n');
+  const first = lines.findIndex((line) => /goto|fltmc|powershell|curl|find|sc |ping/.test(line));
+  for (const needed of ['set "WORK="', 'cd /d "%SystemRoot%\\System32"']) {
+    const at = lines.indexOf(needed);
+    assert.ok(at > 0 && at < first, needed);
+  }
+  assert.ok(lines.includes('set "WORK=%PF%\\weve-remote-%RANDOM%%RANDOM%"'));
+});
+
+// RustDesk's own answer (--option) also comes from the signed-in user's settings while its service is still starting.
+test('the settings count as put in only when they are in the file the RustDesk service reads', () => {
+  const text = new TextDecoder('euc-kr').decode(buildSetupFile({ settings, origin, token: 'abc.def' }));
+  assert.ok(text.includes('set "CONF=%SystemRoot%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\RustDesk\\config\\RustDesk2.toml"'));
+  for (const value of [HOST, KEY]) assert.ok(text.includes(`findstr /l /c:"${value}" "%CONF%"`), value);
+});
+
 test('every place the file jumps to exists once', () => {
   const text = new TextDecoder('euc-kr').decode(buildSetupFile({ settings, origin, token: 'abc.def' }));
   const labels = [...text.matchAll(/^:(\w+)/gm)].map((m) => m[1]);
@@ -98,6 +116,19 @@ test('nobody else sees the number, and an older file does not answer for a newer
   await remoteSetupReady(store, key, { token: tokenIn(first), pc: '123456789' }, T0);
   assert.deepEqual((await remoteSetupGet(store, other, first.id, T0)).body, { pc: null });
   assert.deepEqual((await remoteSetupGet(store, staff, second.id, T0)).body, { pc: null });
+});
+
+test('one account sets up several PCs: none takes the place of another, and old ones go', async () => {
+  const store = memory();
+  const files = Array.from({ length: 12 }, () => start().body);
+  for (const [index, file] of files.entries()) await remoteSetupReady(store, key, { token: tokenIn(file), pc: String(100000000 + index) }, T0 + index);
+  assert.deepEqual((await remoteSetupGet(store, staff, files[2].id, T0 + MIN)).body, { pc: '100000002' });
+  assert.deepEqual((await remoteSetupGet(store, staff, files[11].id, T0 + MIN)).body, { pc: '100000011' });
+  assert.equal(store.docs.get('staff-1').reports.length, 10);
+  // The same file run again counts once, with its newest number.
+  await remoteSetupReady(store, key, { token: tokenIn(files[11]), pc: '222333444' }, T0 + MIN);
+  assert.deepEqual((await remoteSetupGet(store, staff, files[11].id, T0 + MIN)).body, { pc: '222333444' });
+  assert.equal(store.docs.get('staff-1').reports.length, 10);
 });
 
 test('a browser that downloads the file again keeps its id, so whichever copy is opened answers', async () => {

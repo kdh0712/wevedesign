@@ -43,12 +43,17 @@ export function toCp949(text: string): Uint8Array {
 }
 
 // No parentheses around several lines and no quotes inside quotes: the command window reads both in surprising ways.
+// It leaves the folder it was opened in first, because the window would run a curl.exe lying there. CONF is what RustDesk's
+// service reads; until the service answers, RustDesk writes to and reads from the signed-in user's own settings instead, so its
+// own word is taken only when that file never appears. The number is read ten seconds later: our server may give out a new one.
 // The elevated copy is started through cmd with doubled quotes, because 'WEVE (1).bat' does not start as administrator otherwise.
 const TEMPLATE = String.raw`@echo off
 setlocal
 chcp 949 >nul
 title WEVE 원격 지원 준비
 set "SELF=%~f0"
+set "WORK="
+cd /d "%SystemRoot%\System32"
 fltmc >nul 2>&1
 if not errorlevel 1 goto admin
 echo.
@@ -62,7 +67,8 @@ set "PF=%ProgramFiles%"
 if defined ProgramW6432 set "PF=%ProgramW6432%"
 set "RD=%PF%\RustDesk\RustDesk.exe"
 set "PC="
-set "WORK=%SystemRoot%\Temp\weve-remote-%RANDOM%%RANDOM%"
+set "CONF=%SystemRoot%\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk2.toml"
+set "WORK=%PF%\weve-remote-%RANDOM%%RANDOM%"
 mkdir "%WORK%"
 if errorlevel 1 goto nofolder
 echo.
@@ -101,16 +107,25 @@ goto waitservice
 set "TRIES=0"
 :waitconfig
 start "" /wait "%RD%" --config {SETTINGS}
+findstr /l /c:"{HOST}" "%CONF%" >nul 2>&1
+if errorlevel 1 goto notyet
+findstr /l /c:"{KEY}" "%CONF%" >nul 2>&1
+if not errorlevel 1 goto number
+:notyet
+set /a TRIES+=1
+if %TRIES% geq 20 goto noconfig
+if %TRIES% lss 10 goto configagain
+if exist "%CONF%" goto configagain
 "%RD%" --option custom-rendezvous-server | findstr /l /c:"{HOST}" >nul
 if not errorlevel 1 goto number
-set /a TRIES+=1
-if %TRIES% geq 10 goto noconfig
+:configagain
 ping -n 3 127.0.0.1 >nul
 goto waitconfig
 
 :number
 echo  [3/3] PC 번호를 등록하고 있어요.
 set "TRIES=0"
+ping -n 11 127.0.0.1 >nul
 :waitnumber
 "%RD%" --get-id | findstr /r "^[0-9]" > "%WORK%\id.txt"
 set /p PC=<"%WORK%\id.txt"
@@ -185,6 +200,7 @@ export function buildSetupFile({ settings, origin, token }: { settings: RemoteSe
     SHA256: RUSTDESK_DOWNLOAD_SHA256,
     SETTINGS: rustdeskSettingsText(settings),
     HOST: settings.host,
+    KEY: settings.key,
     TOKEN: token,
     ORIGIN: origin,
   };
