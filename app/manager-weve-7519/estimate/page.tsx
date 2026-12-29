@@ -51,6 +51,7 @@ import {
   withTemplateSpace,
 } from '../../lib/estimate-templates';
 import { ManualDownloadButton } from '../manual-download-button';
+import { RemoteSupportButton } from '../remote-support-button';
 import { CommonBulkAddDialog } from './common-bulk-add-dialog';
 import { DetailDisplayDialog } from './detail-display-dialog';
 import { PriceEditDialog } from './price-edit-dialog';
@@ -2789,7 +2790,12 @@ export default function EstimateWorkspacePage() {
         load={loadSiteCards}
         saveSalesEstimate={saveSalesEstimate}
         canAddSites={canEditSites}
-        manualButton={<ManualDownloadButton book="estimate" authHeaders={() => authHeaders()} />}
+        helpButtons={
+          <>
+            <ManualDownloadButton book="estimate" authHeaders={() => authHeaders()} />
+            <RemoteSupportButton />
+          </>
+        }
       />
     );
   }
@@ -3058,6 +3064,7 @@ export default function EstimateWorkspacePage() {
               <h1 className="text-xl font-semibold tracking-normal md:text-2xl">현장별 견적 작업</h1>
             </div>
             <ManualDownloadButton book="estimate" authHeaders={() => authHeaders()} />
+            <RemoteSupportButton />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <EstimateSitePicker
