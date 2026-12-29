@@ -38,8 +38,9 @@ export function isRemoteRequestLive(request: { touchedAt: string }, nowMs: numbe
   return Number.isFinite(touched) && nowMs - touched < REMOTE_REQUEST_MINUTES * 60_000;
 }
 
-// How long an open panel waits before asking the server again. A panel left open slows down, so it costs little.
-export const remotePollMs = (openForMs: number) => (openForMs < 5 * 60_000 ? 3000 : 15000);
+// How long an open panel waits before asking the server again. Quick while a staff member may still be installing RustDesk;
+// a panel forgotten open slows down, so it costs little.
+export const remotePollMs = (openForMs: number) => (openForMs < 30 * 60_000 ? 3000 : 15000);
 
 export const agoText = (minutes: number) => (minutes < 1 ? '방금 요청' : `${minutes}분 전 요청`);
 
@@ -48,7 +49,7 @@ export const sentFromText = (from: RemoteRequestFrom) => (from === 'estimate' ? 
 // '연결이 안 되나요?': what the 총괄 관리자 sees (RustDesk's own Korean words) and what to do about it.
 export const REMOTE_FAILURES: ReadonlyArray<{ shows: string; fix: string }> = [
   { shows: '아무것도 안 열림', fix: '이 PC에 RustDesk가 있는지 확인해 주세요.' },
-  { shows: '오프라인입니다', fix: '직원 화면에서 [RustDesk 켜기]를 눌러 달라고 해 주세요.' },
+  { shows: '오프라인입니다', fix: '직원에게 PC 번호가 맞는지 묻고, [RustDesk 켜기]를 눌러 달라고 해 주세요.' },
   { shows: 'ID가 존재하지 않습니다', fix: '직원이 [요청 취소] → [바꾸기]로 PC 번호를 다시 넣어야 해요.' },
   { shows: '로그인하라고 나옴', fix: '이 PC의 RustDesk에서 설정 → 계정으로 가서 로그인해 주세요.' },
   { shows: '계속 기다리는 중', fix: '직원 화면에서 [수락] 창을 찾아 달라고 해 주세요. 다른 창 뒤에 있을 수 있어요.' },

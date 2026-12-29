@@ -85,13 +85,27 @@ const readPc = () => {
   }
 };
 
-function Frame({ side, children }: { side: string; children: ReactNode }) {
+// says is read out by a screen reader when it changes. When what is shown changes (view) and the pressed button went away
+// with it, the keyboard goes on from the title instead of the top of the page.
+function Frame({ side, view, says, children }: { side: string; view: string; says: string; children: ReactNode }) {
+  const title = useRef<HTMLParagraphElement | null>(null);
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    if (!document.activeElement || document.activeElement === document.body) title.current?.focus();
+  }, [view]);
   return (
     <>
       <div className="flex items-center justify-between border-b border-[#edf2f5] px-4 py-3">
-        <p className="text-base font-bold">원격 지원</p>
+        <p ref={title} tabIndex={-1} className="text-base font-bold outline-none">
+          원격 지원
+        </p>
         <span className="text-xs font-semibold text-[#60717d]">{side}</span>
       </div>
+      <p role="status" className="sr-only">
+        {says}
+      </p>
       <div className="grid gap-3 p-4">{children}</div>
     </>
   );
@@ -139,10 +153,13 @@ export function RemoteHelpedPanel() {
   const [busy, setBusy] = useState(false);
   // Counts what the person pressed: an answer to a question asked before that no longer counts.
   const actions = useRef(0);
+  const sending = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   const check = useCallback(async () => {
+    // While a press is on its way the server may still answer with the state from before it.
+    if (sending.current) return;
     const asked = actions.current;
     const answer = await call<{ request: { state: RemoteRequestState } | null }>(`${API}?pc=${pc}`);
     if (asked !== actions.current) return;
@@ -152,23 +169,22 @@ export function RemoteHelpedPanel() {
       return;
     }
     const next = answer.data.request?.state ?? null;
-    if (stateRef.current && !next) setNotice(`${REMOTE_REQUEST_MINUTES}분이 지나 요청이 끝났어요. 더 필요하면 다시 눌러 주세요.`);
+    if (stateRef.current && !next) setNotice(`요청이 끝났어요. 보낸 뒤 ${REMOTE_REQUEST_MINUTES}분이 지나면 끝나요. 더 필요하면 다시 눌러 주세요.`);
     if (stateRef.current || next) setProblem('');
     setState(next);
   }, [pc]);
   usePolling(check, Boolean(pc) && !typing);
 
   const send = async (action: 'ask' | 'cancel') => {
+    if (sending.current) return;
+    sending.current = true;
     actions.current += 1;
-    const mine = actions.current;
     setBusy(true);
     setProblem('');
     setNotice('');
     const from = window.location.pathname.includes('/estimate') ? 'estimate' : 'office';
     const answer = await call<{ request: { state: RemoteRequestState } | null }>(API, { action, pc, from });
-    if (mine !== actions.current) return;
-    // A look that left while this was on its way may carry the state from before it.
-    actions.current += 1;
+    sending.current = false;
     setBusy(false);
     if (answer.ok) setState(answer.data.request?.state ?? null);
     else setProblem(answer.error);
@@ -183,16 +199,22 @@ export function RemoteHelpedPanel() {
     } catch {
       // Not kept on this PC; it still works until the panel closes.
     }
+    setPc(parsed.pc);
+    type(false, parsed.pc);
+  };
+
+  // Opens or closes the number field. A look still on its way is about the number from before.
+  const type = (on: boolean, number = pc) => {
+    actions.current += 1;
     setProblem('');
     setNotice('');
-    setPc(parsed.pc);
-    setTyped(formatPcNumber(parsed.pc));
-    setTyping(false);
+    setTyped(formatPcNumber(number));
+    setTyping(on);
   };
 
   if (typing) {
     return (
-      <Frame side={pc ? 'PC 번호 바꾸기' : '처음 한 번만'}>
+      <Frame side={pc ? 'PC 번호 바꾸기' : '처음 한 번만'} view="number" says="">
         <ol className="grid gap-2.5">
           <Step number={1}>
             RustDesk를 설치해요. <InstallLink />
@@ -216,6 +238,11 @@ export function RemoteHelpedPanel() {
           <button type="submit" className="shrink-0 rounded-md bg-[#f1c76a] px-4 py-2.5 text-sm font-semibold hover:bg-[#ebbd57]">
             저장
           </button>
+          {pc && (
+            <button type="button" onClick={() => type(false)} className="shrink-0 rounded-md border border-[#d5dde2] px-3 py-2.5 text-sm font-semibold hover:bg-[#f7fafb]">
+              취소
+            </button>
+          )}
         </form>
         {problem && <Problem>{problem}</Problem>}
         <Small>이 PC에서 한 번만 넣으면 다음부터는 묻지 않아요.</Small>
@@ -226,10 +253,18 @@ export function RemoteHelpedPanel() {
   if (state) {
     const calling = state === 'calling';
     return (
-      <Frame side="도움받는 쪽">
-        <ol className="grid gap-2.5" aria-live="polite">
+      <Frame
+        side="도움받는 쪽"
+        view="sent"
+        says={calling ? '대표님이 연결하기를 눌렀어요. RustDesk 창에서 수락을 눌러 주세요.' : '대표님께 요청을 보냈어요. 기다려 주세요.'}
+      >
+        <ol className="grid gap-2.5">
           <Step number={1} done>
             대표님께 요청을 보냈어요.
+            <br />
+            <span className="text-xs text-[#4d5d66]">
+              이 PC 번호 <b>{formatPcNumber(pc)}</b> · RustDesk에 보이는 번호와 같아야 해요.
+            </span>
           </Step>
           <Step number={2} done={calling}>
             {calling ? '대표님이 [연결하기]를 눌렀어요.' : '대표님이 [연결하기]를 누르기를 기다리고 있어요.'}
@@ -260,7 +295,7 @@ export function RemoteHelpedPanel() {
   }
 
   return (
-    <Frame side="도움받는 쪽">
+    <Frame side="도움받는 쪽" view="ask" says={notice}>
       {notice && <Warning>{notice}</Warning>}
       {problem && <Problem>{problem}</Problem>}
       <button
@@ -273,14 +308,7 @@ export function RemoteHelpedPanel() {
       </button>
       <Small>
         누르면 대표님의 [원격 지원]에 바로 보여요. 이 PC 번호 {formatPcNumber(pc)} ·{' '}
-        <button
-          type="button"
-          onClick={() => {
-            setProblem('');
-            setTyping(true);
-          }}
-          className={linkStyle}
-        >
+        <button type="button" onClick={() => type(true)} className={linkStyle}>
           바꾸기
         </button>
       </Small>
@@ -289,34 +317,45 @@ export function RemoteHelpedPanel() {
   );
 }
 
-// The 총괄 관리자 side: who is asking, and a button per person.
-export function RemoteHelperPanel() {
+// The 총괄 관리자 side: who is asking, and a button per person. onAskForHelp turns to the other side, for someone signed in as
+// a 총괄 관리자 whose own PC needs help.
+export function RemoteHelperPanel({ onAskForHelp }: { onAskForHelp: () => void }) {
   // null until the first answer.
   const [requests, setRequests] = useState<RemoteRequestRow[] | null>(null);
   const [problem, setProblem] = useState('');
-  // Why the last 연결하기 did not reach the staff member's screen. Kept until the next one: the list below moves on by itself.
-  const [missed, setMissed] = useState('');
+  // Why the last 연결하기 did not reach the staff member's screen. Kept until that person is on the list again or the next one.
+  const [missed, setMissed] = useState<{ id: string; error: string } | null>(null);
+  // Counts the presses: a list asked for before one, or while it is on its way, still has the state from before it.
+  const actions = useRef(0);
+  const sending = useRef(0);
 
   const check = useCallback(async () => {
+    if (sending.current) return;
+    const asked = actions.current;
     const answer = await call<{ requests: RemoteRequestRow[] }>(API);
-    if (answer.ok) setRequests(answer.data.requests);
+    if (asked !== actions.current) return;
+    if (answer.ok) {
+      setRequests(answer.data.requests);
+      setMissed((last) => (last && answer.data.requests.some((row) => row.id === last.id) ? null : last));
+    }
     setProblem(answer.ok ? '' : answer.error);
   }, []);
   usePolling(check, true);
 
   // RustDesk opens from the link itself; this only tells the staff member's screen.
   const connect = async (row: RemoteRequestRow) => {
-    setMissed('');
+    actions.current += 1;
+    sending.current += 1;
+    setMissed(null);
     setRequests((rows) => rows?.map((item) => (item.id === row.id ? { ...item, state: 'calling' } : item)) ?? null);
     const answer = await call(API, { action: 'call', id: row.id });
-    if (!answer.ok) setMissed(answer.error);
+    sending.current -= 1;
+    if (!answer.ok) setMissed({ id: row.id, error: answer.error });
   };
 
-  const sameName = (row: RemoteRequestRow) => (requests ?? []).filter((item) => item.name === row.name).length > 1;
-
   return (
-    <Frame side="도와주는 쪽">
-      {(missed || problem) && <Problem>{missed || problem}</Problem>}
+    <Frame side="도와주는 쪽" view="list" says={requests?.length ? `원격 요청: ${requests.map((row) => row.name).join(', ')}` : ''}>
+      {(missed || problem) && <Problem>{missed?.error || problem}</Problem>}
       {requests === null && !problem && <Small>요청을 불러오고 있어요.</Small>}
       {requests?.length === 0 && (
         <>
@@ -326,18 +365,25 @@ export function RemoteHelperPanel() {
           <Small>
             이 PC에도 RustDesk가 있어야 해요. 없으면 <InstallLink />
           </Small>
+          <Small>
+            이 PC가 도움받아야 하나요?{' '}
+            <button type="button" onClick={onAskForHelp} className={linkStyle}>
+              요청 보내기
+            </button>
+          </Small>
         </>
       )}
       {Boolean(requests?.length) && (
         <>
-          <ul className="grid gap-2" aria-live="polite">
+          <ul className="grid gap-2">
             {requests!.map((row) => (
               <li key={row.id} className="flex items-center gap-3 rounded-lg border border-[#38a9bd] bg-[#edf8fb] px-3.5 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-bold">{row.name}</p>
                   <p className="break-keep text-xs leading-5 text-[#4d5d66]">
                     {row.state === 'calling' ? '직원이 [수락]하기를 기다려요' : `${agoText(row.minutes)} · ${sentFromText(row.from)}`}
-                    {sameName(row) && ` · PC ${formatPcNumber(row.pc)}`}
+                    <br />
+                    PC 번호 {formatPcNumber(row.pc)}
                   </p>
                 </div>
                 <a

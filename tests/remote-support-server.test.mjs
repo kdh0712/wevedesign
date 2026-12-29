@@ -18,6 +18,7 @@ function memoryStore(seed = []) {
     put: async (doc) => void docs.set(doc.id, { ...doc }),
     touch: async (id, fields) => (docs.has(id) ? (docs.set(id, { ...docs.get(id), ...fields }), true) : false),
     remove: async (id) => void docs.delete(id),
+    removeUntouched: async (id, touchedAt) => void (docs.get(id)?.touchedAt === touchedAt && docs.delete(id)),
   };
 }
 const ask = (store, who, pc, now = T0, from = 'estimate') => remoteSupportPost(store, who, { action: 'ask', pc, from }, now);
@@ -136,10 +137,19 @@ test('old requests are cleared away by the list, and a failing clean-up does not
   const store = memoryStore();
   await ask(store, other, '222333444');
   await ask(store, staff, '123456789', T0 + 90 * MIN);
-  const failing = { ...store, remove: async () => { throw new Error('down'); } };
+  const failing = { ...store, removeUntouched: async () => { throw new Error('down'); } };
   assert.equal((await list(failing, T0 + 90 * MIN)).length, 1);
   assert.equal((await list(store, T0 + 90 * MIN)).length, 1);
   assert.equal(store.docs.size, 1);
+});
+
+test('a request sent again while the list was clearing the old one away is kept', async () => {
+  const store = memoryStore();
+  await ask(store, staff, '123456789');
+  // The list has read yesterday's document; the staff member presses 요청 just before the clean-up.
+  const racing = { ...store, list: async () => { const docs = await store.list(); await ask(store, staff, '123456789', T0 + 90 * MIN); return docs; } };
+  await list(racing, T0 + 90 * MIN);
+  assert.equal((await own(store, staff, '123456789', T0 + 90 * MIN)).state, 'waiting');
 });
 
 test('a request with no or an odd action, id or body is refused, not crashed on', async () => {

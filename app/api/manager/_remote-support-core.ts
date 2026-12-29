@@ -22,6 +22,8 @@ export type RemoteRequestStore = {
   // False when the document no longer exists: a cancelled request is never brought back.
   touch: (id: string, fields: Partial<RemoteRequest>) => Promise<boolean>;
   remove: (id: string) => Promise<void>;
+  // Removes it only while touchedAt is still this one: a request sent again under the same id meanwhile is kept.
+  removeUntouched: (id: string, touchedAt: string) => Promise<void>;
 };
 
 type Who = { sub: string; name: string; loginId: string; role: string };
@@ -65,7 +67,7 @@ export async function remoteSupportGet(store: RemoteRequestStore, who: Who, pc: 
 
   if (who.role !== 'admin') return adminOnly();
   const all = (await store.list()).flatMap((request) => toRemoteRequest(request) ?? []);
-  await Promise.allSettled(all.filter((request) => nowMs - Date.parse(request.touchedAt) > CLEAR_AFTER_MS).map((request) => store.remove(request.id)));
+  await Promise.allSettled(all.filter((request) => nowMs - Date.parse(request.touchedAt) > CLEAR_AFTER_MS).map((request) => store.removeUntouched(request.id, request.touchedAt)));
   const requests: RemoteRequestRow[] = all
     .filter((request) => isRemoteRequestLive(request, nowMs))
     .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt))

@@ -57,10 +57,10 @@ test('a request lives ten minutes after it was last touched', () => {
   assert.equal(isRemoteRequestLive({ touchedAt: 'not a time' }, at), false);
 });
 
-test('an open panel asks every 3 seconds at first, then slows down', () => {
+test('an open panel asks every 3 seconds, long enough to install RustDesk meanwhile, then slows down', () => {
   assert.equal(remotePollMs(0), 3000);
-  assert.equal(remotePollMs(5 * 60_000 - 1), 3000);
-  assert.equal(remotePollMs(5 * 60_000), 15000);
+  assert.equal(remotePollMs(30 * 60_000 - 1), 3000);
+  assert.equal(remotePollMs(30 * 60_000), 15000);
 });
 
 test('the list says when and where a request was sent', () => {
@@ -74,4 +74,6 @@ test('every failure RustDesk can show has a way out, in the words it shows', () 
   const seen = REMOTE_FAILURES.map((failure) => failure.shows).join(' / ');
   for (const words of [/안 열림/, /오프라인/, /ID가 존재하지 않습니다/, /로그인/, /기다리는/, /수동으로 닫았습니다/, /비밀번호/, /시간 초과/, /연결에 실패/]) assert.match(seen, words);
   for (const failure of REMOTE_FAILURES) assert.ok(failure.fix.length > 8, failure.shows);
+  // A mistyped number that belongs to someone else's switched-off PC also says 오프라인.
+  assert.match(REMOTE_FAILURES.find((failure) => /오프라인/.test(failure.shows)).fix, /PC 번호가 맞는지/);
 });
