@@ -124,6 +124,11 @@ export function liveSitePhotoPathname(contentType: string, randomHex: string): s
   return progressPhotoPathname(contentType, randomHex).replace(/^progress\//, 'homepage/');
 }
 
+// A 도면 그림 of a site (spec 2026-12-31-site-floor-plans): the same rule under plans/.
+export function planPhotoPathname(contentType: string, randomHex: string): string {
+  return progressPhotoPathname(contentType, randomHex).replace(/^progress\//, 'plans/');
+}
+
 export function checkPhotoUpload(type: string, size: number): { ok: true } | { ok: false; status: 400 | 413; error: string } {
   if (!PHOTO_TYPES.has(type)) return { ok: false, status: 400, error: 'JPG, PNG, WEBP 사진만 올릴 수 있습니다.' };
   if (!(size > 0)) return { ok: false, status: 400, error: '사진 파일이 비어 있습니다.' };

@@ -10,8 +10,9 @@ import type { Bucket } from '@google-cloud/storage';
 import type { ProgressPhotoView, ProgressUpdate, ProgressUpdateView, StoredProgressPhoto } from '../../lib/site-progress.ts';
 import { chatPhotoPathname, isChatPhotoPathname } from '../../lib/site-chat.ts';
 import { isLiveSitePhotoPathname } from '../../lib/live-sites.ts';
+import { isPlanPhotoPathname } from '../../lib/site-plans.ts';
 import { isReceiptPhotoPathname } from '../../lib/site-receipts.ts';
-import { isProgressPhotoPathname, liveSitePhotoPathname, progressPhotoPathname, receiptPhotoPathname } from './_progress-request.ts';
+import { isProgressPhotoPathname, liveSitePhotoPathname, planPhotoPathname, progressPhotoPathname, receiptPhotoPathname } from './_progress-request.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -72,13 +73,14 @@ export function photoUrlWindow(nowMs: number): { accessibleAt: number; expires: 
 
 export type ProgressPhotoBucket = Pick<Bucket, 'file'>;
 
-// folder: 'progress' (customer progress photos, the default), 'receipts' (현장 영수증함), 'chat' (현장 대화방) or
-// 'homepage' (홈페이지 공사 안내문). A store writes only under its own folder and deletes only pathnames of its own folder.
+// folder: 'progress' (customer progress photos, the default), 'receipts' (현장 영수증함), 'chat' (현장 대화방),
+// 'homepage' (홈페이지 공사 안내문) or 'plans' (현장 도면 그림). A store writes only under its own folder and deletes only pathnames of its own folder.
 const FOLDERS = {
   progress: { pathname: progressPhotoPathname, owns: isProgressPhotoPathname },
   receipts: { pathname: receiptPhotoPathname, owns: isReceiptPhotoPathname },
   chat: { pathname: chatPhotoPathname, owns: isChatPhotoPathname },
   homepage: { pathname: liveSitePhotoPathname, owns: isLiveSitePhotoPathname },
+  plans: { pathname: planPhotoPathname, owns: isPlanPhotoPathname },
 } as const;
 
 export function createProgressPhotoStore(options: {

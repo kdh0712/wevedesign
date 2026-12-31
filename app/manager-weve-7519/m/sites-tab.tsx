@@ -14,14 +14,16 @@ import {
   type SiteCategoryChoice,
 } from '../../lib/mobile-overview';
 import type { SiteNote } from '../../lib/site-notes';
-import type { ProgressUpdateView } from '../../lib/site-progress';
+import type { ProgressPhotoView, ProgressUpdateView } from '../../lib/site-progress';
 import { errorText, formatReportDay, memoPreview } from '../progress-manager';
 import { SiteMeasureEditor } from '../site-measure-editor';
 import type { SiteMeasureApi } from '../site-measure-api';
+import type { SitePlansApi } from '../site-plans-api';
 import type { SiteNotesApi } from '../site-notes-api';
 import { SiteNotesSection } from '../site-notes-section';
 import { EstimateView } from './estimate-view';
 import { ActionTile, CallButton, Card, EmptyText, Notice, ProgressBar, SectionTitle, StatePill } from './mobile-ui';
+import { SitePlansSection } from './site-plans-section';
 
 const mapHref = (address: string) => `https://map.kakao.com/link/search/${encodeURIComponent(address)}`;
 const shortDate = (date: string) => date.slice(5).replace('-', '/');
@@ -35,6 +37,12 @@ type NotesProps = {
 // The site's 대화 room, as its button in the detail shows it.
 type SiteChat = { unread: number; lastLine: string };
 type ChatProps = { siteChat: (siteId: string) => SiteChat; onOpenChat: (siteId: string) => void };
+// 도면 그림: opened over the whole screen by the page, so the back button closes it first.
+type PlansProps = {
+  plansApi: SitePlansApi;
+  onOpenPhotos: (photos: ProgressPhotoView[], index: number) => void;
+  onPlanDraftChange: (draft: { dirty: boolean; busy: boolean }) => void;
+};
 
 // The estimate and the 실측 도면 are levels on top of the site detail.
 export type SiteView = 'detail' | 'estimate' | 'measure';
@@ -62,7 +70,8 @@ export function SitesTab({
   loadEstimate: (siteId: string) => Promise<CustomerEstimateView | null>;
   measureApi: SiteMeasureApi;
 } & NotesProps &
-  ChatProps) {
+  ChatProps &
+  PlansProps) {
   const selected = selectedId ? overview.sites.find((site) => site.id === selectedId) : undefined;
   if (selected && view === 'estimate' && overview.canViewEstimates) {
     return <EstimateView siteId={selected.id} siteTitle={selected.title} load={loadEstimate} onBack={() => onViewChange('detail')} />;
@@ -208,6 +217,9 @@ function SiteDetail({
   loadReports,
   siteChat,
   onOpenChat,
+  plansApi,
+  onOpenPhotos,
+  onPlanDraftChange,
   notesApi,
   viewer,
   onNotesChange,
@@ -219,7 +231,8 @@ function SiteDetail({
   onOpenMeasure: () => void;
   loadReports: (siteId: string) => Promise<ProgressUpdateView[]>;
 } & NotesProps &
-  ChatProps) {
+  ChatProps &
+  PlansProps) {
   const chat = siteChat(site.id);
   const [reports, setReports] = useState<ProgressUpdateView[] | null>(null);
   const [reportError, setReportError] = useState('');
@@ -275,6 +288,8 @@ function SiteDetail({
           )}
         </span>
       </Card>
+
+      <SitePlansSection key={`plans-${site.id}`} siteId={site.id} api={plansApi} onOpenPhotos={onOpenPhotos} onDraftChange={onPlanDraftChange} />
 
       {site.memo && (
         <Card>

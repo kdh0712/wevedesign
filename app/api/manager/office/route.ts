@@ -7,11 +7,12 @@ import { requireManager } from '../_session';
 import { dropBrowserSiteFields, stripServerOwnedSiteFields } from '../_site-fields';
 import { shouldCloseLinkOnSave } from '../_progress-link-rules';
 import { deleteProgressUpdate, isProgressStoreReady, listProgressUpdates, saveSiteProgressFields } from '../_progress-store';
-import { deleteChatPhotos, deleteLiveSitePhotos, deleteProgressPhotos, deleteReceiptPhotos } from '../_progress-photo-storage';
+import { deleteChatPhotos, deleteLiveSitePhotos, deletePlanPhotos, deleteProgressPhotos, deleteReceiptPhotos } from '../_progress-photo-storage';
 import { deleteLiveSiteChoice } from '../_live-sites-store';
 import { deleteChatOfSite, syncChatWithSite } from '../_site-chat';
 import { deleteSiteNotesOfSite } from '../_site-notes';
 import { deleteSiteMeasure } from '../_site-measure';
+import { deletePlansOfSite } from '../_site-plans';
 import { deleteReceiptsOfSite } from '../_site-receipts';
 import { customerDeleteBlockedMessage, pickSitesToSync } from '../../../lib/customer-match';
 import { buildProjectPatch, isSanityRevisionConflict, publishBlockReason } from '../../../lib/project-form';
@@ -618,12 +619,15 @@ export async function DELETE(request: Request) {
         // A site's customer progress records and their photos go with it; otherwise the photos would stay in the private
         // bucket with nothing pointing at them. Records first, then the site; the photos are removed after the answer
         // (a photo that cannot be deleted is only logged, as with a single record delete). Its staff notes and todos go too,
-        // its 현장 영수증함 receipts with their photos, its 실측 도면, and its 현장 대화방 with every message and photo.
+        // its 현장 영수증함 receipts with their photos, its 실측 도면 and 도면 그림, and its 현장 대화방 with every message and photo.
         if (type === 'site' && isProgressStoreReady()) {
           const updates = await listProgressUpdates(id);
           for (const update of updates) await deleteProgressUpdate(update._id);
           await deleteSiteNotesOfSite(id);
           await deleteSiteMeasure(id);
+          // Removed as soon as nothing points at them: a later step that fails would leave them behind for good.
+          const planPathnames = await deletePlansOfSite(id);
+          if (planPathnames.length) after(() => deletePlanPhotos(planPathnames));
           const receiptPathnames = await deleteReceiptsOfSite(id);
           // Its place on the homepage (공사 안내문) with the photos uploaded for it.
           const livePathnames = await deleteLiveSiteChoice(id);

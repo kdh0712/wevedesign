@@ -50,3 +50,10 @@ const liveSiteStore = createProgressPhotoStore({ bucket: progressPhotoBucket, fo
 export const uploadLiveSitePhoto = liveSiteStore.upload;
 export const signLiveSitePhotos = liveSiteStore.sign;
 export const deleteLiveSitePhotos = liveSiteStore.remove;
+
+// 현장 도면 그림 (api/manager/site-plans): the same bucket, under plans/. Staff only.
+const planStore = createProgressPhotoStore({ bucket: progressPhotoBucket, folder: 'plans' });
+
+export const uploadPlanPhoto = planStore.upload;
+export const signPlanPhotos = planStore.sign;
+export const deletePlanPhotos = planStore.remove;

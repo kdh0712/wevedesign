@@ -18,6 +18,10 @@ export function reportLeaveDecision(state: { tab: MobileTab; reportDirty: boolea
   return state.reportDirty ? 'ask' : 'go';
 }
 
+// The same for a 도면 사진 picked on the site screen and not saved yet.
+export const PLAN_BUSY_NOTICE = '도면을 저장하는 중이에요. 다 될 때까지 기다려 주세요.';
+export const LEAVE_PLAN_CONFIRM = '저장하지 않은 도면 사진이 있어요. 나가면 사라져요. 나갈까요?';
+
 export const CONSULTATION_GROUP_LABELS: Record<ConsultationGroup, string> = { new: '신규', open: '진행', done: '끝남' };
 
 // A status change can move the card out of the group on screen; this says where it went (null: it stays in view).
