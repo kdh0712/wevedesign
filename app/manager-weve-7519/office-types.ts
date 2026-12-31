@@ -4,6 +4,8 @@ export type Customer = {
   _id: string;
   name?: string;
   phone?: string;
+  // Where the estimate is sent (상담 신청's 이메일).
+  email?: string;
   chatRoomUrl?: string;
   // Old customer-only fields: no longer read for the list (field mask) or shown, kept on stored records.
   siteType?: string;

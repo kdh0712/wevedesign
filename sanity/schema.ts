@@ -1018,6 +1018,7 @@ const officeConsultation = defineType({
   fields: [
     defineField({ name: 'name', title: '고객명', type: 'string' }),
     defineField({ name: 'phone', title: '연락처', type: 'string' }),
+    defineField({ name: 'email', title: '이메일', type: 'string' }),
     defineField({
       name: 'siteType',
       title: '현장 종류',
@@ -1032,6 +1033,8 @@ const officeConsultation = defineType({
     defineField({ name: 'areaRange', title: '평수', type: 'string' }),
     defineField({ name: 'homeStatus', title: '현재 상태', type: 'string' }),
     defineField({ name: 'reason', title: '인테리어 이유', type: 'string' }),
+    defineField({ name: 'workScope', title: '원하는 공사', type: 'string' }),
+    defineField({ name: 'workDetail', title: '고른 공사', type: 'text', rows: 4 }),
     defineField({ name: 'budget', title: '예산', type: 'string' }),
     defineField({ name: 'timeline', title: '희망 시작일', type: 'string' }),
     defineField({ name: 'privacyAgreed', title: '개인정보 제공 동의', type: 'boolean' }),
@@ -1062,6 +1065,7 @@ const officeCustomer = defineType({
   fields: [
     defineField({ name: 'name', title: '고객명', type: 'string' }),
     defineField({ name: 'phone', title: '연락처', type: 'string' }),
+    defineField({ name: 'email', title: '이메일', type: 'string' }),
     defineField({
       name: 'siteType',
       title: '현장 종류',

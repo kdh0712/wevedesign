@@ -113,7 +113,7 @@ function ConsultationCard({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
-  const chips = [item.siteType, item.areaRange, item.reason, item.timeline].filter(Boolean);
+  const chips = [item.siteType, item.areaRange, item.reason, item.workScope, item.timeline].filter(Boolean);
 
   const save = async (change: ConsultationChange, doneText: string) => {
     setSaving(true);
@@ -147,6 +147,12 @@ function ConsultationCard({
             <Pill key={`${index}-${chip}`}>{chip}</Pill>
           ))}
         </div>
+      )}
+      {item.workDetail && <p className="mt-2 whitespace-pre-line text-sm text-[#514c43]">{item.workDetail}</p>}
+      {item.email && (
+        <a href={`mailto:${item.email}`} className="mt-1 inline-flex min-h-9 max-w-full items-center break-all text-sm font-semibold text-[#8f6f43] underline underline-offset-4">
+          {item.email}
+        </a>
       )}
       {item.message && <p className="mt-2 text-sm text-[#514c43]">“{item.message}”</p>}
       {!open && item.memo && <p className="mt-2 truncate text-xs text-[#8b8276]">메모: {item.memo}</p>}

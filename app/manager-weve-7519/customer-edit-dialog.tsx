@@ -1,6 +1,6 @@
 'use client';
 
-// "고객 정보 고치기": the customer's name, number, chat room and memo. What else follows the edit (the open site, the
+// "고객 정보 고치기": the customer's name, number, email, chat room and memo. What else follows the edit (the open site, the
 // customer's other sites) is decided by the caller after onSave.
 import { useId, useRef, useState } from 'react';
 import type { NewCustomerFields } from './customer-picker';
@@ -24,6 +24,7 @@ export function CustomerEditDialog({
   const [fields, setFields] = useState<NewCustomerFields>({
     name: customer.name || '',
     phone: customer.phone || '',
+    email: customer.email || '',
     chatRoomUrl: customer.chatRoomUrl || '',
     memo: customer.memo || '',
   });
@@ -41,7 +42,7 @@ export function CustomerEditDialog({
       focusField(nameRef.current);
       return;
     }
-    onSave({ name: fields.name.trim(), phone: fields.phone.trim(), chatRoomUrl: fields.chatRoomUrl.trim(), memo: fields.memo.trim() });
+    onSave({ name: fields.name.trim(), phone: fields.phone.trim(), email: fields.email.trim(), chatRoomUrl: fields.chatRoomUrl.trim(), memo: fields.memo.trim() });
   };
 
   return (
@@ -75,6 +76,10 @@ export function CustomerEditDialog({
               onChange={(event) => set({ phone: formatPhoneNumber(event.target.value) })}
               disabled={saving}
             />
+          </label>
+          <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
+            이메일
+            <input className={input} type="email" autoComplete="off" value={fields.email} onChange={(event) => set({ email: event.target.value })} placeholder="견적서를 보낼 주소" disabled={saving} />
           </label>
           <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
             카카오 채팅방 URL

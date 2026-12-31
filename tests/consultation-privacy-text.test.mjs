@@ -23,8 +23,10 @@ test('the homepage and the manager use the same consent notice', () => {
     assert.doesNotMatch(file, /제공받는 자/, `${name} keeps no copy of the old notice`);
   }
   assert.match(landing, /consultationPrivacyText: CONSULTATION_PRIVACY_TEXT,/);
+  // What is shown always names what the form collects (consultationNotice), whatever notice is saved.
+  assert.match(landing, /\{consultationNotice\(settings\.consultationPrivacyText\)\}/);
   // Saving the homepage settings writes what the manager shows, so its fallback must be the same notice.
-  assert.match(manager, /consultationPrivacyText: settings\.consultationPrivacyText \|\| CONSULTATION_PRIVACY_TEXT,/);
+  assert.match(manager, /consultationPrivacyText: consultationNotice\(settings\.consultationPrivacyText\),/);
   assert.match(manager, /privacyText=\{homepageSettings\.consultationPrivacyText \|\| CONSULTATION_PRIVACY_TEXT\}/);
 });
 

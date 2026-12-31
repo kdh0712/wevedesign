@@ -292,3 +292,12 @@ test('the site category to open with: remembered while it has sites, else the fi
   assert.equal(pickSiteCategory('없는 분류', counts), '계약');
   assert.equal(pickSiteCategory('시공중', { 시공중: 0, 계약: 0, '실측 예정': 0, 견적: 0, 상담: 0, 기타: 0 }), '');
 });
+
+test('a consultation carries the email and the wanted work, or nothing for an older one', () => {
+  const now = Date.UTC(2026, 11, 31);
+  const base = { _id: 'c', status: '신규', createdAt: '2026-12-31T00:00:00Z' };
+  const [told] = listedConsultations([{ ...base, email: 'hong@example.com', workScope: '부분 공사', workDetail: '욕실: 전체\n주방: 싱크대' }], now);
+  assert.deepEqual([told.email, told.workScope, told.workDetail], ['hong@example.com', '부분 공사', '욕실: 전체\n주방: 싱크대']);
+  const [older] = listedConsultations([base], now);
+  assert.deepEqual([older.email, older.workScope, older.workDetail], ['', '', '']);
+});

@@ -9,12 +9,12 @@ export const runtime = 'nodejs';
 // trash state of a record that was deleted in Firestore.
 const migrationQuery = `{
   "consultations": *[_type == "officeConsultation"] | order(createdAt desc, _createdAt desc)[0...1000] {
-    _id, _type, name, phone, siteType, propertyType, areaRange, homeStatus, reason, budget, timeline,
+    _id, _type, name, phone, email, siteType, propertyType, areaRange, homeStatus, reason, workScope, workDetail, budget, timeline,
     postcode, address, detailAddress, fullAddress, message, privacyAgreed, status, source, memo, createdAt, updatedAt,
     defined(deletedAt) => { deletedAt, deletedBy }
   },
   "customers": *[_type == "officeCustomer"] | order(createdAt desc, _createdAt desc)[0...1000] {
-    _id, _type, name, phone, chatRoomUrl, siteType, address, status, memo, createdAt, updatedAt,
+    _id, _type, name, phone, email, chatRoomUrl, siteType, address, status, memo, createdAt, updatedAt,
     defined(deletedAt) => { deletedAt, deletedBy }
   },
   "sites": *[_type == "officeSite"] | order(createdAt desc, _createdAt desc)[0...1000] {

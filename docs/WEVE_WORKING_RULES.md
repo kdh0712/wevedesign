@@ -134,9 +134,13 @@ This file records durable product and implementation decisions. Review it before
 
 ## Consultation Form
 
-- Every consultation saves a record and sends a paid alimtalk to every admin phone plus an email, so `/api/send-consultation` guards against abuse (`app/lib/consultation-guard.ts`): field length caps and a phone number check, a hidden honeypot field (`website`) and a minimum fill time (`startedAt`, 3 seconds), the same number within 10 minutes answered as a duplicate without saving or sending, and 5 submissions per connection per hour.
+- Every consultation saves a record and sends a paid alimtalk to every admin phone plus an email, so `/api/send-consultation` guards against abuse (`app/lib/consultation-guard.ts`): field length caps and a phone number check, a hidden honeypot field (`website`) and a minimum fill time (`startedAt`, 3 seconds), the same number within 10 minutes answered as a duplicate without saving or sending (not when the email differs: that is a customer putting a mistyped address right), and 5 submissions per connection per hour.
 - The connection is stored only as `ipHash`, an HMAC of the address keyed with `CONSULTATION_RATE_SECRET` (or `MANAGER_SESSION_SECRET`). Never store or log the address itself. Records also keep `phoneDigits` for the duplicate check.
 - If the duplicate check cannot read recent records, the submission goes through. Never turn a real customer away because the check failed.
+- 이메일과 원하는 공사 (spec `docs/superpowers/specs/2026-12-31-consultation-email-works-design.md`, rules in `app/lib/consultation-works.ts` and `app/lib/consultation-guard.ts`): both are required, but a page opened before they were asked sends neither key and still gets through (`isOlderConsultationPage`). 부분 공사 opens a popup with the parts and works staff keep in 상담 설문 편집 > 5 공사 고르기 (`consultationSurveyConfig.works`, never an entry of `commonSteps`, which older code cuts by position); picking nothing never stops a customer. The answer is stored as text (`workScope`, `workDetail`), so a later edit of the list does not change it.
+- The consent notice always names the email: read a saved notice through `consultationNotice`, never as it is. When the form asks for something new, add it there, to `CONSULTATION_PRIVACY_TEXT` and to `app/privacy/page.tsx`.
+- The 상담 알림톡 does not carry the email or the wanted work: its template is the text Kakao approved. The notification mail does.
+- Registering a consultation keeps its email with the customer (`officeCustomers.email`): a new customer gets it, an existing one only when it is their own number and they have none (`emailForLinkedCustomer`).
 - The dashboard's 30-second refresh checks Kakao BizForm+ at most every 5 minutes (`app/lib/dashboard-rules.ts`); the 동기화 button checks right away.
 
 ## Acquisition Survey

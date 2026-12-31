@@ -8,7 +8,7 @@ import { FieldError, invalidFieldClass } from './field-error';
 import type { Customer } from './office-types';
 import { formatPhoneNumber } from './office-ui';
 
-export type NewCustomerFields = { name: string; phone: string; chatRoomUrl: string; memo: string };
+export type NewCustomerFields = { name: string; phone: string; email: string; chatRoomUrl: string; memo: string };
 
 // confirmedPhone: the number (phoneKey) staff chose to register as a new customer although someone already has it.
 export type PickedCustomer =
@@ -19,6 +19,7 @@ export const emptyNewCustomer = (fields: Partial<NewCustomerFields> = {}): Picke
   kind: 'new',
   name: fields.name || '',
   phone: fields.phone || '',
+  email: fields.email || '',
   chatRoomUrl: fields.chatRoomUrl || '',
   memo: fields.memo || '',
 });
@@ -139,6 +140,10 @@ export function CustomerPicker({
             </div>
           </div>
         )}
+        <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
+          이메일
+          <input className={input} type="email" autoComplete="off" value={value.email} onChange={(event) => set({ email: event.target.value })} placeholder="견적서를 보낼 주소" disabled={disabled} />
+        </label>
         <label className="grid gap-1 text-xs font-semibold text-[#4d5d66]">
           카카오 채팅방 URL
           <input

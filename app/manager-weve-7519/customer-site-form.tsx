@@ -5,6 +5,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   customerEditTouchesOpenSite,
+  emailForLinkedCustomer,
   isSeparatePhone,
   isSiteFormDirty,
   separatePhoneAfterPick,
@@ -43,7 +44,7 @@ function initialFields(site: Site | undefined, linked: Customer | undefined): Si
   };
 }
 
-export type SiteFormPrefill = { picked: PickedCustomer | null; fields: Partial<SiteFields>; notice?: string; consultationId?: string };
+export type SiteFormPrefill = { picked: PickedCustomer | null; fields: Partial<SiteFields>; notice?: string; consultationId?: string; contact?: { email: string; phone: string } };
 
 export function CustomerSiteForm({
   mode,
@@ -167,13 +168,19 @@ export function CustomerSiteForm({
 
   // A new customer is saved first; its id links the site. Returns null when it could not be saved (the page shows why).
   const resolveCustomer = async (): Promise<{ customer: Customer; created: boolean } | null> => {
-    if (picked?.kind === 'existing') return { customer: customer ?? picked.customer, created: false };
+    if (picked?.kind === 'existing') {
+      const existing = customer ?? picked.customer;
+      // From a consultation: its email goes to this customer when it is theirs and they have none yet.
+      const email = emailForLinkedCustomer(existing, prefill?.contact);
+      if (email && !(await saveOfficeRecord('customer', { email }, existing._id))) return null;
+      return { customer: email ? { ...existing, email } : existing, created: false };
+    }
     if (picked?.kind !== 'new') return null;
     // The name was checked before saving started (submit).
     const name = picked.name.trim();
     const samePhone = unconfirmedSamePhone(picked, customers);
     if (samePhone.length > 0 && !window.confirm(`같은 번호의 고객 ${samePhone[0].name || '이름 없음'}님이 있습니다. 그래도 새 고객으로 등록할까요?`)) return null;
-    const fieldsToSave = { name, phone: picked.phone.trim(), chatRoomUrl: picked.chatRoomUrl.trim(), memo: picked.memo.trim() };
+    const fieldsToSave = { name, phone: picked.phone.trim(), email: picked.email.trim(), chatRoomUrl: picked.chatRoomUrl.trim(), memo: picked.memo.trim() };
     const saved = await saveOfficeRecord('customer', fieldsToSave);
     if (!saved?._id) return null;
     return { customer: { _id: saved._id, ...fieldsToSave }, created: true };
@@ -265,6 +272,7 @@ export function CustomerSiteForm({
               <span>
                 <span className="font-semibold text-[#171512]">{customer.name || '이름 없음'}</span>
                 <span className="text-[#60717d]"> · {customer.phone || '연락처 없음'}</span>
+                {customer.email && <span className="break-all text-[#60717d]"> · {customer.email}</span>}
               </span>
               <span className="flex flex-wrap gap-2">
                 {customer.chatRoomUrl && (

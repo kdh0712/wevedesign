@@ -677,7 +677,7 @@ async function listEstimateSummariesFromFirestore(idToken: string) {
 const notTrashed = <T extends Record<string, unknown>>(record: T) => !record.deletedAt;
 
 // The customer fields the manager screens use (the 고객·현장 tab, the alimtalk window, the trash keeps its own read).
-export const CUSTOMER_LIST_FIELDS = ['_id', 'name', 'phone', 'chatRoomUrl', 'memo', 'createdAt', 'deletedAt', 'contractAlimtalkSentAt'] as const;
+export const CUSTOMER_LIST_FIELDS = ['_id', 'name', 'phone', 'email', 'chatRoomUrl', 'memo', 'createdAt', 'deletedAt', 'contractAlimtalkSentAt'] as const;
 
 // The dashboard shows the newest sites and versions (with their work lines) only.
 const OFFICE_SITE_LIMIT = 200;

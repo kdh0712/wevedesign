@@ -95,11 +95,11 @@ const PROJECTS_QUERY = `*[_type == "project" && !(_id in path("drafts.**"))] | o
 
 const query = `{
   "consultations": *[_type == "officeConsultation" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...100] {
-    _id, name, phone, siteType, propertyType, areaRange, homeStatus, reason, budget, timeline,
+    _id, name, phone, email, siteType, propertyType, areaRange, homeStatus, reason, workScope, workDetail, budget, timeline,
     postcode, address, detailAddress, fullAddress, message, privacyAgreed, status, source, memo, createdAt
   },
   "customers": *[_type == "officeCustomer" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...100] {
-    _id, name, phone, chatRoomUrl, siteType, address, status, memo, contractAlimtalkSentAt, createdAt
+    _id, name, phone, email, chatRoomUrl, siteType, address, status, memo, contractAlimtalkSentAt, createdAt
   },
   "sites": *[_type == "officeSite" && !defined(deletedAt)] | order(createdAt desc, _createdAt desc)[0...200] {
     _id, title, customerName, customerPhone, customerId, consultationId, siteType, area, address, status, memo, createdAt

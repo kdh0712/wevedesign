@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  emailForLinkedCustomer,
   phoneKey,
   findSamePhoneCustomers,
   countSitesByCustomer,
@@ -172,4 +173,14 @@ test('customerEditTouchesOpenSite only for the customer the site is saved with',
   assert.equal(customerEditTouchesOpenSite('c-hong', 'c-hong'), true);
   assert.equal(customerEditTouchesOpenSite('c-hong', 'c-soon'), false, 'a customer picked but not saved yet');
   assert.equal(customerEditTouchesOpenSite('', 'c-soon'), false);
+});
+
+test('a consultation gives its email only to its own customer, and only when they have none', () => {
+  const from = { email: ' hong@example.com ', phone: '010-1234-5678' };
+  assert.equal(emailForLinkedCustomer({ _id: 'a', phone: '01012345678' }, from), 'hong@example.com');
+  assert.equal(emailForLinkedCustomer({ _id: 'a', phone: '010-1234-5678', email: 'old@example.com' }, from), '');
+  assert.equal(emailForLinkedCustomer({ _id: 'b', phone: '010-9999-0000' }, from), '', 'staff picked someone else');
+  assert.equal(emailForLinkedCustomer({ _id: 'c', phone: '' }, { email: 'hong@example.com', phone: '' }), '', 'no number, no match');
+  assert.equal(emailForLinkedCustomer({ _id: 'a', phone: '010-1234-5678' }, { email: '', phone: '010-1234-5678' }), '');
+  assert.equal(emailForLinkedCustomer({ _id: 'a', phone: '010-1234-5678' }, undefined), '');
 });

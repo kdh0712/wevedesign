@@ -40,6 +40,10 @@ export type MobileConsultation = {
   siteType: string;
   areaRange: string;
   reason: string;
+  // 상담 신청's 이메일 and 원하는 공사; '' on older ones.
+  email: string;
+  workScope: string;
+  workDetail: string;
   timeline: string;
   region: string;
   message: string;
@@ -242,6 +246,9 @@ export function toMobileConsultation(record: Record<string, unknown>): MobileCon
     siteType: str(record.siteType) || str(record.propertyType),
     areaRange: str(record.areaRange),
     reason: str(record.reason),
+    email: str(record.email),
+    workScope: str(record.workScope),
+    workDetail: str(record.workDetail),
     timeline: str(record.timeline),
     region: shortRegion(str(record.fullAddress) || str(record.address)),
     message: str(record.message),

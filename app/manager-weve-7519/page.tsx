@@ -7,6 +7,7 @@ import {
   Building2,
   Check,
   ClipboardList,
+  Copy,
   ExternalLink,
   FlaskConical,
   FolderUp,
@@ -78,7 +79,9 @@ import { ESTIMATE_WORK_PATH, estimateWorkUrl, estimatedMarginOf } from '../lib/e
 import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
 import { SITE_ESTIMATE_COUNT_FAILED, officeDeleteConfirmText, trashDeleteForeverConfirmText, trashedEstimatesNote } from '../lib/site-estimate-trash';
-import { CONSULTATION_PRIVACY_TEXT } from '../lib/consultation-guard';
+import { CONSULTATION_PRIVACY_TEXT, consultationNotice } from '../lib/consultation-guard';
+import { DEFAULT_WORKS, cleanWorks, readWorks, wantedWorkText, worksProblem, type WorksConfig } from '../lib/consultation-works';
+import { ConsultationWorksEditor } from './consultation-works-editor';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
 import { LiveSitesManager } from './live-sites-manager';
@@ -139,11 +142,14 @@ type Consultation = {
   _id: string;
   name?: string;
   phone?: string;
+  email?: string;
   siteType?: string;
   propertyType?: string;
   areaRange?: string;
   homeStatus?: string;
   reason?: string;
+  workScope?: string;
+  workDetail?: string;
   budget?: string;
   timeline?: string;
   postcode?: string;
@@ -178,6 +184,8 @@ type SurveyAreaGroup = {
 type SurveyConfig = {
   propertyStep: SurveyStep;
   areaGroups: SurveyAreaGroup[];
+  // 공사 고르기, between a group's questions and the common ones (app/lib/consultation-works.ts).
+  works: WorksConfig;
   commonSteps: SurveyStep[];
 };
 
@@ -455,6 +463,7 @@ const defaultSurveyConfig: SurveyConfig = {
       ],
     },
   ],
+  works: DEFAULT_WORKS,
   commonSteps: [
     {
       key: 'budget',
@@ -496,6 +505,7 @@ const parseSurveyConfig = (value?: string): SurveyConfig => {
           })),
         };
       }),
+      works: readWorks(parsed.works),
       commonSteps: (parsed.commonSteps.length > 2 ? parsed.commonSteps.slice(2) : parsed.commonSteps).map((step, index) => ({
         ...defaultSurveyConfig.commonSteps[index],
         ...step,
@@ -1329,7 +1339,7 @@ export default function ManagerPage() {
         consultationBudgetOptions: settings.consultationBudgetOptions || parsedSurveyConfig.commonSteps[0]?.options.join('\n') || '',
         consultationTimelineQuestion: settings.consultationTimelineQuestion || parsedSurveyConfig.commonSteps[1]?.title || '',
         consultationTimelineOptions: settings.consultationTimelineOptions || parsedSurveyConfig.commonSteps[1]?.options.join('\n') || '',
-        consultationPrivacyText: settings.consultationPrivacyText || CONSULTATION_PRIVACY_TEXT,
+        consultationPrivacyText: consultationNotice(settings.consultationPrivacyText),
         consultationSurveyConfig: savedSurveyConfig,
         kakaoUrl: settings.kakaoUrl || '',
         kakaoChannelManagerUrl: settings.kakaoChannelManagerUrl || '',
@@ -1685,13 +1695,15 @@ export default function ManagerPage() {
   // form filled from it, and saving that form completes the consultation.
   const startRegistrationFromConsultation = (consultation: Consultation) => {
     if (!switchTab('sites')) return;
+    const wantedWork = wantedWorkText(consultation.workScope, consultation.workDetail);
     setConsultationDraft({
       consultationId: consultation._id,
       name: consultation.name || '',
       phone: consultation.phone || '',
+      email: consultation.email || '',
       siteType: consultation.propertyType || consultation.siteType || '아파트',
       address: consultation.fullAddress || consultation.address || '',
-      memo: consultation.message || '',
+      memo: [wantedWork && `원하는 공사: ${wantedWork}`, consultation.message].filter(Boolean).join('\n'),
     });
     setSelectedConsultation(null);
     setCompletionConsultation(null);
@@ -1938,6 +1950,13 @@ export default function ManagerPage() {
     setIsSurveyEditorOpen(true);
   };
 
+  // What was changed in the window is kept only by [설문 설정 반영]: leaving it another way (닫기, ×, a click beside it) asks.
+  const closeSurveyEditor = () => {
+    const changed = JSON.stringify(surveyDraft) !== JSON.stringify(parseSurveyConfig(homepageSettings.consultationSurveyConfig));
+    if (changed && !window.confirm('고친 설문 내용을 반영하지 않고 닫을까요?')) return;
+    setIsSurveyEditorOpen(false);
+  };
+
   const updateSurveyDraft = (updater: (current: SurveyConfig) => SurveyConfig) => {
     setSurveyDraft((current) => updater(current));
   };
@@ -1994,6 +2013,7 @@ export default function ManagerPage() {
           })),
         }))
         .filter((group) => group.propertyOptions.length > 0),
+      works: cleanWorks(surveyDraft.works, surveyDraft.areaGroups.map((group) => group.id)),
       commonSteps: surveyDraft.commonSteps.map((step) => ({
         ...step,
         options: step.options.map((option) => option.trim()).filter(Boolean),
@@ -3340,7 +3360,7 @@ export default function ManagerPage() {
             onTabChange={setSurveyEditorTab}
             onChange={setSurveyDraft}
             onPrivacyTextChange={(value) => setHomepageSettings({ ...homepageSettings, consultationPrivacyText: value })}
-            onClose={() => setIsSurveyEditorOpen(false)}
+            onClose={closeSurveyEditor}
             onSave={saveSurveyEditor}
           />
         )}
@@ -4320,8 +4340,21 @@ function SurveyEditorModal({
   onClose: () => void;
   onSave: () => void;
 }) {
-  const tabs = ['1 공간유형', '2~4 묶음별 질문', '5 예산', '6 일정', '동의문'];
-  const commonStep = config.commonSteps[activeTab - 2];
+  const tabs = ['1 공간유형', '2~4 묶음별 질문', '5 공사 고르기', '6 예산', '7 일정', '동의문'];
+  // Tabs 3 and 4 are the two common questions, 예산 and 일정.
+  const commonIndex = activeTab - 3;
+  const commonStep = config.commonSteps[commonIndex];
+  // Why [설문 설정 반영] did nothing: shown beside it until the list is put right.
+  const [saveRefused, setSaveRefused] = useState(false);
+  const refusal = saveRefused ? worksProblem(config.works) : '';
+  const save = () => {
+    if (worksProblem(config.works)) {
+      setSaveRefused(true);
+      onTabChange(2);
+      return;
+    }
+    onSave();
+  };
 
   const updatePropertyStep = (updates: Partial<SurveyStep>) => {
     onChange((current) => ({ ...current, propertyStep: { ...current.propertyStep, ...updates } }));
@@ -4397,7 +4430,7 @@ function SurveyEditorModal({
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#17212b]/60 px-4 py-6 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 border-b border-[#d5dde2] px-6 py-5">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#38a9bd]">Consultation Survey</p>
@@ -4409,7 +4442,7 @@ function SurveyEditorModal({
           </button>
         </div>
 
-        <div className="grid max-h-[calc(90vh-92px)] overflow-hidden lg:grid-cols-[210px_1fr]">
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden lg:grid-cols-[210px_1fr] lg:grid-rows-[minmax(0,1fr)]">
           <div className="max-h-[220px] overflow-y-auto border-b border-[#d5dde2] bg-[#f7fafb] p-3 lg:max-h-none lg:border-b-0 lg:border-r">
             <div className="grid gap-2">
               {tabs.map((tab, index) => (
@@ -4427,7 +4460,7 @@ function SurveyEditorModal({
             </div>
           </div>
 
-          <div className="max-h-[calc(90vh-92px)] overflow-y-auto p-6 pb-28">
+          <div className="min-h-0 overflow-y-auto p-6 pb-0">
             {activeTab === 0 && (
               <StepEditor
                 title="첫 질문"
@@ -4540,20 +4573,24 @@ function SurveyEditorModal({
               </div>
             )}
 
-            {activeTab >= 2 && activeTab <= 3 && commonStep && (
+            {activeTab === 2 && (
+              <ConsultationWorksEditor works={config.works} groups={config.areaGroups} onChange={(update) => onChange((current) => ({ ...current, works: update(current.works) }))} />
+            )}
+
+            {activeTab >= 3 && activeTab <= 4 && commonStep && (
               <StepEditor
-                title={`질문 ${activeTab + 3}`}
+                title={`질문 ${commonIndex + 6}`}
                 step={commonStep}
-                onTitleChange={(title) => updateCommonStep(activeTab - 2, { title })}
-                onDescriptionChange={(description) => updateCommonStep(activeTab - 2, { description })}
-                onOptionChange={(index, value) => updateCommonStep(activeTab - 2, { options: commonStep.options.map((option, optionIndex) => (optionIndex === index ? value : option)) })}
-                onAddOption={() => updateCommonStep(activeTab - 2, { options: [...commonStep.options, '새 선택지'] })}
-                onRemoveOption={(index) => updateCommonStep(activeTab - 2, { options: commonStep.options.filter((_, optionIndex) => optionIndex !== index) })}
+                onTitleChange={(title) => updateCommonStep(commonIndex, { title })}
+                onDescriptionChange={(description) => updateCommonStep(commonIndex, { description })}
+                onOptionChange={(index, value) => updateCommonStep(commonIndex, { options: commonStep.options.map((option, optionIndex) => (optionIndex === index ? value : option)) })}
+                onAddOption={() => updateCommonStep(commonIndex, { options: [...commonStep.options, '새 선택지'] })}
+                onRemoveOption={(index) => updateCommonStep(commonIndex, { options: commonStep.options.filter((_, optionIndex) => optionIndex !== index) })}
                 showDescription
               />
             )}
 
-            {activeTab === 4 && (
+            {activeTab === 5 && (
               <div>
                 <h3 className="text-xl font-semibold">개인정보 수집·이용 동의 내용</h3>
                 <p className="mt-2 text-sm text-[#60717d]">상담 신청 마지막 단계에서 고객이 버튼을 눌러 확인하는 내용입니다.</p>
@@ -4565,11 +4602,16 @@ function SurveyEditorModal({
               </div>
             )}
 
-            <div className="sticky bottom-0 mt-8 flex justify-end gap-2 border-t border-[#d5dde2] bg-white/95 pt-4 backdrop-blur">
+            <div className="sticky bottom-0 -mx-6 mt-8 flex flex-wrap items-center justify-end gap-2 border-t border-[#d5dde2] bg-white px-6 py-4">
+              {refusal && (
+                <p role="alert" className="mr-auto text-sm font-semibold text-[#b3261e]">
+                  {refusal}
+                </p>
+              )}
               <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] px-5 py-3 font-semibold">
                 닫기
               </button>
-              <button type="button" onClick={onSave} className="rounded-md bg-[#171512] px-5 py-3 font-semibold text-white">
+              <button type="button" onClick={save} className="rounded-md bg-[#171512] px-5 py-3 font-semibold text-white">
                 설문 설정 반영
               </button>
             </div>
@@ -4679,6 +4721,7 @@ function ConsultationDetailModal({
         </div>
         <div className="mt-5 grid gap-3 rounded-md border border-[#d5dde2] bg-[#f7fafb] p-4 text-sm">
           <InfoLine label="연락처" value={consultation.phone || '-'} />
+          <InfoLine label="이메일" value={consultation.email || '-'} copy={Boolean(consultation.email)} />
           <InfoLine label="공간 종류" value={consultation.propertyType || consultation.siteType || '-'} />
           <InfoLine label="주소" value={consultation.fullAddress || consultation.address || '-'} />
           <InfoLine label="상태" value={consultation.status || '신규'} />
@@ -4687,6 +4730,7 @@ function ConsultationDetailModal({
           <InfoLine label="평수" value={consultation.areaRange || '-'} />
           <InfoLine label="현재 상태" value={consultation.homeStatus || '-'} />
           <InfoLine label="인테리어 이유" value={consultation.reason || '-'} />
+          <InfoLine label="원하는 공사" value={[consultation.workScope, consultation.workDetail].filter(Boolean).join('\n') || '-'} />
           <InfoLine label="예산" value={consultation.budget || '-'} />
           <InfoLine label="희망 시작일" value={consultation.timeline || '-'} />
           <InfoLine label="개인정보 동의" value={consultation.privacyAgreed ? '동의' : '확인 필요'} />
@@ -4862,12 +4906,33 @@ function AlimtalkActionModal({
   );
 }
 
-function InfoLine({ label, value }: { label: string; value: string }) {
+function InfoLine({ label, value, copy = false }: { label: string; value: string; copy?: boolean }) {
   return (
     <div className="grid grid-cols-[88px_1fr] gap-3">
       <span className="font-semibold text-[#4d5d66]">{label}</span>
-      <span className="text-[#171512]">{value}</span>
+      <span className="min-w-0 whitespace-pre-line break-words text-[#171512]">
+        {value}
+        {copy && <CopyValueButton label={label} value={value} />}
+      </span>
     </div>
+  );
+}
+
+function CopyValueButton({ label, value }: { label: string; value: string }) {
+  const [result, setResult] = useState<'' | 'copied' | 'failed'>('');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult('copied');
+    } catch {
+      setResult('failed');
+    }
+  };
+  return (
+    <button type="button" onClick={() => void copy()} aria-label={`${label} 복사`} className="ml-2 inline-flex items-center gap-1 rounded-md border border-[#c5d3da] bg-white px-2 py-0.5 text-xs! font-semibold text-[#273541] transition hover:bg-[#f7fafb]">
+      {result === 'copied' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+      <span aria-live="polite">{result === 'copied' ? '복사했어요' : result === 'failed' ? '복사하지 못했어요' : '복사'}</span>
+    </button>
   );
 }
 

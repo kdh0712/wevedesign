@@ -7,6 +7,7 @@ import { MoreHorizontal } from 'lucide-react';
 import {
   countSitesByCustomer,
   customerDeleteBlockedMessage,
+  emailForLinkedCustomer,
   findSamePhoneCustomers,
   groupSitesByCustomer,
   pickSitesToSync,
@@ -25,7 +26,7 @@ import { useUnsavedChanges } from './unsaved-changes';
 import type { Customer, Site } from './office-types';
 import { Panel, formatPhoneNumber, statusBadgeClass } from './office-ui';
 
-export type ConsultationDraft = { consultationId: string; name: string; phone: string; siteType: string; address: string; memo: string };
+export type ConsultationDraft = { consultationId: string; name: string; phone: string; email: string; siteType: string; address: string; memo: string };
 // What 빠른 찾기 opens in this tab: a new-site form, a site's form or a customer's window.
 export type SiteTabRequest = { kind: 'new' } | { kind: 'site'; siteId: string } | { kind: 'customer'; customerId: string };
 
@@ -386,7 +387,8 @@ export function CustomerSiteTab({
                             <span className="font-semibold text-[#171512]">{group.customer.name || '이름 없음'}</span>
                             <span className="text-[#60717d]">
                               {' '}
-                              · {group.customer.phone || '연락처 없음'} · {(siteCounts.get(group.customer._id) || 0) > 0 ? `현장 ${siteCounts.get(group.customer._id)}곳` : '현장 없음'}
+                              · {group.customer.phone || '연락처 없음'}
+                              {group.customer.email && ` · ${group.customer.email}`} · {(siteCounts.get(group.customer._id) || 0) > 0 ? `현장 ${siteCounts.get(group.customer._id)}곳` : '현장 없음'}
                             </span>
                           </span>
                           <span className="flex items-center gap-2">
@@ -432,12 +434,14 @@ export function CustomerSiteTab({
 function buildConsultationPrefill(draft: ConsultationDraft, customers: readonly Customer[]): SiteFormPrefill {
   const samePhone = findSamePhoneCustomers(draft.phone, customers);
   const linked = samePhone.length === 1 ? samePhone[0] : undefined;
+  const emailNote = linked && emailForLinkedCustomer(linked, draft) ? ' 이 고객에게 이메일이 없어 상담에 적은 이메일을 함께 저장합니다.' : '';
   return {
-    picked: linked ? { kind: 'existing', customer: linked } : emptyNewCustomer({ name: draft.name, phone: formatPhoneNumber(draft.phone) }),
+    picked: linked ? { kind: 'existing', customer: linked } : emptyNewCustomer({ name: draft.name, phone: formatPhoneNumber(draft.phone), email: draft.email }),
     fields: { siteType: draft.siteType || '아파트', address: draft.address, memo: draft.memo, status: '상담완료' },
     notice: linked
-      ? '상담 요청에서 가져왔습니다. 같은 번호의 기존 고객으로 연결했습니다. 다른 고객이면 [다른 고객]을 누르세요. 저장하면 상담은 완료로 바뀝니다.'
+      ? `상담 요청에서 가져왔습니다. 같은 번호의 기존 고객으로 연결했습니다. 다른 고객이면 [다른 고객]을 누르세요.${emailNote} 저장하면 상담은 완료로 바뀝니다.`
       : '상담 요청에서 가져왔습니다. 저장하면 상담은 완료로 바뀝니다.',
     consultationId: draft.consultationId,
+    contact: { email: draft.email, phone: draft.phone },
   };
 }

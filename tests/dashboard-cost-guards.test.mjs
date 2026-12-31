@@ -57,6 +57,12 @@ test('the same number within 10 minutes is a duplicate, not a new paid alert', (
   assert.equal(consultationRateDecision([{ phoneDigits: '01012345678', createdAt: at(3) }], current), 'duplicate');
   assert.equal(consultationRateDecision([{ phone: '010-1234-5678', createdAt: at(3) }], current), 'duplicate', 'older records without phoneDigits');
   assert.equal(consultationRateDecision([{ phoneDigits: '01012345678', createdAt: at(11) }], current), 'ok');
+  // Sent again with another email: the customer is putting a mistyped address right, which must reach the staff.
+  const mailed = [{ phoneDigits: '01012345678', email: 'hong@naver.con', createdAt: at(3) }];
+  assert.equal(consultationRateDecision(mailed, { ...current, email: 'hong@naver.com' }), 'ok');
+  assert.equal(consultationRateDecision(mailed, { ...current, email: ' Hong@NAVER.con ' }), 'duplicate');
+  assert.equal(consultationRateDecision(mailed, { ...current, email: '' }), 'duplicate');
+  assert.equal(consultationRateDecision([{ phoneDigits: '01012345678', createdAt: at(3) }], { ...current, email: 'hong@naver.com' }), 'duplicate', 'the first one carried no email');
   assert.equal(consultationRateDecision([{ phoneDigits: '01099998888', createdAt: at(1) }], current), 'ok');
 });
 
