@@ -31,8 +31,9 @@ import {
   Instagram,
 } from 'lucide-react';
 import { formatKoreanMobile } from '../lib/alert-phones';
-import { MANAGER_PERMISSIONS, effectivePermissions, hasAnyPermission, type ManagerPermission } from '../lib/manager-permissions';
-import { LAB_TAB_PERMISSIONS } from '../lib/manager-lab';
+import { MANAGER_PERMISSIONS, hasAnyPermission, type ManagerPermission } from '../lib/manager-permissions';
+import { canOpenTab, type ManagerTabKey as TabKey } from '../lib/manager-tabs';
+import { OFFICE_TARGET_PARAMS, findTargetUrl, officeTabOf, officeTargetFrom, type FindTarget } from '../lib/quick-find';
 import { clearStoredSession, readStoredSession, saveStoredSession } from '../lib/manager-session-storage';
 import { mergeOfficeLists, officeRefreshVersionsParam, shouldApplyOfficeRefresh, type OfficeVersions } from '../lib/office-changes';
 import { todayInSeoul } from '../lib/site-progress';
@@ -56,6 +57,8 @@ import { SignupPanel } from './signup-panel';
 import { DailyReportProgress } from './daily-report-progress';
 import { ManualDownloadButton } from './manual-download-button';
 import { RemoteSupportButton } from './remote-support-button';
+import { QuickFind } from './quick-find';
+import { rememberSite } from './recent-sites';
 import { ConsoleChat, SiteChatButton } from './chat/console-chat';
 import { useChatClient } from './chat/use-chat';
 import { NotificationBell } from './notification-bell';
@@ -66,7 +69,7 @@ import { LabTab } from './lab-tab';
 import { createSiteNotesApi, fetchWithHeaders } from './site-notes-api';
 import { SiteNotesSection } from './site-notes-section';
 import { CommaTextInput } from './comma-text-input';
-import { CustomerSiteTab, type ConsultationDraft } from './customer-site-tab';
+import { CustomerSiteTab, type ConsultationDraft, type SiteTabRequest } from './customer-site-tab';
 import type { CategoryOption, ManagedProject, ManagedProjectImage } from './project-types';
 import { ProjectUploadPanel } from './project-upload';
 import { ProjectWorkspace } from './project-workspace';
@@ -104,20 +107,6 @@ type ManagerApiResponse = {
 };
 
 type OfficeType = 'consultation' | 'customer' | 'site' | 'sale' | 'inventory' | 'vendor' | 'project';
-type TabKey =
-  | 'dashboard'
-  | 'consultations'
-  | 'sites'
-  | 'estimates'
-  | 'sales'
-  | 'acquisition'
-  | 'inventory'
-  | 'vendors'
-  | 'portfolio'
-  | 'integrations'
-  | 'lab'
-  | 'accounts'
-  | 'trash';
 
 type HomepageTabKey = 'basic' | 'hero' | 'liveSites' | 'sections' | 'history' | 'contact' | 'popup' | 'projects' | 'survey';
 
@@ -536,14 +525,6 @@ const tabs: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
   { key: 'trash', label: '휴지통', icon: <Trash2 size={16} /> },
 ];
 
-// A tab that is not itself an account permission opens with this permission (tabs are otherwise named after their permission).
-// The merged 고객·현장 tab opens with either the customers or the sites permission; 실험실 with any menu permission.
-const TAB_PERMISSION: Partial<Record<TabKey, readonly ManagerPermission[]>> = {
-  sites: ['sites', 'customers'],
-  acquisition: ['sites'],
-  lab: LAB_TAB_PERMISSIONS,
-};
-
 // Account permission checkboxes come from the permission list, not the tab list: 고객 정보 has no tab of its own any more.
 const PERMISSION_LABELS: Record<ManagerPermission, string> = {
   dashboard: '업무 현황',
@@ -705,6 +686,8 @@ export default function ManagerPage() {
   const [dailyReportSiteId, setDailyReportSiteId] = useState('');
   // A consultation on its way into the 고객·현장 tab ("고객·현장 등록").
   const [consultationDraft, setConsultationDraft] = useState<ConsultationDraft | null>(null);
+  // What 빠른 찾기 or an address opens inside the 고객·현장 tab.
+  const [siteTabRequest, setSiteTabRequest] = useState<SiteTabRequest | null>(null);
   const [activePreviewTarget, setActivePreviewTarget] = useState<PreviewTarget | null>(null);
   const [isSurveyEditorOpen, setIsSurveyEditorOpen] = useState(false);
   const [surveyEditorTab, setSurveyEditorTab] = useState(0);
@@ -750,9 +733,7 @@ export default function ManagerPage() {
 
   const visibleTabs = useMemo(() => {
     if (!currentUser) return tabs.filter((tab) => tab.key !== 'accounts' && tab.key !== 'trash');
-    if (currentUser.role === 'admin') return tabs;
-    const granted: string[] = effectivePermissions('staff', currentUser.permissions);
-    return tabs.filter((tab) => (TAB_PERMISSION[tab.key] ?? [tab.key]).some((permission) => granted.includes(permission)));
+    return tabs.filter((tab) => canOpenTab(currentUser, tab.key));
   }, [currentUser]);
 
   // 알림's 현장 보기: the site in 업무 현황's 현장별 바로 보기, or the 고객·현장 tab when 업무 현황 is not shown to this account.
@@ -898,16 +879,64 @@ export default function ManagerPage() {
     }
   }, [officeData.sites, selectedDashboardSiteId]);
 
-  // ?tab=sites (견적 작업's 새 현장 등록) opens that tab. It is taken out of the address, so a later refresh starts as usual;
-  // a tab the account may not see falls back to its first one (above).
+  // Opens what 빠른 찾기 found, or what the address names. Unsaved input in the way is asked about first.
+  const openFindTarget = (target: FindTarget) => {
+    if (target.kind === 'estimate' || target.kind === 'estimateCards') {
+      window.location.href = findTargetUrl(target);
+      return;
+    }
+    if (target.kind === 'chat') {
+      if (!hasAnyPermission(currentUser, ['sites'])) return;
+      if (officeData.sites.some((site) => site._id === target.siteId)) rememberSite(target.siteId);
+      setChatRoom(target.siteId);
+      return;
+    }
+    const tab = officeTabOf(target);
+    if (!tab || !canOpenTab(currentUser, tab) || !switchTab(tab)) return;
+    // In a narrow window the chat panel would hide what opens.
+    if (window.innerWidth < 1024) setChatRoom(null);
+    if (target.kind === 'newSite') setSiteTabRequest({ kind: 'new' });
+    if (target.kind === 'site') {
+      if (officeData.sites.some((site) => site._id === target.siteId)) setSiteTabRequest(target);
+      else setError('그 현장을 찾지 못했어요. 지워졌거나 오래된 현장일 수 있어요.');
+    }
+    if (target.kind === 'customer') {
+      if (officeData.customers.some((customer) => customer._id === target.customerId)) setSiteTabRequest(target);
+      else setError('그 고객을 찾지 못했어요. 지워졌거나 오래된 고객일 수 있어요.');
+    }
+    if (target.kind === 'consultation') {
+      const consultation = officeData.consultations.find((item) => item._id === target.consultationId);
+      if (!consultation) {
+        setError('그 상담 요청을 찾지 못했어요. 지워졌거나 오래된 상담일 수 있어요.');
+        return;
+      }
+      const view = (['new', 'progress', 'done'] as const).find((key) => consultationGroups[key].includes(consultation));
+      if (view) setConsultationView(view);
+      setSelectedConsultation(consultation);
+    }
+  };
+
+  // An address that names a place (견적 작업's 빠른 찾기 and 새 현장 등록): ?tab=sites, ?tab=sites&site=…, ?chat=… and so on. It is
+  // taken out of the address, so a later refresh starts as usual. The tab shows at once (one the account may not see falls
+  // back to its first one, above); what is inside it waits until the lists are there.
+  const addressTargetRef = useRef<FindTarget | null>(null);
   useEffect(() => {
     const url = new URL(window.location.href);
-    const wanted = tabs.find((tab) => tab.key === url.searchParams.get('tab'));
-    if (!url.searchParams.has('tab')) return;
-    if (wanted) setActiveTab(wanted.key);
-    url.searchParams.delete('tab');
+    if (!OFFICE_TARGET_PARAMS.some((name) => url.searchParams.has(name))) return;
+    const target = officeTargetFrom(url.searchParams);
+    OFFICE_TARGET_PARAMS.forEach((name) => url.searchParams.delete(name));
     window.history.replaceState(window.history.state, '', url);
+    const tab = target && officeTabOf(target);
+    if (tab) setActiveTab(tab);
+    if (target?.kind !== 'tab') addressTargetRef.current = target;
   }, []);
+  useEffect(() => {
+    const target = addressTargetRef.current;
+    if (!isUnlocked || !target) return;
+    addressTargetRef.current = null;
+    openFindTarget(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUnlocked]);
 
   useEffect(() => {
     // Also drops sessions saved before signed tokens and the old localStorage keys.
@@ -2311,6 +2340,11 @@ export default function ManagerPage() {
                 </button>
               </div>
             </div>
+            {isUnlocked && (
+              <div className="mt-3">
+                <QuickFind look="field" lists={officeData} onOpen={openFindTarget} />
+              </div>
+            )}
             <div className="mt-3 lg:hidden">
               <div className="flex gap-2 overflow-x-auto">
                 {visibleSections.map((section) => {
@@ -2487,6 +2521,8 @@ export default function ManagerPage() {
             }
             consultationDraft={consultationDraft}
             onConsultationDraftUsed={() => setConsultationDraft(null)}
+            openRequest={siteTabRequest}
+            onOpenRequestUsed={() => setSiteTabRequest(null)}
             onConsultationRegistered={finishRegisteredConsultation}
             setStatus={setStatus}
             setError={setError}
