@@ -4376,7 +4376,7 @@ function SurveyEditorModal({
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#17212b]/60 px-4 py-6 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 border-b border-[#d5dde2] px-6 py-5">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#38a9bd]">Consultation Survey</p>
@@ -4388,7 +4388,7 @@ function SurveyEditorModal({
           </button>
         </div>
 
-        <div className="grid max-h-[calc(90vh-92px)] overflow-hidden lg:grid-cols-[210px_1fr]">
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden lg:grid-cols-[210px_1fr] lg:grid-rows-[minmax(0,1fr)]">
           <div className="max-h-[220px] overflow-y-auto border-b border-[#d5dde2] bg-[#f7fafb] p-3 lg:max-h-none lg:border-b-0 lg:border-r">
             <div className="grid gap-2">
               {tabs.map((tab, index) => (
@@ -4406,7 +4406,7 @@ function SurveyEditorModal({
             </div>
           </div>
 
-          <div className="max-h-[calc(90vh-92px)] overflow-y-auto p-6 pb-28">
+          <div className="min-h-0 overflow-y-auto p-6 pb-0">
             {activeTab === 0 && (
               <StepEditor
                 title="첫 질문"
@@ -4548,7 +4548,7 @@ function SurveyEditorModal({
               </div>
             )}
 
-            <div className="sticky bottom-0 mt-8 flex justify-end gap-2 border-t border-[#d5dde2] bg-white/95 pt-4 backdrop-blur">
+            <div className="sticky bottom-0 -mx-6 mt-8 flex justify-end gap-2 border-t border-[#d5dde2] bg-white px-6 py-4">
               <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] px-5 py-3 font-semibold">
                 닫기
               </button>
@@ -4870,7 +4870,7 @@ function CopyValueButton({ label, value }: { label: string; value: string }) {
     }
   };
   return (
-    <button type="button" onClick={() => void copy()} aria-label={`${label} 복사`} className="ml-2 inline-flex items-center gap-1 rounded-md border border-[#c5d3da] bg-white px-2 py-0.5 text-xs font-semibold text-[#273541] transition hover:bg-[#f7fafb]">
+    <button type="button" onClick={() => void copy()} aria-label={`${label} 복사`} className="ml-2 inline-flex items-center gap-1 rounded-md border border-[#c5d3da] bg-white px-2 py-0.5 text-xs! font-semibold text-[#273541] transition hover:bg-[#f7fafb]">
       {result === 'copied' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
       <span aria-live="polite">{result === 'copied' ? '복사했어요' : result === 'failed' ? '복사하지 못했어요' : '복사'}</span>
     </button>

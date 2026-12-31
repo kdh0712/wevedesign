@@ -2518,7 +2518,7 @@ export default function WeveDesignLanding({
                                   // These buttons go away: a keyboard user stays at the field, a tap does not reopen the phone keyboard.
                                   if (event.detail === 0) contactFieldRefs.current.email?.focus();
                                 }}
-                                className="min-h-11 rounded-full border border-[#ddd3c2] bg-[#faf7f1] px-3.5 text-sm font-medium transition hover:border-[#bfb3a0]"
+                                className="min-h-11 rounded-full border border-[#ddd3c2] bg-[#faf7f1] px-3.5 text-sm! font-medium transition hover:border-[#bfb3a0]"
                               >
                                 {email.slice(email.indexOf('@'))}
                               </button>

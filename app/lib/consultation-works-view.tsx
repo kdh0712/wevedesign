@@ -52,7 +52,7 @@ export function WorkScopeQuestion({
             <button
               type="button"
               onClick={onEditPicks}
-              className="min-h-11 rounded-full border border-[#d8d1c5] bg-white px-4 py-2 text-sm font-semibold text-[#171512] transition hover:border-[#171512]"
+              className="min-h-11 rounded-full border border-[#d8d1c5] bg-white px-4 py-2 text-sm! font-semibold text-[#171512] transition hover:border-[#171512]"
             >
               다시 고르기
             </button>
@@ -143,7 +143,7 @@ export function ConsultationWorksDialog({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => onToggle(part, work)}
-                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-[15px] font-medium transition ${
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-[15px]! font-medium transition ${
                         selected ? 'border-[#171512] bg-[#171512] text-white' : 'border-[#ddd3c2] bg-[#faf7f1] text-[#171512] hover:border-[#bfb3a0]'
                       }`}
                     >

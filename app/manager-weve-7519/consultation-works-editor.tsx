@@ -72,7 +72,7 @@ export function ConsultationWorksEditor({
           setNewPartId(next.parts[next.parts.length - 1].id);
           onChange(() => next);
         }}
-        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-[#38a9bd] px-4 py-3 text-sm font-semibold text-[#14798a] transition hover:bg-[#e8f8fb] disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-[#38a9bd] px-4 py-3 text-sm! font-semibold text-[#14798a] transition hover:bg-[#e8f8fb] disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Plus size={15} aria-hidden="true" />
         {full ? `부분은 ${WORK_LIMITS.parts}개까지 넣을 수 있어요` : '부분 추가 (예: 드레스룸, 다용도실)'}
@@ -163,7 +163,7 @@ function PartCard({
                   hiddenFor: current.hiddenFor.includes(group.id) ? current.hiddenFor.filter((id) => id !== group.id) : [...current.hiddenFor, group.id],
                 }))
               }
-              className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 font-semibold transition ${shown ? 'border-[#38a9bd] bg-[#e8f8fb] text-[#14798a]' : 'border-[#d5dde2] bg-white text-[#60717d]'}`}
+              className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs! font-semibold transition ${shown ? 'border-[#38a9bd] bg-[#e8f8fb] text-[#14798a]' : 'border-[#d5dde2] bg-white text-[#60717d]'}`}
             >
               {shown && <Check size={11} aria-hidden="true" />}
               {group.label || '이름 없는 묶음'}
@@ -200,7 +200,7 @@ function WorkInput({ part, onUpdate }: { part: WorkPart; onUpdate: (update: (par
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`${part.name.trim() || '이 부분'}에 공사 추가`}
-        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-dashed border-[#38a9bd] px-3 text-sm font-semibold text-[#14798a] transition hover:bg-[#e8f8fb]"
+        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-dashed border-[#38a9bd] px-3 text-sm! font-semibold text-[#14798a] transition hover:bg-[#e8f8fb]"
       >
         <Plus size={13} aria-hidden="true" />
         공사 추가
@@ -234,7 +234,7 @@ function WorkInput({ part, onUpdate }: { part: WorkPart; onUpdate: (update: (par
         onBlur={() => {
           if (add()) close();
         }}
-        className="h-8 w-36 rounded-full border border-[#38a9bd] bg-white px-3 text-sm outline-none"
+        className="h-8 w-36 rounded-full border border-[#38a9bd] bg-white px-3 text-sm! outline-none"
       />
       {problem && (
         <span role="alert" className="text-xs font-semibold text-[#b3261e]">
