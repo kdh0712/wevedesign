@@ -21,11 +21,14 @@ import { CustomerEditDialog } from './customer-edit-dialog';
 import { emptyNewCustomer, type NewCustomerFields } from './customer-picker';
 import { CustomerSiteForm, type SaveOfficeRecord, type SiteFormPrefill } from './customer-site-form';
 import { SiteFolderNav } from './site-folder-nav';
+import { rememberSite } from './recent-sites';
 import { useUnsavedChanges } from './unsaved-changes';
 import type { Customer, Site } from './office-types';
 import { Panel, formatPhoneNumber, statusBadgeClass } from './office-ui';
 
 export type ConsultationDraft = { consultationId: string; name: string; phone: string; email: string; siteType: string; address: string; memo: string };
+// What 빠른 찾기 opens in this tab: a new-site form, a site's form or a customer's window.
+export type SiteTabRequest = { kind: 'new' } | { kind: 'site'; siteId: string } | { kind: 'customer'; customerId: string };
 
 type Selection = SiteSelection;
 type ListView = 'sites' | 'customers';
@@ -85,6 +88,8 @@ export function CustomerSiteTab({
   onOpenEstimate,
   consultationDraft,
   onConsultationDraftUsed,
+  openRequest,
+  onOpenRequestUsed,
   onConsultationRegistered,
   setStatus,
   setError,
@@ -101,6 +106,8 @@ export function CustomerSiteTab({
   onOpenEstimate?: (siteId: string) => void;
   consultationDraft: ConsultationDraft | null;
   onConsultationDraftUsed: () => void;
+  openRequest: SiteTabRequest | null;
+  onOpenRequestUsed: () => void;
   // Marks the consultation 완료; false when that could not be saved.
   onConsultationRegistered: (consultationId: string) => Promise<boolean>;
   setStatus: (text: string) => void;
@@ -116,6 +123,7 @@ export function CustomerSiteTab({
   const [lastSaved, setLastSaved] = useState<{ siteId: string; title: string } | null>(null);
   const [editingCustomer, setEditingCustomer] = useState<{ customer: Customer; openSite?: { site: Site; separatePhone: boolean } } | null>(null);
   const [openMenu, setOpenMenu] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   // The manager's tab change and page close ask first while the form is unsaved (./unsaved-changes.tsx).
   const [formDirty, setFormDirty] = useState(false);
@@ -164,6 +172,24 @@ export function CustomerSiteTab({
     startNew(buildConsultationPrefill(consultationDraft, customers));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consultationDraft]);
+
+  useEffect(() => {
+    if (!openRequest) return;
+    onOpenRequestUsed();
+    if (openRequest.kind === 'customer') {
+      const customer = customers.find((item) => item._id === openRequest.customerId);
+      if (customer) setEditingCustomer({ customer });
+      return;
+    }
+    if (openRequest.kind === 'new') startNew();
+    else openSite(openRequest.siteId);
+    // The form is at the top of the tab, which may be scrolled away.
+    rootRef.current?.scrollIntoView({ block: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
+
+  const openSiteId = selection.mode === 'edit' ? selection.siteId : '';
+  useEffect(() => rememberSite(openSiteId), [openSiteId]);
 
   // A site that left the list (deleted, or moved past the loaded 200) closes its form.
   useEffect(() => {
@@ -273,7 +299,7 @@ export function CustomerSiteTab({
   };
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[0.85fr_1.15fr] xl:items-start">
+    <div ref={rootRef} className="grid scroll-mt-4 gap-5 xl:grid-cols-[0.85fr_1.15fr] xl:items-start">
       <Panel title={selection.mode === 'edit' ? '현장 보기·수정' : '새 현장 등록'}>
         {lastSaved && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#b7dfc6] bg-[#eef8f1] px-3 py-2 text-sm text-[#1f5f36]">
