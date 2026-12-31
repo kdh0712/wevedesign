@@ -6,6 +6,7 @@ import {
   findRange,
   findStart,
   findTargetUrl,
+  officeTabOf,
   officeTargetFrom,
   estimateViewFrom,
   siteWays,
@@ -225,4 +226,15 @@ test('when a recent site was opened', () => {
   // 12:00 in Seoul: thirteen hours ago was yesterday.
   assert.equal(ago(13 * 60), '어제');
   assert.equal(ago(3 * 24 * 60), '12월 28일');
+});
+
+test('the tab of the management page a target is in', () => {
+  assert.equal(officeTabOf({ kind: 'tab', tab: 'vendors' }), 'vendors');
+  assert.equal(officeTabOf({ kind: 'newSite' }), 'sites');
+  assert.equal(officeTabOf({ kind: 'site', siteId: 's1' }), 'sites');
+  assert.equal(officeTabOf({ kind: 'customer', customerId: 'c1' }), 'sites');
+  assert.equal(officeTabOf({ kind: 'consultation', consultationId: 'q1' }), 'consultations');
+  // A chat opens over any tab, and the estimates are a page of their own.
+  assert.equal(officeTabOf({ kind: 'chat', siteId: 's1' }), null);
+  assert.equal(officeTabOf({ kind: 'estimate', siteId: 's1' }), null);
 });

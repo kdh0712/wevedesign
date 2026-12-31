@@ -138,6 +138,13 @@ export function findTargetUrl(target: FindTarget): string {
   }
 }
 
+// The management page's tab a target is in; null when it is in none (a chat opens over any tab, 견적 작업 is its own page).
+export function officeTabOf(target: FindTarget): ManagerTabKey | null {
+  if (target.kind === 'tab') return target.tab;
+  if (target.kind === 'consultation') return 'consultations';
+  return target.kind === 'newSite' || target.kind === 'site' || target.kind === 'customer' ? 'sites' : null;
+}
+
 export const OFFICE_TARGET_PARAMS = ['tab', 'new', 'site', 'chat', 'customer', 'consultation'] as const;
 
 export function officeTargetFrom(params: URLSearchParams): FindTarget | null {
@@ -208,10 +215,8 @@ export const FIND_COMMANDS: readonly FindCommand[] = [
 ];
 const USUAL_COMMANDS = ['new-site', 'quote', 'purchase'];
 
-function commandTab(command: FindCommand): ManagerTabKey {
-  if (command.target?.kind === 'tab') return command.target.tab;
-  return command.target?.kind === 'newSite' ? 'sites' : 'estimates';
-}
+// The menu a function belongs to; the ones that are in none are in 견적 작업.
+const commandTab = (command: FindCommand): ManagerTabKey => (command.target && officeTabOf(command.target)) || 'estimates';
 
 // --- Results ----------------------------------------------------------------------------------------------------------
 

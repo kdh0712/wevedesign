@@ -19,8 +19,10 @@ import {
   type CardSite,
   type SiteCard,
 } from '../../lib/estimate-site-cards';
+import { findTargetUrl } from '../../lib/quick-find';
 import { SITE_LIST_FILTERS, countSiteListFilters, filterSiteList, type SiteListFilter } from '../../lib/site-list-filter';
 import { Panel, statusBadgeClass } from '../office-ui';
+import { QuickFind } from '../quick-find';
 
 export type SiteCardData = { sites: CardSite[]; estimates: CardEstimate[] };
 
@@ -122,6 +124,7 @@ export function EstimateSiteCards({
   };
 
   const sites = useMemo(() => data?.sites || [], [data]);
+  const findLists = useMemo(() => ({ sites }), [sites]);
   const cards = useMemo(() => buildSiteCards(sites, data?.estimates || []), [sites, data]);
   const counts = useMemo(() => countSiteListFilters(sites), [sites]);
   const shown = useMemo(() => {
@@ -176,6 +179,13 @@ export function EstimateSiteCards({
             <p className="hidden text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd] sm:block">WEVE ESTIMATE</p>
             <h1 className="text-xl font-semibold tracking-normal md:text-2xl">견적 작업</h1>
           </div>
+          <QuickFind
+            look="button"
+            lists={findLists}
+            onOpen={(target) => {
+              if (target.kind !== 'estimateCards') window.location.href = findTargetUrl(target);
+            }}
+          />
           {helpButtons}
         </div>
       </header>

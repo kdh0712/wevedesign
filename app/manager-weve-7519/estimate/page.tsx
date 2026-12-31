@@ -82,6 +82,9 @@ import { headlineAmount } from '../../lib/estimate-headline-amount';
 import { siteAreaLabel } from '../../lib/site-area';
 import { ESTIMATE_WORK_PATH, type CardEstimate } from '../../lib/estimate-site-cards';
 import { EstimateSitePicker } from './site-picker';
+import { ESTIMATE_VIEW_PARAMS, estimateViewFrom, findTargetUrl, type EstimateView, type FindTarget } from '../../lib/quick-find';
+import { QuickFind } from '../quick-find';
+import { rememberSite } from '../recent-sites';
 import { EstimateSiteCards } from './site-cards';
 import { ToolbarMenu } from './toolbar-menu';
 import { normalizeReceiptId } from '../../lib/site-receipts';
@@ -1146,6 +1149,50 @@ export default function EstimateWorkspacePage() {
     window.history.replaceState(window.history.state, '', url);
   }, [selectedSiteId]);
 
+  // The site on screen counts as opened lately for 빠른 찾기.
+  const openSiteId = isUnlocked && selectedSite ? selectedSite._id : '';
+  useEffect(() => rememberSite(openSiteId), [openSiteId]);
+  const findLists = useMemo(() => ({ sites }), [sites]);
+
+  // Shows the screen 빠른 찾기 or the address names; 견적서 when it names none. The 부가세 switch moves only when it is named.
+  const showView = (view?: EstimateView | null) => {
+    setActiveTab(view?.tab || 'lines');
+    if (view?.doc) {
+      setDocumentView(view.doc);
+      setDocumentDetailPageIndex(0);
+    }
+    if (view?.vat) setVatMode(view.vat);
+  };
+
+  const openFindTarget = (target: FindTarget) => {
+    if (target.kind === 'estimate' && target.siteId === selectedSiteId) {
+      showView(target.view);
+    } else if (target.kind === 'site' && target.siteId === selectedSiteId && canEditSites) {
+      setSiteEditId(target.siteId);
+    } else if (target.kind === 'estimate') {
+      guardUnsavedChanges(() => {
+        void loadSiteEstimates(target.siteId).then((loaded) => {
+          if (loaded) showView(target.view);
+        });
+      });
+    } else {
+      guardUnsavedChanges(() => {
+        allowLeaveRef.current = true;
+        window.location.href = findTargetUrl(target);
+      });
+    }
+  };
+
+  // ?view= (with doc and vat) opens that screen once; it is taken out of the address, so a later refresh starts as usual.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!ESTIMATE_VIEW_PARAMS.some((name) => url.searchParams.has(name))) return;
+    const view = estimateViewFrom(url.searchParams);
+    if (view) showView(view);
+    ESTIMATE_VIEW_PARAMS.forEach((name) => url.searchParams.delete(name));
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
+
   useEffect(() => {
     // Never auto-login from a stored password: only this tab's signed manager session is used.
     window.localStorage.removeItem('weve-manager-password');
@@ -1653,19 +1700,21 @@ export default function EstimateWorkspacePage() {
   };
 
   // Loads one site's versions and only then moves the selection, so the header never shows one site over another
-  // site's estimate. A later call wins if several are in flight.
+  // site's estimate. A later call wins if several are in flight. true when this one's site is now on screen.
   const loadSiteEstimates = async (siteId: string, preferredEstimateId = '') => {
     const requestId = ++siteRequestRef.current;
     setIsLoadingSite(true);
     try {
       const data = await fetchEstimateApi({ part: 'estimates', siteId }, authHeaders(), '현장 견적을 불러오지 못했습니다.');
-      if (requestId !== siteRequestRef.current) return;
+      if (requestId !== siteRequestRef.current) return false;
       setEstimates(data.estimates || []);
       setSelectedSiteId(siteId);
       setIsManualNewEstimateVersion(false);
       setSelectedEstimateId(preferredEstimateId);
+      return true;
     } catch (caught) {
       if (requestId === siteRequestRef.current) setError(caught instanceof Error ? caught.message : '현장 견적 조회 중 오류가 발생했습니다.');
+      return false;
     } finally {
       if (requestId === siteRequestRef.current) setIsLoadingSite(false);
     }
@@ -3063,6 +3112,7 @@ export default function EstimateWorkspacePage() {
               <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd]">WEVE ESTIMATE</p>
               <h1 className="text-xl font-semibold tracking-normal md:text-2xl">현장별 견적 작업</h1>
             </div>
+            <QuickFind look="button" lists={findLists} openSiteId={openSiteId} onOpen={openFindTarget} />
             <ManualDownloadButton book="estimate" authHeaders={() => authHeaders()} />
             <RemoteSupportButton />
           </div>
