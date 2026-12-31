@@ -233,3 +233,10 @@ export function unlinkWorkLinesFromLine<T extends { sourceLineId?: string }>(wor
 export function linkedWorkLineCount(workLines: Array<{ sourceLineId?: string }>, lineId: string) {
   return workLines.filter((line) => line.sourceLineId === lineId).length;
 }
+
+// What to do when staff ask for another site, version or page. 'wait': a save is running, and its answer still belongs to
+// the version on screen; opened over it, the next site or version would lose what is typed there, or be saved over this one.
+export function leaveStep(state: { saving: boolean; unsaved: boolean }): 'wait' | 'ask' | 'go' {
+  if (state.saving) return 'wait';
+  return state.unsaved ? 'ask' : 'go';
+}

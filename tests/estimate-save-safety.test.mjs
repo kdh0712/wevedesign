@@ -15,6 +15,7 @@ import {
   unlinkWorkLinesFromLine,
   unnamedPricedAmount,
   unnamedPricedLineCount,
+  leaveStep,
 } from '../app/lib/estimate-save-safety.ts';
 
 const stored = {
@@ -261,4 +262,12 @@ test('materialFieldsToKeep: a 자재 DB save leaves the 실행단가 and 공통 
   assert.deepEqual(materialFieldsToKeep({ name: '타일', unitPrice: 30000 }), ['executionUnitPrice', 'commonOptions']);
   assert.deepEqual(materialFieldsToKeep({ name: '타일', unitPrice: 30000, executionUnitPrice: 0 }), ['commonOptions']);
   assert.deepEqual(materialFieldsToKeep({ name: '공통', executionUnitPrice: 1, commonOptions: [] }), []);
+});
+
+test('another site or version opens only once a running save is done, and asks when something is unsaved', () => {
+  assert.equal(leaveStep({ saving: false, unsaved: false }), 'go');
+  assert.equal(leaveStep({ saving: false, unsaved: true }), 'ask');
+  // The save's answer would otherwise point the editor back at the version it saved, over what is on screen by then.
+  assert.equal(leaveStep({ saving: true, unsaved: false }), 'wait');
+  assert.equal(leaveStep({ saving: true, unsaved: true }), 'wait');
 });
