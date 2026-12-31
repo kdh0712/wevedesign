@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         <div className="mt-8 border-t border-[#eadfcd] pt-6 text-sm leading-7 text-[#625d54]">
           <p>개인정보 보호책임자: 대표 김현종</p>
           <p>연락처: 031-381-0489</p>
-          <p>시행일: 2026년 6월 22일</p>
+          <p>시행일: 2026년 12월 31일</p>
         </div>
         <Link href="/" className="mt-8 inline-flex rounded-md bg-[#171512] px-5 py-3 font-semibold text-white">홈으로 돌아가기</Link>
       </div>

@@ -17,7 +17,7 @@ import {
   type CommonBulkRow,
   type CommonBulkShared,
 } from '../../lib/estimate-common-options';
-import { isUnnamedPricedLine, linkedWorkLineCount, unlinkWorkLinesFromLine, unnamedPricedAmount, unnamedPricedLineCount } from '../../lib/estimate-save-safety';
+import { isUnnamedPricedLine, leaveStep, linkedWorkLineCount, unlinkWorkLinesFromLine, unnamedPricedAmount, unnamedPricedLineCount } from '../../lib/estimate-save-safety';
 import { canMergeDetailLine, mergedDetailLineIds, toggleDetailOneLine } from '../../lib/estimate-detail-one-line';
 import {
   dbPickKey,
@@ -852,11 +852,15 @@ export default function EstimateWorkspacePage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoadingSite, setIsLoadingSite] = useState(false);
+  // The site whose versions are being read, '' for none.
+  const [loadingSiteId, setLoadingSiteId] = useState('');
+  const isLoadingSite = Boolean(loadingSiteId);
   const siteRequestRef = useRef(0);
   const [savedSnapshot, setSavedSnapshot] = useState<{ editor: string; legacy: string } | null>(null);
   const [snapshotRequest, setSnapshotRequest] = useState(0);
   const [leaveGuard, setLeaveGuard] = useState<{ proceed: () => void } | null>(null);
+  // Another site, version or page asked for while a save was running; it opens when that save is done.
+  const [leaveAfterSave, setLeaveAfterSave] = useState<{ proceed: () => void } | null>(null);
   const allowLeaveRef = useRef(false);
   // The browser may bring this page back as it was left (Back from the site cards): unsaved input asks again from then on.
   useEffect(() => {
@@ -1135,9 +1139,21 @@ export default function EstimateWorkspacePage() {
   }, [hasUnsavedChanges]);
 
   const guardUnsavedChanges = (proceed: () => void) => {
-    if (hasUnsavedChanges) setLeaveGuard({ proceed });
+    const step = leaveStep({ saving: isSaving, unsaved: hasUnsavedChanges });
+    if (step === 'wait') setLeaveAfterSave({ proceed });
+    else if (step === 'ask') setLeaveGuard({ proceed });
     else proceed();
   };
+
+  // The save is done: go on, or ask when something was typed after it was sent. A save that failed has already dropped the
+  // request (saveEstimate), so its message is read on the page it belongs to.
+  useEffect(() => {
+    if (!leaveAfterSave || isSaving) return;
+    setLeaveAfterSave(null);
+    guardUnsavedChanges(leaveAfterSave.proceed);
+    // guardUnsavedChanges reads the state of this very render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaveAfterSave, isSaving]);
 
   // The site on screen goes into the address (?siteId=), so a refresh, a bookmark or a copied link opens the same site.
   // The page reads it on load (below); switching sites inside the page used to leave the first one there.
@@ -1167,7 +1183,8 @@ export default function EstimateWorkspacePage() {
     if ((target.kind === 'estimate' || (target.kind === 'site' && canEditSites)) && target.siteId === selectedSiteId) {
       // Staying here: another site still being read must not take over the screen afterwards.
       siteRequestRef.current += 1;
-      setIsLoadingSite(false);
+      setLoadingSiteId('');
+      setLeaveAfterSave(null);
       if (target.kind === 'site') setSiteEditId(target.siteId);
       else showView(target.view);
     } else if (target.kind === 'estimate') {
@@ -1704,7 +1721,7 @@ export default function EstimateWorkspacePage() {
   // site's estimate. A later call wins if several are in flight. true when this one's site is now on screen.
   const loadSiteEstimates = async (siteId: string, preferredEstimateId = '') => {
     const requestId = ++siteRequestRef.current;
-    setIsLoadingSite(true);
+    setLoadingSiteId(siteId);
     try {
       const data = await fetchEstimateApi({ part: 'estimates', siteId }, authHeaders(), '현장 견적을 불러오지 못했습니다.');
       if (requestId !== siteRequestRef.current) return false;
@@ -1717,7 +1734,7 @@ export default function EstimateWorkspacePage() {
       if (requestId === siteRequestRef.current) setError(caught instanceof Error ? caught.message : '현장 견적 조회 중 오류가 발생했습니다.');
       return false;
     } finally {
-      if (requestId === siteRequestRef.current) setIsLoadingSite(false);
+      if (requestId === siteRequestRef.current) setLoadingSiteId('');
     }
   };
 
@@ -1785,6 +1802,7 @@ export default function EstimateWorkspacePage() {
       // The conflict dialog explains it and offers the ways out; nothing was saved.
       if (response.status === 409 && data.conflict) {
         setSaveConflict(data.conflict);
+        setLeaveAfterSave(null);
         return false;
       }
       if (!response.ok) throw new Error(data.error || '견적 저장에 실패했습니다.');
@@ -1816,6 +1834,7 @@ export default function EstimateWorkspacePage() {
       return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '견적 저장 중 오류가 발생했습니다.');
+      setLeaveAfterSave(null);
       return false;
     } finally {
       setIsSaving(false);
@@ -3128,12 +3147,6 @@ export default function EstimateWorkspacePage() {
                 });
               }}
             />
-            {isLoadingSite && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60717d]">
-                <Loader2 className="animate-spin text-[#38a9bd]" size={14} />
-                불러오는 중
-              </span>
-            )}
             {hasUnsavedChanges && <span className="rounded-full bg-[#fff3c7] px-3 py-1 text-xs font-bold text-[#8b6420]">저장 안 된 변경 있음</span>}
             <button type="button" onClick={() => void saveEstimate()} disabled={isSaving || isLoadingSite} className="inline-flex items-center gap-2 rounded-md bg-[#f1c76a] px-5 py-2.5 font-semibold disabled:opacity-60">
               <Save size={17} />
@@ -3143,7 +3156,22 @@ export default function EstimateWorkspacePage() {
         </div>
       </header>
 
-      <section className="mx-auto grid max-w-[1680px] gap-4 px-4 py-4">
+      {(isLoadingSite || leaveAfterSave) && (
+        <div role="status" className="no-print pointer-events-none fixed inset-x-0 top-[38vh] z-30 flex justify-center px-4">
+          <p className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[#d5dde2] bg-white px-5 py-3.5 font-semibold shadow-xl">
+            <Loader2 className="shrink-0 animate-spin text-[#38a9bd]" size={18} />
+            <span className="min-w-0 truncate">
+              {isLoadingSite ? `${sites.find((site) => site._id === loadingSiteId)?.title || '현장'} 불러오는 중…` : '저장하는 중이에요. 끝나면 바로 넘어가요.'}
+            </span>
+          </p>
+        </div>
+      )}
+
+      {/* inert: what is typed while another estimate is on its way would be gone when it opens. */}
+      <section
+        inert={isLoadingSite || Boolean(leaveAfterSave)}
+        className={`mx-auto grid max-w-[1680px] gap-4 px-4 py-4 transition-opacity ${isLoadingSite || leaveAfterSave ? 'opacity-50' : ''}`}
+      >
         {(status || error) && (
           <div className={`no-print rounded-lg border p-4 text-sm font-semibold ${error ? 'border-red-200 bg-red-50 text-red-600' : 'border-[#cde8d6] bg-[#f0fbf4] text-[#2f7d45]'}`}>
             {error || status}
@@ -3282,11 +3310,11 @@ export default function EstimateWorkspacePage() {
                       </option>
                     ))}
                   </select>
-                  <button type="button" onClick={() => startNewVersion(true)} className="inline-flex items-center justify-center gap-2 rounded-md bg-[#f1c76a] px-4 py-2 text-sm font-semibold">
+                  <button type="button" onClick={() => startNewVersion(true)} disabled={isSaving} className="inline-flex items-center justify-center gap-2 rounded-md bg-[#f1c76a] px-4 py-2 text-sm font-semibold disabled:opacity-60">
                     <Copy size={16} />
                     현재 버전 복사
                   </button>
-                  <button type="button" onClick={() => guardUnsavedChanges(() => startNewVersion(false))} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold">
+                  <button type="button" onClick={() => guardUnsavedChanges(() => startNewVersion(false))} disabled={isSaving} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2 text-sm font-semibold disabled:opacity-60">
                     빈 버전으로 시작
                   </button>
                 </div>
@@ -5354,16 +5382,17 @@ export default function EstimateWorkspacePage() {
               </button>
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={() => {
                   const { proceed } = leaveGuard;
                   setLeaveGuard(null);
                   proceed();
                 }}
-                className="rounded-md border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600"
+                className="rounded-md border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 disabled:opacity-60"
               >
                 저장하지 않고 계속
               </button>
-              <button type="button" onClick={() => setLeaveGuard(null)} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2.5 text-sm font-semibold">
+              <button type="button" onClick={() => setLeaveGuard(null)} disabled={isSaving} className="rounded-md border border-[#d5dde2] bg-white px-4 py-2.5 text-sm font-semibold disabled:opacity-60">
                 취소
               </button>
             </div>
