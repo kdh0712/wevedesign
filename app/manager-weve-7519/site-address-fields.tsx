@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { MANAGER_SESSION_STORAGE_KEY, parseStoredSession } from '../lib/manager-session-storage';
-import { fillIfOurs, pickedAddress, unitText, withUnit, type BuildingLot, type PickedAddress, type PostcodeData } from '../lib/site-address';
+import { addressTail, fillIfOurs, pickedAddress, unitText, withUnit, type BuildingLot, type PickedAddress, type PostcodeData } from '../lib/site-address';
 import { normalizeSiteArea } from '../lib/site-area';
 import { loadPostcode } from './kakao-postcode';
 
@@ -16,7 +16,7 @@ type AreaAnswer = { found: true; privateArea: number; supplyArea: number | null;
 type Lookup =
   | { kind: 'idle' }
   | { kind: 'busy' }
-  | { kind: 'found'; privateArea: number; supplyArea: number; pyeong: number; kept: string }
+  | { kind: 'found'; home: string; privateArea: number; supplyArea: number; pyeong: number; kept: string }
   | { kind: 'problem'; text: string };
 
 const API = '/api/manager/building-area';
@@ -48,13 +48,15 @@ async function callArea<T>(body?: unknown): Promise<{ ok: true; data: T } | { ok
 
 const notFoundText = (reason: 'none' | 'several') =>
   reason === 'several'
-    ? '같은 호수의 집이 여럿 있어요. 동을 넣고 다시 찾거나 평수를 직접 넣어 주세요.'
+    ? '같은 호수의 집이 여럿이라 고르지 못했어요. 동·호를 확인하거나 평수를 직접 넣어 주세요.'
     : '건축물대장에서 이 집을 찾지 못했어요. 동·호를 확인하거나 평수를 직접 넣어 주세요. 주소는 그대로 저장돼요.';
 
 export function useSiteAddress(values: SiteAddressValues, set: (patch: Partial<SiteAddressValues>) => void) {
   const [picked, setPicked] = useState<PickedAddress | null>(null);
   const [unit, setUnit] = useState<Unit>(NO_UNIT);
   const [filled, setFilled] = useState<SiteAddressValues>(NOTHING_FILLED);
+  // The 현장명 and 평수 the last pick or 동·호 found written already and left alone.
+  const [left, setLeft] = useState({ title: '', area: '' });
   const [lookup, setLookup] = useState<Lookup>({ kind: 'idle' });
   // The fields as they are when an answer comes back, not as they were when it was asked for.
   const latest = useRef({ values, filled });
@@ -70,32 +72,44 @@ export function useSiteAddress(values: SiteAddressValues, set: (patch: Partial<S
     [],
   );
 
-  const place = (next: PickedAddress, nextUnit: Unit, address: string) => {
+  // What follows the picked address in 주소; null when it was rewritten by hand, so the picked building no longer counts.
+  const tail = picked ? addressTail(values.address, filled.address) : null;
+
+  const place = (next: PickedAddress, nextUnit: Unit, nextTail: string) => {
     asked.current += 1;
     const words = unitText(nextUnit.dong, nextUnit.ho);
+    const address = withUnit(next.address, words);
     const title = withUnit(next.building, words);
     setPicked(next);
     setUnit(nextUnit);
-    setFilled({ address: withUnit(next.address, words), title, area: '' });
+    setFilled({ address, title, area: '' });
     setLookup({ kind: 'idle' });
     // A 평수 found for the home before this one goes away with it.
-    set({ address, title: fillIfOurs(values.title, filled.title, title), area: fillIfOurs(values.area, filled.area, '') });
+    const patch = { address: `${address}${nextTail}`, title: fillIfOurs(values.title, filled.title, title), area: fillIfOurs(values.area, filled.area, '') };
+    setLeft({ title: title && patch.title !== title ? patch.title : '', area: patch.area });
+    set(patch);
   };
 
   return {
-    picked,
+    picked: tail === null ? null : picked,
+    // Rewritten by hand after a pick: 현장명 and 평수 may still tell of the home before.
+    rewritten: picked !== null && tail === null,
     unit,
     lookup,
-    isFilled: (key: keyof SiteAddressValues) => Boolean(filled[key]) && values[key] === filled[key],
-    pick: (data: PostcodeData) => {
-      const next = pickedAddress(data);
-      place(next, NO_UNIT, next.address);
+    isFilled: (key: keyof SiteAddressValues) => tail !== null && Boolean(filled[key]) && values[key] === filled[key],
+    kept: [left.title.trim() && values.title === left.title ? '현장명' : '', left.area.trim() && values.area === left.area ? '평수' : ''].filter(Boolean),
+    pick: (data: PostcodeData) => place(pickedAddress(data), NO_UNIT, ''),
+    editAddress: (address: string) => {
+      if (!picked || addressTail(address, filled.address) !== null) return set({ address });
+      // The home that was looked up is gone from the address: its 평수 and an answer on its way go too.
+      asked.current += 1;
+      setLookup({ kind: 'idle' });
+      if (!filled.area) return set({ address });
+      setFilled({ ...filled, area: '' });
+      set({ address, area: fillIfOurs(values.area, filled.area, '') });
     },
     changeUnit: (patch: Partial<Unit>) => {
-      if (!picked) return;
-      const next = { ...unit, ...patch };
-      // An address changed by hand since it was picked is left as it is.
-      place(picked, next, values.address === filled.address ? withUnit(picked.address, unitText(next.dong, next.ho)) : values.address);
+      if (picked && tail !== null) place(picked, { ...unit, ...patch }, tail);
     },
     findArea: async (lot: BuildingLot) => {
       if (lookup.kind === 'busy') return;
@@ -118,7 +132,7 @@ export function useSiteAddress(values: SiteAddressValues, set: (patch: Partial<S
       const found = String(pyeong);
       const area = fillIfOurs(now.values.area, now.filled.area, found);
       const typed = normalizeSiteArea(area);
-      setLookup({ kind: 'found', privateArea, supplyArea, pyeong, kept: 'value' in typed && typed.value === found ? '' : area.trim() });
+      setLookup({ kind: 'found', home: unitText(unit.dong, unit.ho), privateArea, supplyArea, pyeong, kept: 'value' in typed && typed.value === found ? '' : area.trim() });
       if (area !== found) return;
       setFilled({ ...now.filled, area: found });
       set({ area: found });
@@ -197,14 +211,12 @@ function PostcodePanel({ query, onPick, onClose }: { query: string; onPick: (dat
 export function SiteAddressFields({
   site,
   address,
-  onAddressChange,
   disabled,
   labelClass,
   inputClass,
 }: {
   site: ReturnType<typeof useSiteAddress>;
   address: string;
-  onAddressChange: (address: string) => void;
   disabled: boolean;
   labelClass: string;
   inputClass: string;
@@ -218,22 +230,39 @@ export function SiteAddressFields({
   const [ready, setReady] = useState(false);
   const searchRef = useRef<HTMLButtonElement>(null);
   const dongRef = useRef<HTMLInputElement>(null);
-  const { unit, lookup } = site;
-  // 동·호 and 평수 belong to the picked building: an address rewritten by hand to another place is on its own.
-  const picked = site.picked && address.startsWith(site.picked.address) ? site.picked : null;
+  const { picked, unit, lookup, kept } = site;
   const lot = ready ? (picked?.lot ?? null) : null;
   const hasPicked = Boolean(picked);
 
   useEffect(() => {
     if (!hasPicked) return;
     let live = true;
-    void callArea<{ ready: boolean }>().then((answer) => {
-      if (live && answer.ok) setReady(answer.data.ready);
-    });
+    let retry = 0;
+    const askReady = (again: boolean) =>
+      void callArea<{ ready: boolean }>().then((answer) => {
+        if (!live) return;
+        if (answer.ok) setReady(answer.data.ready);
+        else if (again) retry = window.setTimeout(() => askReady(false), 1500);
+      });
+    askReady(true);
     return () => {
       live = false;
+      window.clearTimeout(retry);
     };
   }, [hasPicked]);
+
+  // Escape closes the search only, wherever the focus is: heard before the window around it, which would close with it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      searchRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
 
   const close = () => {
     setOpen(false);
@@ -257,15 +286,7 @@ export function SiteAddressFields({
   };
 
   return (
-    <div
-      className="grid gap-2.5"
-      onKeyDown={(event) => {
-        // Escape closes the search only, not the window around it.
-        if (event.key !== 'Escape' || !open) return;
-        event.stopPropagation();
-        close();
-      }}
-    >
+    <div className="grid gap-2.5">
       {/* mt-5 is the label line, so the button is as tall as the field beside it. */}
       <div className="flex items-stretch gap-2">
         <label className={`${labelClass} min-w-0 flex-1`}>
@@ -274,7 +295,7 @@ export function SiteAddressFields({
             value={address}
             onChange={(event) => {
               setTyped(true);
-              onAddressChange(event.target.value);
+              site.editAddress(event.target.value);
             }}
             onKeyDown={onEnter(() => {
               setOpen(true);
@@ -299,6 +320,12 @@ export function SiteAddressFields({
       </div>
 
       {open && !disabled && <PostcodePanel key={search} query={typed ? address.trim() : ''} onPick={pick} onClose={close} />}
+
+      {site.rewritten && !open && (
+        <p role="status" className="rounded-md border border-[#e2c06d] bg-[#fff8e6] px-3 py-2 text-[13px] leading-5 text-[#5c4614]">
+          주소를 직접 고쳤어요. 현장명과 평수가 이 집에 맞는지 확인해 주세요.
+        </p>
+      )}
 
       {picked && !open && (
         <div className="grid gap-2.5 rounded-md border border-[#d5dde2] bg-[#f7fafb] px-3 py-3">
@@ -344,7 +371,7 @@ export function SiteAddressFields({
               <p className="flex items-start gap-1.5 text-[#1f5f36]">
                 <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  <b>{lookup.pyeong}평</b>
+                  {lookup.home}, <b>{lookup.pyeong}평</b>
                   {lookup.kept ? '으로 나왔어요.' : '을 넣었어요.'} 전용 {lookup.privateArea}㎡, 공급 {lookup.supplyArea}㎡ (건축물대장)
                   <br />
                   <span className="text-[#4d5d66]">
@@ -357,6 +384,12 @@ export function SiteAddressFields({
             ) : (
               <p className="text-[#4d5d66]">
                 {lot ? '동·호를 넣으면 평수를 찾아 드려요. 몰라도 저장할 수 있어요.' : '동·호를 넣으면 주소와 현장명에 붙어요. 몰라도 저장할 수 있어요.'}
+              </p>
+            )}
+            {kept.length > 0 && lookup.kind !== 'found' && (
+              <p className="mt-1 text-[#4d5d66]">
+                적어 둔 {kept.join('과 ')}
+                {kept.at(-1) === '평수' ? '는' : '은'} 그대로 두었어요. 다른 집이면 아래에서 고치세요.
               </p>
             )}
           </div>

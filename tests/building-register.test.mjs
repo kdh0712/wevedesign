@@ -53,14 +53,14 @@ test('reads one row, many rows, none, and the ways the service refuses', () => {
   assert.deepEqual(readRegister(200, JSON.stringify(answer([]))), { ok: true, rows: [], total: 0 });
   assert.deepEqual(readRegister(200, JSON.stringify({ response: { header: { resultCode: '03', resultMsg: 'NODATA_ERROR' } } })), { ok: true, rows: [], total: 0 });
   const xml = (text) => `<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>${text}</returnAuthMsg></cmmMsgHeader></OpenAPI_ServiceResponse>`;
-  assert.deepEqual(readRegister(200, xml('SERVICE_KEY_IS_NOT_REGISTERED_ERROR')), { ok: false, reason: 'key' });
-  assert.deepEqual(readRegister(401, 'Unauthorized'), { ok: false, reason: 'key' });
-  assert.deepEqual(readRegister(403, 'Forbidden'), { ok: false, reason: 'key' });
-  assert.deepEqual(readRegister(200, xml('LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR')), { ok: false, reason: 'limit' });
-  assert.deepEqual(readRegister(429, ''), { ok: false, reason: 'limit' });
-  assert.deepEqual(readRegister(200, xml('HTTP_ERROR')), { ok: false, reason: 'down' });
-  assert.deepEqual(readRegister(500, 'Unexpected errors'), { ok: false, reason: 'down' });
-  assert.deepEqual(readRegister(200, JSON.stringify({ response: { header: { resultCode: '99' } } })), { ok: false, reason: 'down' });
+  assert.equal(readRegister(200, xml('SERVICE_KEY_IS_NOT_REGISTERED_ERROR')).reason, 'key');
+  assert.equal(readRegister(401, 'Unauthorized').reason, 'key');
+  assert.equal(readRegister(403, 'Forbidden').reason, 'key');
+  assert.equal(readRegister(200, xml('LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR')).reason, 'limit');
+  assert.equal(readRegister(429, '').reason, 'limit');
+  assert.equal(readRegister(200, xml('HTTP_ERROR')).reason, 'down');
+  assert.equal(readRegister(500, 'Unexpected errors').reason, 'down');
+  assert.equal(readRegister(200, JSON.stringify({ response: { header: { resultCode: '99' } } })).reason, 'down');
 });
 
 // Answers as a register would that keeps rows under exactly these names.
@@ -97,9 +97,9 @@ test('one failed question does not hide an answer, and a failure is not reported
   const good = register(home());
   const flaky = async (input) => (new URL(input).searchParams.get('dongNm') === '101' ? reply('Unexpected errors', 500) : good(input));
   assert.equal((await lookupBuildingArea('k', request, flaky)).pyeong, 34);
-  assert.deepEqual(await lookupBuildingArea('k', { ...request, ho: '9999' }, flaky), { ok: false, reason: 'down' });
-  assert.deepEqual(await lookupBuildingArea('k', request, async () => reply('Forbidden', 403)), { ok: false, reason: 'key' });
-  assert.deepEqual(await lookupBuildingArea('k', request, async () => { throw new DOMException('late', 'TimeoutError'); }), { ok: false, reason: 'down' });
+  assert.equal((await lookupBuildingArea('k', { ...request, ho: '9999' }, flaky)).reason, 'down');
+  assert.equal((await lookupBuildingArea('k', request, async () => reply('Forbidden', 403))).reason, 'key');
+  assert.equal((await lookupBuildingArea('k', request, async () => { throw new DOMException('late', 'TimeoutError'); })).reason, 'down');
 });
 
 test('a long answer is read to its end', async () => {
@@ -111,6 +111,61 @@ test('a long answer is read to its end', async () => {
     return reply(answer(rows.slice((page - 1) * 100, page * 100), rows.length));
   };
   assert.equal((await lookupBuildingArea('k', request, paged)).pyeong, 34);
+});
+
+test('two homes are never added together: long number keys, or none, still tell them apart', async () => {
+  // Unquoted 21-digit keys lose their last digits when read as numbers.
+  const longKeys = (key) => (item) => ({ ...item, mgmBldrgstPk: key });
+  const both = [...home().map(longKeys('KEY1')), ...home({ dongNm: '102동' }).map(longKeys('KEY2'))];
+  const body = JSON.stringify(answer(both)).replaceAll('"KEY1"', '100000000000000308725').replaceAll('"KEY2"', '100000000000000308726');
+  assert.deepEqual(await lookupBuildingArea('k', { ...request, dong: '' }, async () => reply(body)), { ok: true, found: false, reason: 'several' });
+  const sameDong = JSON.stringify(answer(both.map((item) => ({ ...item, dongNm: '' })))).replaceAll('"KEY1"', '100000000000000308725').replaceAll('"KEY2"', '100000000000000308726');
+  assert.deepEqual(await lookupBuildingArea('k', { ...request, dong: '' }, async () => reply(sameDong)), { ok: true, found: false, reason: 'several' });
+  const noKeys = both.map((item) => ({ ...item, mgmBldrgstPk: undefined }));
+  assert.deepEqual(await lookupBuildingArea('k', { ...request, dong: '' }, register(noKeys)), { ok: true, found: false, reason: 'several' });
+});
+
+test('a shared row that mixes stairs with machine rooms leaves the 평수 open', () => {
+  const mixed = [row(), row({ exposPubuseGbCd: '2', etcPurps: '계단실, 승강기, 전기실', area: 21.4 }), row({ exposPubuseGbCd: '2', etcPurps: '벽체', area: 6.03 })];
+  assert.deepEqual(unitArea(mixed), { privateArea: 84.97, supplyArea: null, pyeong: null });
+  // Below ground it is 그 밖의 공용 whatever it is called.
+  assert.equal(unitArea([...home(), row({ exposPubuseGbCd: '2', etcPurps: '계단실, 전기실', flrGbCdNm: '지하', area: 5 })]).pyeong, 34);
+  // Hardly any shared area: some rows are missing.
+  assert.equal(unitArea([row(), row({ exposPubuseGbCd: '2', etcPurps: '벽체', area: 6.03 })]).pyeong, null);
+});
+
+test('a shelter or a store room kept with the home is not living space', () => {
+  assert.deepEqual(unitArea([...home(), row({ etcPurps: '대피소', area: 6 })]), { privateArea: 84.97, supplyArea: 112.4, pyeong: 34 });
+});
+
+test('a home of another lettered 동 is not taken for the one asked for', async () => {
+  const villa = home({ dongNm: '', bldNm: '행복빌라 가동', hoNm: '401' });
+  assert.deepEqual(await lookupBuildingArea('k', { lot, dong: '나', ho: '401' }, register(villa)), { ok: true, found: false, reason: 'none' });
+  assert.equal((await lookupBuildingArea('k', { lot, dong: '가', ho: '401' }, register(villa))).pyeong, 34);
+});
+
+test('an answer too long to read whole is not added up', async () => {
+  const others = Array.from({ length: 1000 }, (_, index) => row({ dongNm: `제${index + 200}동`, mgmBldrgstPk: `other-${index}` }));
+  const mine = home({ dongNm: '제101동' });
+  const rows = [mine[0], mine[2], ...others, mine[1]];
+  const paged = async (input) => {
+    const query = new URL(input).searchParams;
+    if (query.get('dongNm') !== null || query.get('hoNm') !== '1203') return reply(answer([]));
+    const page = Number(query.get('pageNo'));
+    return reply(answer(rows.slice((page - 1) * 100, page * 100), rows.length));
+  };
+  assert.deepEqual(await lookupBuildingArea('k', request, paged), { ok: true, found: false, reason: 'several' });
+});
+
+test('a 호 the register keeps with a leading zero is found when it is typed so', async () => {
+  assert.equal((await lookupBuildingArea('k', { ...request, ho: '0101' }, register(home({ hoNm: '0101' })))).pyeong, 34);
+});
+
+test('a refusal says what the service answered, for the log', async () => {
+  assert.equal(readRegister(403, 'Forbidden').detail, '403');
+  assert.equal(readRegister(200, '<returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg>').detail, '200 SERVICE_KEY_IS_NOT_REGISTERED_ERROR');
+  assert.equal(readRegister(200, JSON.stringify({ response: { header: { resultCode: '99' } } })).detail, '200 99');
+  assert.equal((await lookupBuildingArea('secret', request, async () => reply('Forbidden secret', 403))).detail, '403');
 });
 
 test('only a proper request reaches the register', () => {

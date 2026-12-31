@@ -228,7 +228,6 @@ export function SiteEditDialog({
           <SiteAddressFields
             site={siteAddress}
             address={fields.address}
-            onAddressChange={(address) => set({ address })}
             disabled={busy}
             labelClass={LABEL}
             inputClass={`${INPUT} ${siteTone('address')}`}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fillIfOurs, pickedAddress, unitText, withUnit } from '../app/lib/site-address.ts';
+import { addressTail, fillIfOurs, pickedAddress, unitText, withUnit } from '../app/lib/site-address.ts';
 import { publicPlace } from '../app/lib/live-sites.ts';
 import { siteRegion } from '../app/lib/site-folders.ts';
 import { customerAddressLine } from '../app/lib/contract-document.ts';
@@ -82,4 +82,18 @@ test('the homepage, the folders and the contract read the address without taking
   assert.equal(customerAddressLine(address, '행복마을3단지 101동 1203호'), '예시시 행복동 행복마을3단지 101동 1203호');
   assert.equal(siteRegion('인천 남동구 예시로 1 (예시동)'), '인천');
   assert.equal(siteRegion('세종특별자치시 예시로 1'), '세종');
+});
+
+test('an address stays with its building while the words the search put there still head it', () => {
+  const filled = '경기 예시시 행복로 36 (행복동, 행복마을3단지) 101동 1203호';
+  assert.equal(addressTail(filled, filled), '');
+  assert.equal(addressTail(`${filled} (후문)`, filled), ' (후문)');
+  assert.equal(addressTail(`${filled} `, filled), ' ');
+  assert.equal(addressTail(filled.replace('101동', '102동'), filled), null);
+  assert.equal(addressTail('', filled), null);
+  assert.equal(addressTail('경기 예시시 다른로 5', ''), null);
+  // 365번 is not 36번 with something added.
+  assert.equal(addressTail('경기 예시시 행복로 365', '경기 예시시 행복로 36'), null);
+  assert.equal(addressTail('경기 예시시 행복로 36-2', '경기 예시시 행복로 36'), null);
+  assert.equal(addressTail('경기 예시시 행복로 36, 2층', '경기 예시시 행복로 36'), ', 2층');
 });

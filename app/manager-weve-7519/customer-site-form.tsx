@@ -350,7 +350,6 @@ export function CustomerSiteForm({
         <SiteAddressFields
           site={siteAddress}
           address={fields.address}
-          onAddressChange={(address) => set({ address })}
           disabled={busy}
           labelClass={label}
           inputClass={siteAddress.isFilled('address') ? `${input} ${FILLED_FIELD}` : input}

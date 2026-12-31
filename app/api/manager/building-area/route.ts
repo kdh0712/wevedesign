@@ -40,7 +40,7 @@ export async function POST(request: Request) {
 
   const result = await lookupBuildingArea(key, parsed.request, fetch, AbortSignal.timeout(REGISTER_TIMEOUT_MS));
   if (!result.ok) {
-    console.error('건축물대장 면적 조회 실패', { reason: result.reason });
+    console.error('건축물대장 면적 조회 실패', { reason: result.reason, detail: result.detail });
     return json({ error: FAILURES[result.reason] }, 502);
   }
   return json(result);
