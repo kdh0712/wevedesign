@@ -1164,10 +1164,12 @@ export default function EstimateWorkspacePage() {
   };
 
   const openFindTarget = (target: FindTarget) => {
-    if (target.kind === 'estimate' && target.siteId === selectedSiteId) {
-      showView(target.view);
-    } else if (target.kind === 'site' && target.siteId === selectedSiteId && canEditSites) {
-      setSiteEditId(target.siteId);
+    if ((target.kind === 'estimate' || (target.kind === 'site' && canEditSites)) && target.siteId === selectedSiteId) {
+      // Staying here: another site still being read must not take over the screen afterwards.
+      siteRequestRef.current += 1;
+      setIsLoadingSite(false);
+      if (target.kind === 'site') setSiteEditId(target.siteId);
+      else showView(target.view);
     } else if (target.kind === 'estimate') {
       guardUnsavedChanges(() => {
         void loadSiteEstimates(target.siteId).then((loaded) => {

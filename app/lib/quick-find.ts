@@ -72,27 +72,34 @@ function joinRanges(ranges: FindRange[]): FindRange[] {
 
 const MIN_PHONE_DIGITS = 4;
 
-// A query of nothing but a number, as it would stand inside a phone number.
-function phonePart(query: string): string {
-  if (!/^[\d\s()+-]+$/.test(query)) return '';
-  const digits = phoneKey(query);
-  return digits.length >= MIN_PHONE_DIGITS ? digits : '';
+const isNumber = (word: string) => /^[\d()+-]+$/.test(word);
+
+// Numbers typed one after the other ('010 1234 5678') as they would stand inside a phone number.
+function inPhone(phone: string, numbers: readonly string[]): boolean {
+  const digits = phoneKey(numbers.join(''));
+  return digits.length >= MIN_PHONE_DIGITS && phoneKey(phone).includes(digits);
 }
 
 type Match = { rank: number; marks: FindRange[][]; byPhone: boolean };
 
-// Every word has to fit in one of the texts, or the whole query in the phone number. The first text is the name: rank 0 when it
-// starts with a word, 1 when it contains one, 2 when only the other texts or the phone number fit.
-function matchTexts(query: string, texts: readonly string[], phone = ''): Match | null {
-  const words = query.split(/\s+/).filter(Boolean);
+// Every word has to fit in one of the texts, or be a number of the phone number. The first text is the name: rank 0 when it starts
+// with a word, 1 when it contains one, 2 when only the other texts or the phone number fit.
+function matchWords(words: readonly string[], texts: readonly string[], phone: string): Match | null {
   if (words.length === 0) return null;
   const found = words.map((word) => texts.map((text) => findRange(text, word)));
-  if (found.every((ranges) => ranges.some(Boolean))) {
-    const marks = texts.map((_, index) => joinRanges(found.flatMap((ranges) => (ranges[index] ? [ranges[index]] : []))));
-    return { rank: marks[0].length === 0 ? 2 : marks[0][0][0] === 0 ? 0 : 1, marks, byPhone: false };
-  }
-  const digits = phonePart(query);
-  return digits && phoneKey(phone).includes(digits) ? { rank: 2, marks: texts.map(() => []), byPhone: true } : null;
+  const missing = words.filter((_, index) => !found[index].some(Boolean));
+  // A part of the number may fit a text as well (a 1234 in the address), so all the numbers typed are tried together too.
+  const byPhone = missing.length > 0 && missing.every(isNumber) && (inPhone(phone, missing) || inPhone(phone, words.filter(isNumber)));
+  if (missing.length > 0 && !byPhone) return null;
+  const marks = texts.map((_, index) => joinRanges(found.flatMap((ranges) => (ranges[index] ? [ranges[index]] : []))));
+  return { rank: marks[0].length === 0 ? 2 : marks[0][0][0] === 0 ? 0 : 1, marks, byPhone };
+}
+
+function matchTexts(query: string, texts: readonly string[], phone = ''): Match | null {
+  const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+  // 101-1203 is also 101동 1203호.
+  const apart = query.replace(/(\d{3,})-(?=\d{3,})/g, '$1 ');
+  return matchWords(wordsOf(query), texts, phone) || (apart !== query ? matchWords(wordsOf(apart), texts, phone) : null);
 }
 
 // --- What a result opens ----------------------------------------------------------------------------------------------
@@ -239,7 +246,8 @@ export type SiteWay = { key: 'estimate' | 'site' | 'chat' | 'schedule'; label: s
 // byPhone: found by the phone number, which the row then shows.
 export type SiteRow = { kind: 'site'; id: string; site: FindSite; marks: { title: FindRange[]; customer: FindRange[]; address: FindRange[] }; byPhone: boolean };
 export type CustomerRow = { kind: 'customer'; id: string; customer: FindCustomer; marks: FindRange[] };
-export type ConsultationRow = { kind: 'consultation'; id: string; consultation: FindConsultation; marks: FindRange[]; detail: { text: string; marks: FindRange[] }; byPhone: boolean };
+// detail: the address. inMessage: found in the message, which is searched but never shown: 카카오 상담 keeps the customer's 예산 in it.
+export type ConsultationRow = { kind: 'consultation'; id: string; consultation: FindConsultation; marks: FindRange[]; detail: { text: string; marks: FindRange[] }; inMessage: boolean; byPhone: boolean };
 export type CommandRow = { kind: 'command'; marks: FindRange[] } & FindCommand;
 export type FindRow = SiteRow | CustomerRow | ConsultationRow | CommandRow;
 export type FindGroup = { key: 'recent' | 'sites' | 'customers' | 'consultations' | 'commands'; title: string; rows: FindRow[]; more: number };
@@ -303,13 +311,11 @@ function rankConsultations(query: string, consultations: readonly FindConsultati
   return consultations
     .flatMap((consultation) => {
       const address = consultation.fullAddress || [consultation.address, consultation.detailAddress].filter(Boolean).join(' ');
-      const message = (consultation.message || '').replace(/\s+/g, ' ').trim();
-      const match = matchTexts(query, [consultation.name || '', address, message], consultation.phone);
+      const match = matchTexts(query, [consultation.name || '', address, consultation.message || ''], consultation.phone);
       if (!match) return [];
-      const [name, inAddress, inMessage] = match.marks;
-      const showMessage = inAddress.length === 0 && (inMessage.length > 0 || !address);
-      const detail = showMessage ? excerpt(message, inMessage) : excerpt(address, inAddress);
-      return [{ rank: match.rank, row: { kind: 'consultation' as const, id: consultation._id, consultation, marks: name, detail, byPhone: match.byPhone } }];
+      const [name, inAddress, message] = match.marks;
+      const inMessage = message.length > 0 && inAddress.length === 0;
+      return [{ rank: match.rank, row: { kind: 'consultation' as const, id: consultation._id, consultation, marks: name, detail: excerpt(address, inAddress), inMessage, byPhone: match.byPhone } }];
     })
     .sort((a, b) => a.rank - b.rank);
 }

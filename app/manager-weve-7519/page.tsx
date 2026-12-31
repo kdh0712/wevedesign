@@ -893,6 +893,8 @@ export default function ManagerPage() {
     }
     const tab = officeTabOf(target);
     if (!tab || !canOpenTab(currentUser, tab) || !switchTab(tab)) return;
+    // In a narrow window the chat panel would hide what opens.
+    if (window.innerWidth < 1024) setChatRoom(null);
     if (target.kind === 'newSite') setSiteTabRequest({ kind: 'new' });
     if (target.kind === 'site') {
       if (officeData.sites.some((site) => site._id === target.siteId)) setSiteTabRequest(target);

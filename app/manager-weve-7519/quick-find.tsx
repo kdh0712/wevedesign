@@ -119,7 +119,8 @@ function FindBox({
   const [query, setQuery] = useState('');
   // The function whose site is being asked for.
   const [picking, setPicking] = useState<CommandRow | null>(null);
-  const [active, setActive] = useState(0);
+  // The row chosen with the arrows or ⌄, by its key: a list read again in the background may move it. '' is the first one.
+  const [active, setActive] = useState('');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -142,17 +143,16 @@ function FindBox({
     return query.trim() ? findAll(query, lists, user, recentIds) : findStart(lists, user, recentIds);
   }, [picking, query, lists, user, recentIds]);
   const rows = groups.flatMap((group) => group.rows.map((row) => ({ row, key: `${group.key}-${row.id}` })));
-  // The lists may be read again and get shorter while the box is open.
-  const chosen = Math.min(active, rows.length - 1);
+  const chosen = Math.max(0, rows.findIndex((item) => item.key === active));
 
-  // Only when the choice moves: a list read again in the background must not scroll what someone is looking at.
+  // Only when the choice changes: a list read again in the background must not scroll what someone is looking at.
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [chosen]);
+  }, [active]);
 
   const ask = (next: string) => {
     setQuery(next);
-    setActive(0);
+    setActive('');
     listRef.current?.scrollTo({ top: 0 });
   };
   const pickSiteFor = (command: CommandRow | null) => {
@@ -184,7 +184,7 @@ function FindBox({
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && rows.length > 0) {
       event.preventDefault();
-      setActive((chosen + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length);
+      setActive(rows[(chosen + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length].key);
       inputRef.current?.focus();
     } else if (event.target !== inputRef.current) {
       return;
@@ -271,7 +271,7 @@ function FindBox({
                         type="button"
                         tabIndex={-1}
                         onClick={() => {
-                          setActive(place);
+                          setActive(rows[place].key);
                           inputRef.current?.focus();
                         }}
                         aria-label={`${row.site.title || '현장'} 들어갈 곳 보기`}
@@ -403,6 +403,7 @@ function RowText({ row, selected, openedAt, now }: { row: FindRow; selected: boo
     details = [
       row.byPhone && formatPhoneNumber(row.consultation.phone || ''),
       row.detail.text && <Marked text={row.detail.text} marks={row.detail.marks} />,
+      row.inMessage && '문의 내용에 있어요',
       shortDate(row.consultation.createdAt),
     ];
   } else {

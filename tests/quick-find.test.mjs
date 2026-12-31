@@ -96,11 +96,34 @@ test('a phone number is found however it is written, and shown', () => {
   assert.deepEqual(keys(findAll('101', lists, admin)), [['sites', ['s1']]]);
 });
 
-test('a consultation shows the part of the message that was found', () => {
+test('a name and a phone number together, as they are pasted', () => {
+  for (const query of ['홍길동 5678', '홍길동 010-1234-5678', '홍길동 010 1234 5678', '5678 홍길동']) {
+    const groups = findAll(query, lists, admin);
+    assert.deepEqual(keys(groups).map(([, ids]) => ids[0]).sort(), ['c1', 's1'], query);
+    assert.ok(groups.every((group) => group.rows[0].kind !== 'site' || group.rows[0].byPhone), query);
+  }
+  assert.deepEqual(findAll('홍길동 9999', lists, admin), []);
+  assert.deepEqual(findAll('없는말 5678', lists, admin), []);
+});
+
+test('동 and 호 written with a hyphen', () => {
+  assert.deepEqual(keys(findAll('101-1203', lists, admin)), [['sites', ['s1']]]);
+  // A lot number stays one word: 1 and 2 on their own would fit nearly every site.
+  assert.deepEqual(findAll('1-2', { sites: [{ _id: 'x', title: '예시 1동 2호' }] }, admin), []);
+});
+
+// 카카오 상담 keeps every answer in the message, 예산 too, and a customer may be looking at the screen.
+test('a consultation found by its message says so and never prints the message', () => {
+  const budget = { _id: 'k1', name: '고예시', message: '공간유형: 아파트 평수: 30평대 예산: 5,000만원', status: '신규' };
+  for (const query of ['30평대', '고예시', '5,000']) {
+    const [row] = findAll(query, { consultations: [budget] }, admin)[0].rows;
+    assert.equal(row.inMessage, query !== '고예시', query);
+    assert.equal(row.detail.text, '', query);
+    assert.equal(JSON.stringify({ ...row, consultation: null }).includes('만원'), false, query);
+  }
   const row = findAll('욕실', lists, admin).find((group) => group.key === 'consultations').rows[0];
-  assert.equal(row.detail.text.slice(...row.detail.marks[0]), '욕실');
-  assert.ok(row.detail.text.length < consultations[0].message.length);
-  assert.ok(row.detail.text.startsWith('…'));
+  assert.equal(row.inMessage, true);
+  assert.equal(row.detail.text.includes('욕실'), false);
 });
 
 test('functions are found by name, by 초성 and by other words for them', () => {
