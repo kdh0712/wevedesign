@@ -145,9 +145,10 @@ function FindBox({
   // The lists may be read again and get shorter while the box is open.
   const chosen = Math.min(active, rows.length - 1);
 
+  // Only when the choice moves: a list read again in the background must not scroll what someone is looking at.
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [chosen, groups]);
+  }, [chosen]);
 
   const ask = (next: string) => {
     setQuery(next);

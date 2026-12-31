@@ -1152,7 +1152,6 @@ export default function EstimateWorkspacePage() {
   // The site on screen counts as opened lately for 빠른 찾기.
   const openSiteId = isUnlocked && selectedSite ? selectedSite._id : '';
   useEffect(() => rememberSite(openSiteId), [openSiteId]);
-  const findLists = useMemo(() => ({ sites }), [sites]);
 
   // Shows the screen 빠른 찾기 or the address names; 견적서 when it names none. The 부가세 switch moves only when it is named.
   const showView = (view?: EstimateView | null) => {
@@ -3112,7 +3111,7 @@ export default function EstimateWorkspacePage() {
               <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#38a9bd]">WEVE ESTIMATE</p>
               <h1 className="text-xl font-semibold tracking-normal md:text-2xl">현장별 견적 작업</h1>
             </div>
-            <QuickFind look="button" lists={findLists} openSiteId={openSiteId} onOpen={openFindTarget} />
+            <QuickFind look="button" lists={{ sites }} openSiteId={openSiteId} onOpen={openFindTarget} />
             <ManualDownloadButton book="estimate" authHeaders={() => authHeaders()} />
             <RemoteSupportButton />
           </div>

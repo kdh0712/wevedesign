@@ -124,7 +124,6 @@ export function EstimateSiteCards({
   };
 
   const sites = useMemo(() => data?.sites || [], [data]);
-  const findLists = useMemo(() => ({ sites }), [sites]);
   const cards = useMemo(() => buildSiteCards(sites, data?.estimates || []), [sites, data]);
   const counts = useMemo(() => countSiteListFilters(sites), [sites]);
   const shown = useMemo(() => {
@@ -181,7 +180,7 @@ export function EstimateSiteCards({
           </div>
           <QuickFind
             look="button"
-            lists={findLists}
+            lists={{ sites }}
             onOpen={(target) => {
               if (target.kind !== 'estimateCards') window.location.href = findTargetUrl(target);
             }}
