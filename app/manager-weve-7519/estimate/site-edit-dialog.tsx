@@ -13,6 +13,7 @@ import {
   type SiteQuickEditPlan,
 } from '../../lib/site-quick-edit';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber } from '../office-ui';
+import { FILLED_FIELD, SiteAddressFields, useSiteAddress } from '../site-address-fields';
 
 // 현장 정보 수정 (spec docs/superpowers/specs/2026-11-26-site-quick-edit-design.md): the selected site's fields and its
 // customer's name and number, opened from the SITE box of 견적 작업.
@@ -99,6 +100,9 @@ export function SiteEditDialog({
     setError('');
   };
   const changed = (key: keyof SiteQuickEditFields) => fields[key] !== start[key];
+  const siteAddress = useSiteAddress(fields, set);
+  // Green for what the address search filled in, blue for what was typed.
+  const siteTone = (key: 'title' | 'address' | 'area') => (siteAddress.isFilled(key) ? FILLED_FIELD : tone(changed(key)));
   const customerChanged = siteQuickEditCustomerChanged(customer, fields);
   const others = customer ? siteQuickEditOtherSites(sites, base, customer) : [];
 
@@ -115,7 +119,7 @@ export function SiteEditDialog({
     if (problem) setError(problem);
   };
 
-  const textField = (key: 'title' | 'address' | 'customerName', label: string, extra: { placeholder?: string; disabled?: boolean } = {}) => (
+  const textField = (key: 'title' | 'customerName', label: string, extra: { placeholder?: string; disabled?: boolean } = {}) => (
     <label className={LABEL}>
       {label}
       <input
@@ -123,7 +127,7 @@ export function SiteEditDialog({
         onChange={(event) => set({ [key]: event.target.value })}
         placeholder={extra.placeholder}
         disabled={busy || extra.disabled}
-        className={`${INPUT} ${tone(changed(key))}`}
+        className={`${INPUT} ${key === 'title' ? siteTone(key) : tone(changed(key))}`}
       />
     </label>
   );
@@ -221,6 +225,14 @@ export function SiteEditDialog({
 
         <section className="mt-5 grid gap-2.5" aria-label="현장">
           <p className="text-sm font-bold text-[#273541]">현장</p>
+          <SiteAddressFields
+            site={siteAddress}
+            address={fields.address}
+            onAddressChange={(address) => set({ address })}
+            disabled={busy}
+            labelClass={LABEL}
+            inputClass={`${INPUT} ${siteTone('address')}`}
+          />
           <div className="grid gap-2.5 sm:grid-cols-2">
             {textField('title', '현장명 *', { placeholder: '예: 평촌 어바인퍼스트 101동' })}
             {/* 평수 beside 현장 종류: the 갑지 prints it as '평형: 32평' (app/lib/site-area.ts). */}
@@ -228,11 +240,10 @@ export function SiteEditDialog({
               {selectField('siteType', '현장 종류', SITE_TYPES)}
               <label className={LABEL}>
                 평수
-                <input value={fields.area} onChange={(event) => set({ area: event.target.value })} placeholder="예: 32" disabled={busy} className={`${INPUT} ${tone(changed('area'))}`} />
+                <input value={fields.area} onChange={(event) => set({ area: event.target.value })} placeholder="예: 32" disabled={busy} className={`${INPUT} ${siteTone('area')}`} />
               </label>
             </div>
           </div>
-          {textField('address', '주소')}
           {selectField('status', '상태', SITE_STATUSES)}
           <label className={LABEL}>
             메모

@@ -17,6 +17,7 @@ import type { Customer, Site } from './office-types';
 import { SITE_STATUSES, SITE_TYPES, formatPhoneNumber, shortDate, statusBadgeClass } from './office-ui';
 import { followStoredStatus, statusToSave } from '../lib/site-form-status';
 import { normalizeSiteArea } from '../lib/site-area';
+import { FILLED_FIELD, SiteAddressFields, useSiteAddress } from './site-address-fields';
 
 export type SaveOfficeRecord = (type: 'customer' | 'site', data: Record<string, unknown>, id?: string) => Promise<{ _id?: string } | null>;
 
@@ -149,6 +150,7 @@ export function CustomerSiteForm({
     if ('area' in patch && problem?.field === 'area') setProblem(null);
     setFields((value) => ({ ...value, ...patch }));
   };
+  const siteAddress = useSiteAddress(fields, set);
 
   const pick = (value: PickedCustomer | null) => {
     if (problem?.field === 'customer') setProblem(null);
@@ -344,6 +346,15 @@ export function CustomerSiteForm({
 
       <section className="grid gap-3" aria-label="현장">
         <p className="text-sm font-bold text-[#273541]">현장</p>
+        {/* 주소 first: picking it fills 현장명 and 평수 below (site-address-fields.tsx). */}
+        <SiteAddressFields
+          site={siteAddress}
+          address={fields.address}
+          onAddressChange={(address) => set({ address })}
+          disabled={busy}
+          labelClass={label}
+          inputClass={siteAddress.isFilled('address') ? `${input} ${FILLED_FIELD}` : input}
+        />
         {/* items-start: the 현장명 error line must not stretch the 현장 종류 select beside it. */}
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <div className="grid content-start gap-1">
@@ -351,7 +362,7 @@ export function CustomerSiteForm({
               현장명 *
               <input
                 ref={titleRef}
-                className={problem?.field === 'title' ? `${input} ${invalidFieldClass}` : input}
+                className={problem?.field === 'title' ? `${input} ${invalidFieldClass}` : siteAddress.isFilled('title') ? `${input} ${FILLED_FIELD}` : input}
                 value={fields.title}
                 onChange={(event) => set({ title: event.target.value })}
                 placeholder="예: 평촌 어바인퍼스트 101동"
@@ -379,7 +390,7 @@ export function CustomerSiteForm({
                 평수
                 <input
                   ref={areaRef}
-                  className={problem?.field === 'area' ? `${input} ${invalidFieldClass}` : input}
+                  className={problem?.field === 'area' ? `${input} ${invalidFieldClass}` : siteAddress.isFilled('area') ? `${input} ${FILLED_FIELD}` : input}
                   value={fields.area}
                   onChange={(event) => set({ area: event.target.value })}
                   placeholder="예: 32"
@@ -392,10 +403,6 @@ export function CustomerSiteForm({
             </div>
           </div>
         </div>
-        <label className={label}>
-          주소
-          <input className={input} value={fields.address} onChange={(event) => set({ address: event.target.value })} disabled={busy} />
-        </label>
         <label className={label}>
           상태
           <select className={input} value={fields.status} onChange={(event) => set({ status: event.target.value })} disabled={busy}>
