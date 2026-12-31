@@ -47,8 +47,12 @@ import {
   consultationComplete,
   consultationContactComplete,
   consultationContactProblems,
+  consultationNotice,
+  emailSuggestions,
   type ConsultationContactProblem,
 } from '@/app/lib/consultation-guard';
+import { DEFAULT_WORKS, WORK_SCOPES, WORK_SCOPE_PARTIAL, countPicks, readWorks, togglePick, workDetailText, workPartsFor, type WorkPicks, type WorksConfig } from '@/app/lib/consultation-works';
+import { ConsultationWorksDialog, WorkScopeQuestion, type WorksDialogEnd } from '@/app/lib/consultation-works-view';
 import { HistoryWall } from '@/app/lib/history-wall';
 import { FlowingRow } from '@/app/lib/flowing-row';
 import type { LiveSite } from '@/app/lib/live-sites';
@@ -238,10 +242,12 @@ type ConsultationData = {
   areaRange: string;
   homeStatus: string;
   reason: string;
+  workScope: string;
   budget: string;
   timeline: string;
   name: string;
   phone: string;
+  email: string;
   postcode: string;
   address: string;
   detailAddress: string;
@@ -249,7 +255,7 @@ type ConsultationData = {
   privacyAgreed: boolean;
 };
 
-type ConsultationStepKey = 'propertyType' | 'areaRange' | 'homeStatus' | 'reason' | 'budget' | 'timeline';
+type ConsultationStepKey = 'propertyType' | 'areaRange' | 'homeStatus' | 'reason' | 'workScope' | 'budget' | 'timeline';
 
 type ConsultationStep = {
   key: ConsultationStepKey;
@@ -269,6 +275,8 @@ type ConsultationAreaGroup = {
 type ConsultationSurveyConfig = {
   propertyStep: ConsultationStep;
   areaGroups: ConsultationAreaGroup[];
+  // The question after the group's own ones: 어떤 공사, and the parts its popup offers.
+  works: WorksConfig;
   commonSteps: ConsultationStep[];
 };
 
@@ -395,10 +403,12 @@ const initialConsultationData: ConsultationData = {
   areaRange: '',
   homeStatus: '',
   reason: '',
+  workScope: '',
   budget: '',
   timeline: '',
   name: '',
   phone: '',
+  email: '',
   postcode: '',
   address: '',
   detailAddress: '',
@@ -473,6 +483,7 @@ const defaultConsultationSurveyConfig: ConsultationSurveyConfig = {
       ],
     },
   ],
+  works: DEFAULT_WORKS,
   commonSteps: defaultConsultationSteps.slice(4),
 };
 
@@ -509,6 +520,7 @@ const parseConsultationSurveyConfig = (settings: SiteSettings): ConsultationSurv
                 ...step,
               })) as ConsultationStep[],
           })),
+          works: readWorks(parsed.works),
           commonSteps: parsedCommonSteps.map((step, index) => ({
             ...defaultConsultationSurveyConfig.commonSteps[index],
             ...step,
@@ -549,6 +561,7 @@ const parseConsultationSurveyConfig = (settings: SiteSettings): ConsultationSurv
       },
       defaultConsultationSurveyConfig.areaGroups[1],
     ],
+    works: DEFAULT_WORKS,
     commonSteps: [
       {
         key: 'budget',
@@ -818,6 +831,9 @@ export default function WeveDesignLanding({
   const [showContactProblems, setShowContactProblems] = useState(false);
   const [consultationStep, setConsultationStep] = useState(0);
   const [formData, setFormData] = useState<ConsultationData>(initialConsultationData);
+  // 부분 공사: what is picked in the popup. Kept while the customer looks at the other answers; sent only with 부분 공사.
+  const [workPicks, setWorkPicks] = useState<WorkPicks>({});
+  const [showWorksDialog, setShowWorksDialog] = useState(false);
   // The 공간 종류 that '이 사례처럼 상담 신청' filled in, '' once the customer picks one themselves.
   const autoFilledSpaceRef = useRef('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -893,12 +909,15 @@ export default function WeveDesignLanding({
     () => homepagePopups.filter((popup) => popup.enabled === 'true' && isPopupWithinDateRange(popup.startDate, popup.endDate) && !hiddenHomepagePopupKeys.includes(popup._key || '')),
     [homepagePopups, hiddenHomepagePopupKeys],
   );
-  const consultationSteps = useMemo<ConsultationStep[]>(() => {
+  const { consultationSteps, workParts } = useMemo(() => {
     const selectedAreaGroup =
       consultationSurveyConfig.areaGroups.find((group) => group.propertyOptions.includes(formData.propertyType)) ||
       consultationSurveyConfig.areaGroups[0];
+    const { works } = consultationSurveyConfig;
+    const workStep: ConsultationStep = { key: 'workScope', title: works.title, options: WORK_SCOPES.map((scope) => scope.value) };
+    const steps: ConsultationStep[] = [consultationSurveyConfig.propertyStep, ...(selectedAreaGroup.steps || []).slice(0, 3), workStep, ...consultationSurveyConfig.commonSteps];
 
-    return [consultationSurveyConfig.propertyStep, ...(selectedAreaGroup.steps || []).slice(0, 3), ...consultationSurveyConfig.commonSteps];
+    return { consultationSteps: steps, workParts: workPartsFor(works, selectedAreaGroup.id) };
   }, [consultationSurveyConfig, formData.propertyType]);
   const consultationTotalSteps = consultationSteps.length + 1;
   const homepageFaqJsonLd = useMemo(
@@ -1432,7 +1451,9 @@ export default function WeveDesignLanding({
         ? event.target.checked
         : name === 'phone'
           ? formatPhoneNumber(value)
-          : value;
+          : name === 'email'
+            ? value.replace(/\s/g, '')
+            : value;
 
     setFormData((current) => ({ ...current, [name]: nextValue }));
     resetSubmitMessage();
@@ -1441,6 +1462,7 @@ export default function WeveDesignLanding({
   const selectConsultationOption = (key: ConsultationStepKey, value: string) => {
     // A space the customer picks is theirs: no later project clears it (projectConsultationSpace).
     if (key === 'propertyType') autoFilledSpaceRef.current = '';
+    if (key === 'propertyType' && formData.propertyType !== value) setWorkPicks({});
     setFormData((current) => {
       if (key === 'propertyType' && current.propertyType !== value) {
         return {
@@ -1449,6 +1471,7 @@ export default function WeveDesignLanding({
           areaRange: '',
           homeStatus: '',
           reason: '',
+          workScope: '',
           budget: '',
           timeline: '',
         };
@@ -1470,10 +1493,13 @@ export default function WeveDesignLanding({
     setFormData((current) => ({
       ...current,
       // A different space changes the questions that follow, so its answers start over, as when the customer picks it.
-      ...(spaceChanged ? { propertyType: space, areaRange: '', homeStatus: '', reason: '', budget: '', timeline: '' } : {}),
+      ...(spaceChanged ? { propertyType: space, areaRange: '', homeStatus: '', reason: '', workScope: '', budget: '', timeline: '' } : {}),
       message: withInterestNote(current.message, project.title),
     }));
-    if (spaceChanged) setConsultationStep(0);
+    if (spaceChanged) {
+      setWorkPicks({});
+      setConsultationStep(0);
+    }
     setIsSubmitted(false);
     resetSubmitMessage();
     scrollToSection('contact');
@@ -1492,6 +1518,24 @@ export default function WeveDesignLanding({
     const answeredStep = consultationStep;
     window.clearTimeout(consultationAdvanceTimerRef.current);
     consultationAdvanceTimerRef.current = window.setTimeout(() => setConsultationStep(answeredStep + 1), 240);
+  };
+
+  // 부분 공사 opens the popup and is the answer only once it is left with something picked, or skipped on purpose.
+  const chooseWorkScope = (scope: string) => {
+    if (scope !== WORK_SCOPE_PARTIAL || workParts.length === 0) {
+      chooseConsultationOption('workScope', scope);
+      return;
+    }
+    window.clearTimeout(consultationAdvanceTimerRef.current);
+    resetSubmitMessage();
+    setShowWorksDialog(true);
+  };
+
+  const endWorksDialog = (end: WorksDialogEnd) => {
+    setShowWorksDialog(false);
+    if (end === 'skip') chooseConsultationOption('workScope', WORK_SCOPE_PARTIAL);
+    else if (countPicks(workParts, workPicks) > 0) selectConsultationOption('workScope', WORK_SCOPE_PARTIAL);
+    else if (formData.workScope === WORK_SCOPE_PARTIAL) selectConsultationOption('workScope', '');
   };
 
   const goToNextConsultationStep = () => {
@@ -1538,11 +1582,14 @@ export default function WeveDesignLanding({
     const payload = {
       name: formData.name.trim(),
       phone: formData.phone.trim(),
+      email: formData.email.trim(),
       siteType: formData.propertyType.trim(),
       propertyType: formData.propertyType.trim(),
       areaRange: formData.areaRange.trim(),
       homeStatus: formData.homeStatus.trim(),
       reason: formData.reason.trim(),
+      workScope: formData.workScope,
+      workDetail: formData.workScope === WORK_SCOPE_PARTIAL ? workDetailText(workParts, workPicks) : '',
       budget: formData.budget.trim(),
       timeline: formData.timeline.trim(),
       postcode: formData.postcode.trim(),
@@ -1555,9 +1602,9 @@ export default function WeveDesignLanding({
       startedAt: formOpenedAtRef.current,
     };
 
-    if (!isCurrentStepComplete() || !consultationComplete(payload)) {
+    const firstProblem = consultationContactProblems(formData)[0];
+    if (firstProblem || !consultationComplete(payload)) {
       setSubmitStatus('missing');
-      const firstProblem = consultationContactProblems(formData)[0];
       setShowContactProblems(true);
       if (firstProblem) window.requestAnimationFrame(() => contactFieldRefs.current[firstProblem.field]?.focus());
       return;
@@ -1576,6 +1623,7 @@ export default function WeveDesignLanding({
         setShowContactProblems(false);
         setConsultationStep(0);
         setFormData(initialConsultationData);
+        setWorkPicks({});
         setSubmitStatus('');
         setSubmitErrorMessage('');
       } else {
@@ -2316,6 +2364,9 @@ export default function WeveDesignLanding({
                       <div className="h-px bg-[#171512] transition-all duration-300" style={{ width: `${consultationProgress}%` }} />
                     </div>
 
+                    {currentConsultationStep.key === 'workScope' ? (
+                      <WorkScopeQuestion scope={formData.workScope} parts={workParts} picks={workPicks} onChoose={chooseWorkScope} onEditPicks={() => setShowWorksDialog(true)} />
+                    ) : (
                     <div className="mt-6 grid grid-cols-2 gap-3 md:mt-12 md:gap-5">
                       {currentConsultationStep.options.map((option) => {
                         const selected = formData[currentConsultationStep.key] === option;
@@ -2338,8 +2389,9 @@ export default function WeveDesignLanding({
                         );
                       })}
                     </div>
+                    )}
 
-                    {consultationStep === 5 && (
+                    {currentConsultationStep.key === 'timeline' && (
                       <div className="mt-8 border-t border-[#ece6dc] pt-5 text-sm leading-7 text-[#625d54]">
                         <p>주문량이 몰리는 경우 시공 일정이 다소 지연될 수 있습니다.</p>
                         <p>담당자가 상담 후 가능한 일정과 진행 방식을 함께 안내드립니다.</p>
@@ -2428,6 +2480,53 @@ export default function WeveDesignLanding({
                         />
                         <FieldError id="contact-phone-error" message={contactProblem('phone')} />
                       </label>
+                      <div className="grid gap-2">
+                        <label htmlFor="contact-email" className="font-semibold">
+                          이메일 <span className="text-[#b3261e]">*</span>
+                        </label>
+                        <p id="contact-email-note" className="text-sm text-[#6f675c]">견적서를 보내 드릴 주소예요.</p>
+                        <input
+                          ref={(element) => {
+                            contactFieldRefs.current.email = element;
+                          }}
+                          id="contact-email"
+                          type="email"
+                          name="email"
+                          autoComplete="email"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          enterKeyHint="next"
+                          value={formData.email}
+                          onChange={handleChange}
+                          maxLength={100}
+                          aria-invalid={Boolean(contactProblem('email')) || undefined}
+                          aria-describedby={contactProblem('email') ? 'contact-email-note contact-email-error' : 'contact-email-note'}
+                          className={`${contactInputClass} ${contactProblem('email') ? 'border-[#b3261e]' : 'border-[#d8d1c5]'}`}
+                          placeholder="이메일 입력"
+                        />
+                        {/* The endings most customers have, one tap each, until the address is complete. */}
+                        {emailSuggestions(formData.email).length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {emailSuggestions(formData.email).map((email) => (
+                              <button
+                                key={email}
+                                type="button"
+                                aria-label={email}
+                                onClick={(event) => {
+                                  setFormData((current) => ({ ...current, email }));
+                                  resetSubmitMessage();
+                                  // These buttons go away: a keyboard user stays at the field, a tap does not reopen the phone keyboard.
+                                  if (event.detail === 0) contactFieldRefs.current.email?.focus();
+                                }}
+                                className="min-h-11 rounded-full border border-[#ddd3c2] bg-[#faf7f1] px-3.5 text-sm font-medium transition hover:border-[#bfb3a0]"
+                              >
+                                {email.slice(email.indexOf('@'))}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <FieldError id="contact-email-error" message={contactProblem('email')} />
+                      </div>
                       <div className="grid gap-3">
                         <span className="font-semibold">시공 주소 <span className="text-[#b3261e]">*</span></span>
                         <p className="text-sm text-[#6f675c]">우편번호 검색으로 주소를 찾아주세요. 동·호수가 있으면 상세 주소에 적어주세요.</p>
@@ -2573,6 +2672,8 @@ export default function WeveDesignLanding({
         </section>
       </main>
 
+      {showWorksDialog && <ConsultationWorksDialog parts={workParts} picks={workPicks} onToggle={(part, work) => setWorkPicks((current) => togglePick(current, part, work))} onEnd={endWorksDialog} />}
+
       {showPrivacyPolicy && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#171512]/55 px-4 py-6 backdrop-blur-sm" onClick={() => setShowPrivacyPolicy(false)}>
           <div className="max-h-[82vh] w-full max-w-xl overflow-y-auto rounded-[10px] bg-white p-6 shadow-2xl md:p-8" onClick={(event) => event.stopPropagation()}>
@@ -2588,7 +2689,7 @@ export default function WeveDesignLanding({
               </button>
             </div>
             <div className="mt-6 whitespace-pre-wrap rounded-[10px] border border-[#eadfcd] bg-[#fffdf8] p-5 text-sm leading-7 text-[#625d54]">
-              {settings.consultationPrivacyText || defaultSettings.consultationPrivacyText}
+              {consultationNotice(settings.consultationPrivacyText)}
             </div>
             <button
               type="button"

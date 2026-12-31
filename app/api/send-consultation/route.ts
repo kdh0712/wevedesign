@@ -14,10 +14,12 @@ import {
   consultationComplete,
   consultationFieldError,
   consultationRateDecision,
+  isOlderConsultationPage,
   looksAutomated,
   phoneDigits as toPhoneDigits,
   type RecentConsultation,
 } from '../../lib/consultation-guard';
+import { wantedWorkText } from '../../lib/consultation-works';
 import { adminButtonJson, isAligoSuccess, normalizeTemplateText, type AligoResponse } from './aligo-admin';
 import { pickAlertPhones } from '../../lib/alert-phones';
 import { envAlertPhones, readSavedAlertPhones } from '../manager/_alert-phones-store';
@@ -26,11 +28,15 @@ import { notifyNewConsultations } from '../manager/_push';
 type ConsultationPayload = {
   name?: string;
   phone?: string;
+  email?: string;
   siteType?: string;
   propertyType?: string;
   areaRange?: string;
   homeStatus?: string;
   reason?: string;
+  // 원하는 공사: 전체 공사 / 부분 공사 / 아직 정하지 못했어요, and for 부분 공사 one line per part (app/lib/consultation-works.ts).
+  workScope?: string;
+  workDetail?: string;
   budget?: string;
   timeline?: string;
   postcode?: string;
@@ -315,10 +321,13 @@ export async function POST(request: Request) {
 
     const name = payload.name?.trim() || '';
     const phone = payload.phone?.trim() || '';
+    const email = payload.email?.trim() || '';
     const propertyType = payload.propertyType?.trim() || payload.siteType?.trim() || '';
     const areaRange = payload.areaRange?.trim() || '';
     const homeStatus = payload.homeStatus?.trim() || '';
     const reason = payload.reason?.trim() || '';
+    const workScope = payload.workScope?.trim() || '';
+    const workDetail = payload.workDetail?.trim() || '';
     const budget = payload.budget?.trim() || '';
     const timeline = payload.timeline?.trim() || '';
     const postcode = payload.postcode?.trim() || '';
@@ -329,12 +338,14 @@ export async function POST(request: Request) {
     const source = consultationSources[payload.source?.trim() || ''] || '홈페이지 상담 신청';
     const fullAddress = [postcode ? `(${postcode})` : '', address, detailAddress].filter(Boolean).join(' ');
 
-    if (!consultationComplete({ name, phone, propertyType, areaRange, homeStatus, reason, budget, timeline, address, privacyAgreed })) {
+    // A page that was already open before 이메일 and 원하는 공사 were asked cannot send them: that customer still gets through.
+    const olderPage = isOlderConsultationPage(payload);
+    if (!consultationComplete({ name, phone, email, propertyType, areaRange, homeStatus, reason, workScope, budget, timeline, address, privacyAgreed }, { olderPage })) {
       return NextResponse.json({ error: '필수 정보가 누락되었습니다.' }, { status: 400 });
     }
 
     const fieldError = consultationFieldError({
-      name, phone, propertyType, areaRange, homeStatus, reason, budget, timeline, postcode, address, detailAddress, message,
+      name, phone, email, propertyType, areaRange, homeStatus, reason, workScope, workDetail, budget, timeline, postcode, address, detailAddress, message,
     });
     if (fieldError) return NextResponse.json({ error: fieldError }, { status: 400 });
 
@@ -363,11 +374,14 @@ export async function POST(request: Request) {
       _type: 'officeConsultation',
       name,
       phone,
+      email,
       siteType: propertyType,
       propertyType,
       areaRange,
       homeStatus,
       reason,
+      workScope,
+      workDetail,
       budget,
       timeline,
       postcode,
@@ -430,12 +444,14 @@ export async function POST(request: Request) {
           <table style="width:100%; max-width:720px; border-collapse:collapse; border-top:2px solid #171512;">
             ${fieldRow('이름', name)}
             ${fieldRow('연락처', phone)}
+            ${fieldRow('이메일', email)}
             ${fieldRow('유입 경로', source)}
             ${fieldRow('시공 주소', fullAddress)}
             ${fieldRow('공간 종류', propertyType)}
             ${fieldRow('평수', areaRange)}
             ${fieldRow('현재 상태', homeStatus)}
             ${fieldRow('인테리어 이유', reason)}
+            ${fieldRow('원하는 공사', wantedWorkText(workScope, workDetail))}
             ${fieldRow('예산', budget)}
             ${fieldRow('희망 시작일', timeline)}
           </table>

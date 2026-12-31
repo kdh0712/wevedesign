@@ -3,7 +3,7 @@
 // module, so Node tests can load this file directly. Spec: docs/superpowers/specs/2026-11-21-customer-site-merge-design.md
 import { normalizeKoreanMobile } from './alert-phones.ts';
 
-export type MatchCustomer = { _id: string; name?: string; phone?: string; createdAt?: string };
+export type MatchCustomer = { _id: string; name?: string; phone?: string; email?: string; createdAt?: string };
 export type MatchSite = {
   _id: string;
   title?: string;
@@ -43,6 +43,14 @@ export function findSamePhoneCustomers<C extends MatchCustomer>(phone: unknown, 
   const key = phoneKey(phone);
   if (key.length < MIN_MATCH_PHONE_DIGITS) return [];
   return customers.filter((customer) => customer._id !== excludeId && phoneKey(customer.phone) === key);
+}
+
+// Registering from a consultation with an existing customer: the email to save with that customer, '' for none. Only for the
+// customer with the consultation's own number, and never over an email they already have.
+export function emailForLinkedCustomer(customer: MatchCustomer, consultation: { email: string; phone: string } | undefined): string {
+  const email = consultation?.email.trim() || '';
+  if (!email || text(customer.email).trim()) return '';
+  return findSamePhoneCustomers(consultation?.phone, [customer]).length ? email : '';
 }
 
 export function countSitesByCustomer(sites: readonly MatchSite[]): Map<string, number> {

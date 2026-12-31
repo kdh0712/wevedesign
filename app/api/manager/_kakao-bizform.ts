@@ -61,6 +61,7 @@ function toKakaoConsultationRecord(formId: string, entry: KakaoBizFormResponse &
     _type: 'officeConsultation',
     name: String(entry.name || '').trim(),
     phone: String(entry.phoneNumber || '').trim(),
+    email: String(entry.email || '').trim(),
     address: String(entry.address || '').trim(),
     fullAddress: String(entry.address || '').trim(),
     siteType: answerFor(answers, ['공간유형', '현장종류', '주거형태', '건물유형']),
