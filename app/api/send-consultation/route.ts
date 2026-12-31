@@ -304,7 +304,7 @@ async function readRecentConsultations(phoneDigits: string, ipHash: string): Pro
       return [...byPhone, ...byConnection].filter((record) => String(record.createdAt || '') >= since);
     }
     return await writeClient.fetch<RecentConsultation[]>(
-      '*[_type == "officeConsultation" && createdAt >= $since && (phoneDigits == $phone || (defined(ipHash) && ipHash == $ip))]{phoneDigits, phone, ipHash, createdAt}',
+      '*[_type == "officeConsultation" && createdAt >= $since && (phoneDigits == $phone || (defined(ipHash) && ipHash == $ip))]{phoneDigits, phone, email, ipHash, createdAt}',
       { since, phone: phoneDigits, ip: ipHash || '-' },
     );
   } catch (error) {
@@ -357,7 +357,7 @@ export async function POST(request: Request) {
 
     const digits = toPhoneDigits(phone);
     const ipHash = connectionHash(clientAddress(request.headers));
-    const rate = consultationRateDecision(await readRecentConsultations(digits, ipHash), { phoneDigits: digits, ipHash, now: Date.now() });
+    const rate = consultationRateDecision(await readRecentConsultations(digits, ipHash), { phoneDigits: digits, email, ipHash, now: Date.now() });
     if (rate === 'duplicate') {
       // The same number applied a moment ago (double click or resend): the first one is already saved and sent.
       return NextResponse.json({ ok: true, duplicate: true });

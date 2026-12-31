@@ -20,6 +20,8 @@ Asked for by the 대표 on 2026-12-31: the consultation form has no email, so an
 - A part is kept away from a group by `hiddenFor`, so a new group sees every part until staff say otherwise.
 - The record stores two texts, `workScope` and `workDetail` (one line per part, "욕실: 타일, 천장"), like the other answers: later edits of the list never change what a customer said.
 - The server requires both new answers, except from a page opened before this change, which sends neither key: a real customer is never turned away because their page is old.
+- The same number again within 10 minutes is still a double submission, except with another email: a customer putting a mistyped address right is saved again.
+- The list is not saved while a part with works has no name or a name stands twice (the window says which), and closing the window with changes asks first: nothing staff typed goes missing without a word.
 - The consent notice names the email. A notice saved in the settings gets "이메일" added to its 수집 항목 line where it is read; the rest of the saved text stays as staff wrote it.
 - The 상담 알림톡 is unchanged: its template is approved text. The notification mail has both new rows.
 

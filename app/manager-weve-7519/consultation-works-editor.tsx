@@ -104,7 +104,7 @@ function PartCard({
 }) {
   const name = part.name.trim() || '이름 없는 부분';
   const shownToNobody = groups.length > 0 && groups.every((group) => part.hiddenFor.includes(group.id));
-  const note = !part.name.trim() ? '부분 이름을 적어야 저장돼요.' : sameName ? '같은 이름이 또 있어요. 저장하면 하나로 합쳐져요.' : shownToNobody ? '보이는 고객이 없어요. 아래에서 골라 주세요.' : '';
+  const note = !part.name.trim() ? '부분 이름을 적어야 저장돼요.' : sameName ? '같은 이름이 또 있어요. 이름을 바꾸거나 하나를 빼 주세요.' : shownToNobody ? '보이는 고객이 없어요. 아래에서 골라 주세요.' : '';
 
   return (
     <section aria-label={name} className="rounded-lg border border-[#d5dde2] bg-[#fbfcfd] p-3.5">
@@ -194,6 +194,7 @@ function WorkInput({ part, onUpdate }: { part: WorkPart; onUpdate: (update: (par
     setProblem('');
   };
 
+  if (part.works.length >= WORK_LIMITS.works) return <span className="text-xs text-[#60717d]">공사는 {WORK_LIMITS.works}개까지 넣을 수 있어요.</span>;
   if (!open) {
     return (
       <button
@@ -212,6 +213,7 @@ function WorkInput({ part, onUpdate }: { part: WorkPart; onUpdate: (update: (par
       <input
         value={typed}
         autoFocus
+        maxLength={WORK_LIMITS.name}
         aria-label="추가할 공사"
         aria-invalid={Boolean(problem) || undefined}
         placeholder="적고 Enter"

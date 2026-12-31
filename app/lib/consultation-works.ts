@@ -137,14 +137,16 @@ export function movePart(works: WorksConfig, index: number, by: -1 | 1): WorksCo
   return { ...works, parts };
 }
 
-// What is saved: named parts only, two parts of one name joined, and no group that is gone.
+// Why the list cannot be saved yet, '' when it can: nothing staff typed may go missing without a word.
+export function worksProblem(works: WorksConfig): string {
+  if (works.parts.some((item) => !item.name.trim() && item.works.length > 0)) return '이름이 없는 부분이 있어요. 이름을 적거나 빼 주세요.';
+  const names = works.parts.map((item) => item.name.trim()).filter(Boolean);
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  return twice ? `‘${twice}’이(가) 두 개 있어요. 이름을 바꾸거나 하나를 빼 주세요.` : '';
+}
+
+// What is saved once worksProblem is '': the named parts, without the groups that are gone.
 export function cleanWorks(works: WorksConfig, groupIds: readonly string[]): WorksConfig {
   const read = readWorks(works);
-  const parts: WorkPart[] = [];
-  for (const item of read.parts) {
-    const same = parts.find((other) => other.name === item.name);
-    if (same) same.works = texts([...same.works, ...item.works]).slice(0, WORK_LIMITS.works);
-    else parts.push({ ...item, hiddenFor: item.hiddenFor.filter((id) => groupIds.includes(id)) });
-  }
-  return { ...read, parts };
+  return { ...read, parts: read.parts.map((item) => ({ ...item, hiddenFor: item.hiddenFor.filter((id) => groupIds.includes(id)) })) };
 }

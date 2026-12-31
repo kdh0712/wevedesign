@@ -57,11 +57,12 @@ export const CONSULTATION_PRIVACY_TEXT =
 // for an email gets it added to its 수집 항목 line; everything else stays as staff wrote it.
 export function consultationNotice(saved: unknown): string {
   const notice = typeof saved === 'string' && saved.trim() ? saved : CONSULTATION_PRIVACY_TEXT;
-  const items = notice.match(/^[^\S\n]*수집\s*항목\s*:[^\S\n]*/m);
-  if (!items) return notice.includes('이메일') ? notice : `${notice}\n\n수집 항목 추가: 이메일`;
-  const start = (items.index || 0) + items[0].length;
+  // '수집 항목: …', also with a bullet or a number before it. The items may stand on the lines below instead.
+  const items = notice.match(/^[^\S\n]*(?:[-*•·]|\d+[.)])?[^\S\n]*수집(?:하는)?\s*(?:개인정보\s*)?항목\s*:[^\S\n]*/m);
+  const start = items ? (items.index || 0) + items[0].length : 0;
   const end = notice.indexOf('\n', start) < 0 ? notice.length : notice.indexOf('\n', start);
-  const line = notice.slice(start, end);
+  const line = items ? notice.slice(start, end) : '';
+  if (!line.trim()) return notice.includes('이메일') ? notice : `${notice}\n\n수집 항목 추가: 이메일`;
   if (line.includes('이메일')) return notice;
   const phone = line.match(/(?:연락처|휴대폰\s*번호|전화번호)(?=\s*(?:,|$))/);
   const added = phone ? line.replace(phone[0], `${phone[0]}, 이메일`) : `이메일, ${line}`;
@@ -115,9 +116,13 @@ export function isValidKoreanPhone(value: unknown) {
 
 const EMAIL_PROBLEM = '이메일을 정확히 입력해 주세요. (예: weve@example.com)';
 
+// Endings that do not exist and are always a slip for .com or .net.
+const MISTYPED_ENDING = /\.(?:con|cmo|comm|ocm|nett)$/i;
+
 export function isValidEmail(value: unknown) {
   const email = String(value ?? '').trim();
-  return email.length <= CONSULTATION_FIELD_LIMITS.email && /^[a-z0-9._%+-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(email);
+  if (email.length > CONSULTATION_FIELD_LIMITS.email || MISTYPED_ENDING.test(email)) return false;
+  return /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i.test(email);
 }
 
 const EMAIL_ENDINGS = ['naver.com', 'gmail.com', 'daum.net', 'hanmail.net'];
@@ -154,24 +159,26 @@ export const DUPLICATE_CONSULTATION_WINDOW_MS = 10 * 60 * 1000;
 export const CONSULTATION_IP_WINDOW_MS = 60 * 60 * 1000;
 export const CONSULTATION_IP_LIMIT = 5;
 
-export type RecentConsultation = { phoneDigits?: unknown; phone?: unknown; ipHash?: unknown; createdAt?: unknown };
+export type RecentConsultation = { phoneDigits?: unknown; phone?: unknown; email?: unknown; ipHash?: unknown; createdAt?: unknown };
 
 // 'duplicate': the same number already applied within 10 minutes (a double click or a resend), so nothing new is
-// saved or sent. 'too-many': the same connection sent 5 or more within an hour.
+// saved or sent; with another email it is the customer putting their address right, which is saved. 'too-many': the same connection sent 5 or more within an hour.
 export function consultationRateDecision(
   recent: readonly RecentConsultation[],
-  current: { phoneDigits: string; ipHash: string; now: number },
+  current: { phoneDigits: string; email?: string; ipHash: string; now: number },
 ): 'ok' | 'duplicate' | 'too-many' {
   const ageOf = (record: RecentConsultation) => current.now - Date.parse(String(record.createdAt || ''));
   const within = (record: RecentConsultation, windowMs: number) => {
     const age = ageOf(record);
     return Number.isFinite(age) && age >= 0 && age < windowMs;
   };
-  const samePhone = recent.some((record) => {
+  const emailOf = (value: unknown) => String(value ?? '').trim().toLowerCase();
+  const alreadySent = recent.some((record) => {
     const digits = phoneDigits(record.phoneDigits || record.phone);
-    return Boolean(current.phoneDigits) && digits === current.phoneDigits && within(record, DUPLICATE_CONSULTATION_WINDOW_MS);
+    const corrected = emailOf(record.email) !== '' && emailOf(current.email) !== '' && emailOf(record.email) !== emailOf(current.email);
+    return Boolean(current.phoneDigits) && digits === current.phoneDigits && !corrected && within(record, DUPLICATE_CONSULTATION_WINDOW_MS);
   });
-  if (samePhone) return 'duplicate';
+  if (alreadySent) return 'duplicate';
   const fromSameConnection = current.ipHash
     ? recent.filter((record) => record.ipHash === current.ipHash && within(record, CONSULTATION_IP_WINDOW_MS)).length
     : 0;

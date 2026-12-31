@@ -77,7 +77,7 @@ import { sortEstimatesForSales } from '../lib/sales-estimate';
 import { isTrashedProject } from '../lib/project-trash';
 import { SITE_ESTIMATE_COUNT_FAILED, officeDeleteConfirmText, trashDeleteForeverConfirmText, trashedEstimatesNote } from '../lib/site-estimate-trash';
 import { CONSULTATION_PRIVACY_TEXT, consultationNotice } from '../lib/consultation-guard';
-import { DEFAULT_WORKS, cleanWorks, readWorks, wantedWorkText, type WorksConfig } from '../lib/consultation-works';
+import { DEFAULT_WORKS, cleanWorks, readWorks, wantedWorkText, worksProblem, type WorksConfig } from '../lib/consultation-works';
 import { ConsultationWorksEditor } from './consultation-works-editor';
 import { readHistoryItems, type HistoryItem } from '../lib/history-wall-rules';
 import { HistoryWallEditor, type HistoryDraft } from './history-wall-editor';
@@ -1921,6 +1921,13 @@ export default function ManagerPage() {
     setIsSurveyEditorOpen(true);
   };
 
+  // What was changed in the window is kept only by [설문 설정 반영]: leaving it another way (닫기, ×, a click beside it) asks.
+  const closeSurveyEditor = () => {
+    const changed = JSON.stringify(surveyDraft) !== JSON.stringify(parseSurveyConfig(homepageSettings.consultationSurveyConfig));
+    if (changed && !window.confirm('고친 설문 내용을 반영하지 않고 닫을까요?')) return;
+    setIsSurveyEditorOpen(false);
+  };
+
   const updateSurveyDraft = (updater: (current: SurveyConfig) => SurveyConfig) => {
     setSurveyDraft((current) => updater(current));
   };
@@ -3317,7 +3324,7 @@ export default function ManagerPage() {
             onTabChange={setSurveyEditorTab}
             onChange={setSurveyDraft}
             onPrivacyTextChange={(value) => setHomepageSettings({ ...homepageSettings, consultationPrivacyText: value })}
-            onClose={() => setIsSurveyEditorOpen(false)}
+            onClose={closeSurveyEditor}
             onSave={saveSurveyEditor}
           />
         )}
@@ -4301,6 +4308,17 @@ function SurveyEditorModal({
   // Tabs 3 and 4 are the two common questions, 예산 and 일정.
   const commonIndex = activeTab - 3;
   const commonStep = config.commonSteps[commonIndex];
+  // Why [설문 설정 반영] did nothing: shown beside it until the list is put right.
+  const [saveRefused, setSaveRefused] = useState(false);
+  const refusal = saveRefused ? worksProblem(config.works) : '';
+  const save = () => {
+    if (worksProblem(config.works)) {
+      setSaveRefused(true);
+      onTabChange(2);
+      return;
+    }
+    onSave();
+  };
 
   const updatePropertyStep = (updates: Partial<SurveyStep>) => {
     onChange((current) => ({ ...current, propertyStep: { ...current.propertyStep, ...updates } }));
@@ -4548,11 +4566,16 @@ function SurveyEditorModal({
               </div>
             )}
 
-            <div className="sticky bottom-0 -mx-6 mt-8 flex justify-end gap-2 border-t border-[#d5dde2] bg-white px-6 py-4">
+            <div className="sticky bottom-0 -mx-6 mt-8 flex flex-wrap items-center justify-end gap-2 border-t border-[#d5dde2] bg-white px-6 py-4">
+              {refusal && (
+                <p role="alert" className="mr-auto text-sm font-semibold text-[#b3261e]">
+                  {refusal}
+                </p>
+              )}
               <button type="button" onClick={onClose} className="rounded-md border border-[#d5dde2] px-5 py-3 font-semibold">
                 닫기
               </button>
-              <button type="button" onClick={onSave} className="rounded-md bg-[#171512] px-5 py-3 font-semibold text-white">
+              <button type="button" onClick={save} className="rounded-md bg-[#171512] px-5 py-3 font-semibold text-white">
                 설문 설정 반영
               </button>
             </div>

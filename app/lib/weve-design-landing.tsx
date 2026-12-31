@@ -1520,7 +1520,8 @@ export default function WeveDesignLanding({
     consultationAdvanceTimerRef.current = window.setTimeout(() => setConsultationStep(answeredStep + 1), 240);
   };
 
-  // 부분 공사 opens the popup and is the answer only once it is left with something picked, or skipped on purpose.
+  // 부분 공사 opens the popup and becomes the answer once it is left with something picked, or skipped on purpose. Once it
+  // is the answer it stays, also with nothing picked.
   const chooseWorkScope = (scope: string) => {
     if (scope !== WORK_SCOPE_PARTIAL || workParts.length === 0) {
       chooseConsultationOption('workScope', scope);
@@ -1535,7 +1536,6 @@ export default function WeveDesignLanding({
     setShowWorksDialog(false);
     if (end === 'skip') chooseConsultationOption('workScope', WORK_SCOPE_PARTIAL);
     else if (countPicks(workParts, workPicks) > 0) selectConsultationOption('workScope', WORK_SCOPE_PARTIAL);
-    else if (formData.workScope === WORK_SCOPE_PARTIAL) selectConsultationOption('workScope', '');
   };
 
   const goToNextConsultationStep = () => {

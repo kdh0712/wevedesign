@@ -16,6 +16,7 @@ import {
   wantedWorkText,
   workDetailText,
   workPartsFor,
+  worksProblem,
 } from '../app/lib/consultation-works.ts';
 import { CONSULTATION_FIELD_LIMITS } from '../app/lib/consultation-guard.ts';
 
@@ -112,10 +113,19 @@ test('parts are added and moved', () => {
   assert.equal(addPart(full), full);
 });
 
-test('saving drops unnamed parts, joins two of the same name and forgets removed groups', () => {
-  const cleaned = cleanWorks({ title: '  ', parts: [part('a', ['타일'], { name: ' 욕실 ', hiddenFor: ['gone', 'commercial'] }), part('b', ['타일', '천장'], { name: '욕실' }), part('c', ['x'], { name: ' ' })] }, ['residential', 'commercial']);
+test('nothing typed is dropped in silence: a part without a name or with a name twice is not saved', () => {
+  const problem = (...parts) => worksProblem({ title: '', parts });
+  assert.equal(problem(bath, kitchen), '');
+  assert.equal(problem(bath, part('b', [], { name: ' ' })), '', 'an empty new card is simply left out');
+  assert.match(problem(bath, part('b', ['타일'], { name: ' ' })), /이름이 없는 부분/);
+  assert.match(problem(bath, part('b', ['방수'], { name: ' 욕실 ' })), /‘욕실’이\(가\) 두 개/);
+  assert.equal(worksProblem(DEFAULT_WORKS), '');
+});
+
+test('saving drops empty new parts and forgets removed groups', () => {
+  const cleaned = cleanWorks({ title: '  ', parts: [part('a', ['타일'], { name: ' 욕실 ', hiddenFor: ['gone', 'commercial'] }), part('c', [], { name: ' ' })] }, ['residential', 'commercial']);
   assert.equal(cleaned.title, DEFAULT_WORKS.title);
-  assert.deepEqual(cleaned.parts, [{ id: 'a', name: '욕실', works: ['타일', '천장'], hiddenFor: ['commercial'] }]);
+  assert.deepEqual(cleaned.parts, [{ id: 'a', name: '욕실', works: ['타일'], hiddenFor: ['commercial'] }]);
 });
 
 test('the wanted work as one line, for mail and the site memo', () => {

@@ -98,9 +98,9 @@ test('the email: under the phone number, and a real address', () => {
   assert.deepEqual(problem(' '), [['email', '이메일을 입력해 주세요.']]);
   assert.deepEqual(problem('hong@'), [['email', '이메일을 정확히 입력해 주세요. (예: weve@example.com)']]);
   assert.deepEqual(consultationContactProblems({}).map((item) => item.field), ['name', 'phone', 'email', 'address', 'privacyAgreed']);
-  for (const good of ['a@b.co', 'hong.gil-dong+1@mail.example.co.kr', ' hong@example.com ']) assert.equal(isValidEmail(good), true, good);
+  for (const good of ['a@b.co', 'hong.gil-dong+1@mail.example.co.kr', ' hong@example.com ', "o'brien@example.com", 'kim&lee@example.com', 'hong@example.xn--3e0b707e']) assert.equal(isValidEmail(good), true, good);
   // ㅗㅐㅜㅎ is 'hong' typed on the Korean keyboard.
-  for (const bad of ['', 'hong', 'hong@naver', 'hong@@naver.com', 'hong@naver..com', 'hong @naver.com', 'ㅗㅐㅜㅎ@naver.com', 'a@b.com, c@d.com', '@naver.com', 'hong@.com']) assert.equal(isValidEmail(bad), false, bad);
+  for (const bad of ['', 'hong', 'hong@naver', 'hong@@naver.com', 'hong@naver..com', 'hong @naver.com', 'ㅗㅐㅜㅎ@naver.com', 'a@b.com, c@d.com', '@naver.com', 'hong@.com', 'hong@naver.con', 'hong@naver.comm', 'hong@gmail.cmo']) assert.equal(isValidEmail(bad), false, bad);
   assert.match(consultationFieldError({ ...full, email: 'hong' }), /이메일/);
   assert.match(consultationFieldError({ ...full, email: `${'a'.repeat(100)}@example.com` }), /이메일/);
   assert.equal(consultationFieldError(full), '');
@@ -138,5 +138,10 @@ test('the consent notice names the email, also when an older one is saved', () =
   assert.equal(consultationNotice(saved), '수집 항목: 이름, 연락처, 이메일, 시공 주소, 요청사항\n수집 목적: 상담');
   assert.equal(consultationNotice(consultationNotice(saved)), consultationNotice(saved), 'added once');
   assert.equal(consultationNotice('수집 항목 : 성함, 주소'), '수집 항목 : 이메일, 성함, 주소');
+  assert.equal(consultationNotice('- 수집 항목: 이름, 연락처\n문의 이메일: a@example.com'), '- 수집 항목: 이름, 연락처, 이메일\n문의 이메일: a@example.com');
+  assert.equal(consultationNotice('1. 수집하는 개인정보 항목: 이름'), '1. 수집하는 개인정보 항목: 이메일, 이름');
+  const listed = '수집 항목:\n- 이름\n- 연락처';
+  assert.equal(consultationNotice(listed), `${listed}\n\n수집 항목 추가: 이메일`);
+  assert.equal(consultationNotice(`${listed}\n- 이메일`), `${listed}\n- 이메일`);
   assert.equal(consultationNotice('직접 쓴 동의문입니다.'), '직접 쓴 동의문입니다.\n\n수집 항목 추가: 이메일');
 });
