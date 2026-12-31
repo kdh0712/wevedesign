@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { SITE_PLANS_COLLECTION, newPlanRecord } from '../../lib/site-plans';
 import type { StoredProgressPhoto } from '../../lib/site-progress';
 import { deleteFirestoreDocument, getFirestoreDocument, patchFirestoreFields, queryFirestoreCollectionByField } from './firestore';
@@ -8,8 +7,6 @@ import { planPhotoPathnames } from './_site-plans-core';
 // account only; the Firestore security rules keep every browser out of this collection, as with siteReceipts.
 
 type Row = Record<string, unknown>;
-
-export const newPlanId = () => `pl-${randomBytes(12).toString('hex')}`;
 
 export async function createPlanRecord(
   input: { id: string; siteId: string; name: string; photo: StoredProgressPhoto },

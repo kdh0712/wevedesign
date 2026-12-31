@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
-import { PLAN_NAME_MAX, naverImageUrl, naverLandUrl, pickPlanFile } from '../../lib/site-plans';
+import { PLAN_NAME_MAX, naverImageUrl, naverLandUrl, newPlanId, pickPlanFile } from '../../lib/site-plans';
 import { errorText } from '../progress-manager';
 
 const FIELD = 'w-full rounded-md border border-[#d5dde2] bg-white px-3.5 py-2.5 text-[15px]! outline-none focus:border-[#38a9bd] disabled:bg-[#f4f6f7]';
@@ -19,11 +19,11 @@ export function SitePlanFindDialog({
 }: {
   siteTitle: string;
   searchText: string;
-  onSave: (file: File, name: string) => Promise<void>;
+  onSave: (file: File, name: string, id: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [text, setText] = useState(searchText);
-  const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+  const [picked, setPicked] = useState<{ id: string; file: File; url: string } | null>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -44,8 +44,19 @@ export function SitePlanFindDialog({
     if (!result) return;
     if ('error' in result) return setError(result.error);
     setError('');
-    setPicked({ file: result.file, url: URL.createObjectURL(result.file) });
+    setPicked({ id: newPlanId(), file: result.file, url: URL.createObjectURL(result.file) });
   }, []);
+
+  // Leaving the page (refresh, closing the tab) asks too, as with an unsaved estimate.
+  useEffect(() => {
+    if (!picked) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [picked]);
 
   // A picture that is not saved yet is asked about; while it is being saved the popup stays.
   const close = useCallback(() => {
@@ -108,7 +119,7 @@ export function SitePlanFindDialog({
     setSaving(true);
     setError('');
     try {
-      await onSave(picked.file, name);
+      await onSave(picked.file, name, picked.id);
       onClose();
     } catch (caught) {
       setError(errorText(caught, '도면을 저장하지 못했어요. 다시 시도해 주세요.'));

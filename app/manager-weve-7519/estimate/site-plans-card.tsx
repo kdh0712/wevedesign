@@ -16,16 +16,19 @@ const plain = `${button} border-[#d5dde2] bg-white text-[#171512] hover:bg-[#f2f
 export function SitePlansCard({ site, api }: { site: PlanSearchSite & { _id: string }; api: SitePlansApi }) {
   const { plans, error, retry, reload, fresh, add, remove } = useSitePlans(api, site._id);
   const [finding, setFinding] = useState(false);
-  const [viewing, setViewing] = useState<number | null>(null);
+  // By id: another plan added meanwhile must not change which one is open.
+  const [viewing, setViewing] = useState<string | null>(null);
   const [openError, setOpenError] = useState('');
   const siteTitle = site.title || site.address || '현장';
   const count = plans?.length ?? 0;
+  const shown = viewing === null ? -1 : (plans ?? []).findIndex((plan) => plan.id === viewing);
 
-  const open = async (index: number) => {
+  const open = async (id: string) => {
     setOpenError('');
     try {
       const next = await fresh();
-      if (next.length) setViewing(Math.min(index, next.length - 1));
+      if (next.some((plan) => plan.id === id)) setViewing(id);
+      else setOpenError('이 도면은 그사이 지워졌어요.');
     } catch (caught) {
       setOpenError(errorText(caught, '도면을 불러오지 못했어요.'));
     }
@@ -34,11 +37,11 @@ export function SitePlansCard({ site, api }: { site: PlanSearchSite & { _id: str
   return (
     <div className="no-print mt-2 flex flex-wrap items-center gap-2 border-t border-[#e3eaee] pt-2 text-xs">
       <span className="font-bold text-[#1d6d7b]">도면 그림</span>
-      {plans?.slice(0, THUMBS).map((plan, index) => (
+      {plans?.slice(0, THUMBS).map((plan) => (
         <button
           key={plan.id}
           type="button"
-          onClick={() => void open(index)}
+          onClick={() => void open(plan.id)}
           aria-label={`${plan.name} 크게 보기`}
           title={plan.name}
           className="h-[46px] w-[58px] shrink-0 overflow-hidden rounded border border-[#d5dde2] bg-white hover:border-[#38a9bd]"
@@ -49,7 +52,10 @@ export function SitePlansCard({ site, api }: { site: PlanSearchSite & { _id: str
       ))}
       <span className="min-w-0 flex-1 truncate text-[#60717d]">
         {error || openError ? (
-          <button type="button" onClick={() => (error ? retry() : void open(0))} className="text-xs! text-red-600 underline underline-offset-2">
+          <button type="button" onClick={() => {
+              setOpenError('');
+              retry();
+            }} className="text-xs! text-red-600 underline underline-offset-2">
             {error || openError} 다시 불러오기
           </button>
         ) : plans === null ? (
@@ -60,8 +66,8 @@ export function SitePlansCard({ site, api }: { site: PlanSearchSite & { _id: str
           '아직 없음 · 아파트 이름으로 찾아서 넣어요'
         )}
       </span>
-      {count > 0 && (
-        <button type="button" onClick={() => void open(0)} className={plain}>
+      {plans && count > 0 && (
+        <button type="button" onClick={() => void open(plans[0].id)} className={plain}>
           크게 보기
         </button>
       )}
@@ -74,17 +80,18 @@ export function SitePlansCard({ site, api }: { site: PlanSearchSite & { _id: str
         {count ? '도면 더 넣기' : '도면 찾기'}
       </button>
       {finding && <SitePlanFindDialog siteTitle={siteTitle} searchText={planSearchText(site)} onSave={add} onClose={() => setFinding(false)} />}
-      {viewing !== null && plans && plans.length > 0 && (
+      {plans && shown >= 0 && (
         <SitePlanViewDialog
           siteTitle={siteTitle}
           plans={plans}
-          index={Math.min(viewing, plans.length - 1)}
-          onMove={setViewing}
+          index={shown}
+          onMove={(index) => setViewing(plans[index].id)}
           onReload={reload}
           onDelete={async (id) => {
+            // The one after it is shown next, or the one before; the last one deleted closes the popup.
+            const next = plans[shown + 1] ?? plans[shown - 1];
             await remove(id);
-            // The last one deleted closes the popup.
-            if (plans.length === 1) setViewing(null);
+            setViewing(next?.id ?? null);
           }}
           onClose={() => setViewing(null)}
         />

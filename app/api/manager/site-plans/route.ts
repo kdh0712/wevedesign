@@ -1,16 +1,16 @@
 import { NextResponse, after } from 'next/server';
 import { isOfficeRecordId } from '../../../lib/mobile-overview';
 import { siteAcceptsNotes } from '../../../lib/site-notes';
-import { cleanPlanName, parsePlanDelete, toSitePlan, type SitePlan, type SitePlanView } from '../../../lib/site-plans';
+import { cleanPlanName, isPlanId, parsePlanDelete, toSitePlan, type SitePlan, type SitePlanView } from '../../../lib/site-plans';
 import { MOBILE_STORE_MISSING } from '../_mobile-devices';
 import { deletePlanPhotos, isProgressPhotoStoreConfigured, signPlanPhotos, uploadPlanPhoto } from '../_progress-photo-storage';
 import { PHOTO_STORE_MISSING_MESSAGE, PHOTO_STORE_PERMISSION_MESSAGE, isStoragePermissionError, storageErrorSummary } from '../_progress-photos';
 import { checkPhotoUpload, parsePhotoSize } from '../_progress-request';
 import { isProgressStoreReady } from '../_progress-store';
 import { requireManager } from '../_session';
-import { createPlanRecord, deletePlanRecord, getPlanRecord, listPlanRecordsOfSite, newPlanId } from '../_site-plans';
+import { createPlanRecord, deletePlanRecord, getPlanRecord, listPlanRecordsOfSite } from '../_site-plans';
 import { addSitePlan, removeSitePlan } from '../_site-plans-core';
-import { getFirestoreDocument, officeFirestoreCollections } from '../firestore';
+import { getFirestoreDocument, isFirestoreConflictError, officeFirestoreCollections } from '../firestore';
 
 export const runtime = 'nodejs';
 
@@ -89,8 +89,10 @@ async function addPlan(request: Request, author: { loginId: string; name: string
     return fail('요청 형식이 올바르지 않습니다.', 400);
   }
   if (form.get('action') !== 'add') return fail('알 수 없는 요청입니다.', 400);
+  const id = form.get('id');
   const siteId = form.get('siteId');
   const file = form.get('file');
+  if (!isPlanId(id)) return fail('요청 형식이 올바르지 않습니다.', 400);
   if (!isOfficeRecordId(siteId)) return fail('현장을 골라 주세요.', 400);
   if (!(file instanceof File)) return fail('도면 그림이 없어요.', 400);
   const check = checkPhotoUpload(file.type, file.size);
@@ -101,15 +103,16 @@ async function addPlan(request: Request, author: { loginId: string; name: string
 
   try {
     const result = await addSitePlan(
-      { siteId, name: cleanPlanName(form.get('name')), ...size },
+      { id, siteId, name: cleanPlanName(form.get('name')), ...size },
       {
-        isLiveSite: async (id) => siteAcceptsNotes(await getFirestoreDocument<Record<string, unknown>>(officeFirestoreCollections.site, id)),
-        countPlans: async (id) => (await listPlanRecordsOfSite(id)).length,
+        isLiveSite: async (site) => siteAcceptsNotes(await getFirestoreDocument<Record<string, unknown>>(officeFirestoreCollections.site, site)),
+        countPlans: async (site) => (await listPlanRecordsOfSite(site)).length,
+        getRecord: getPlanRecord,
         upload: async () => uploadPlanPhoto(Buffer.from(await file.arrayBuffer()), file.type),
         createRecord: (input) => createPlanRecord(input, author, new Date().toISOString()),
         deleteRecord: deletePlanRecord,
         deletePhoto: (pathname) => deletePlanPhotos([pathname]),
-        newId: newPlanId,
+        isConflict: isFirestoreConflictError,
       },
     );
     if (!result.ok) return fail(result.error, result.status);

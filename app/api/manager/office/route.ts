@@ -625,7 +625,9 @@ export async function DELETE(request: Request) {
           for (const update of updates) await deleteProgressUpdate(update._id);
           await deleteSiteNotesOfSite(id);
           await deleteSiteMeasure(id);
+          // Removed as soon as nothing points at them: a later step that fails would leave them behind for good.
           const planPathnames = await deletePlansOfSite(id);
+          if (planPathnames.length) after(() => deletePlanPhotos(planPathnames));
           const receiptPathnames = await deleteReceiptsOfSite(id);
           // Its place on the homepage (공사 안내문) with the photos uploaded for it.
           const livePathnames = await deleteLiveSiteChoice(id);
@@ -633,7 +635,6 @@ export async function DELETE(request: Request) {
           const pathnames = updates.flatMap((update) => update.photos.map((photo) => photo.pathname));
           if (pathnames.length) after(() => deleteProgressPhotos(pathnames));
           if (receiptPathnames.length) after(() => deleteReceiptPhotos(receiptPathnames));
-          if (planPathnames.length) after(() => deletePlanPhotos(planPathnames));
           if (livePathnames.length) after(() => deleteLiveSitePhotos(livePathnames));
         }
 

@@ -20,7 +20,9 @@ import { LoginScreen } from './login-screen';
 import {
   createBackGuard,
   freshScreen,
+  LEAVE_PLAN_CONFIRM,
   LEAVE_REPORT_CONFIRM,
+  PLAN_BUSY_NOTICE,
   openSiteFrom,
   REPORT_BUSY_NOTICE,
   reportLeaveDecision,
@@ -86,6 +88,12 @@ type Phase = 'starting' | 'login' | 'ready' | 'offline';
 const newestFirst = (a: ProgressUpdateView, b: ProgressUpdateView) =>
   a.reportDate < b.reportDate ? 1 : a.reportDate > b.reportDate ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
 
+// Leaving the site screen drops a 도면 사진 that is not saved yet, so it asks; while it is being saved the screen stays.
+function leavePlanOk({ dirty, busy }: { dirty: boolean; busy: boolean }): boolean {
+  if (busy) window.alert(PLAN_BUSY_NOTICE);
+  return !busy && (!dirty || window.confirm(LEAVE_PLAN_CONFIRM));
+}
+
 export default function StaffAppPage() {
   const [mobile, setMobile] = useState<MobileSession | null>(null);
   const [phase, setPhase] = useState<Phase>('starting');
@@ -107,6 +115,8 @@ export default function StaffAppPage() {
   // 실행내역서 등록 (specs 2026-11-24-site-receipts, 2026-11-24-phone-work-lines): a sheet over every tab, opened by its button.
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptStateRef = useRef({ dirty: false, busy: false });
+  // A 도면 사진 picked on the site screen; the section resets it when it is saved, dropped or left.
+  const planDraftRef = useRef({ dirty: false, busy: false });
   // 현장 대화방 (spec 2026-12-23-site-chat): the open room lies over every tab, a photo of it over the room.
   const [chatRoomId, setChatRoomId] = useState<string | null>(null);
   const [chatPhotos, setChatPhotos] = useState<ViewedPhotos | null>(null);
@@ -356,6 +366,10 @@ export default function StaffAppPage() {
         setSiteView('detail');
         return;
       }
+      if (!leavePlanOk(planDraftRef.current)) {
+        guard.sync(backDepthRef.current);
+        return;
+      }
       const origin = siteOriginRef.current;
       siteOriginRef.current = null;
       setSiteId(null);
@@ -388,6 +402,7 @@ export default function StaffAppPage() {
   const changeTab = (next: MobileTab) => {
     setMenuOpen(false);
     if (next !== tab && !leaveReportOk()) return;
+    if (!leavePlanOk(planDraftRef.current)) return;
     if (next === tab && next === 'sites') setSiteId(null);
     siteOriginRef.current = null;
     setSiteView('detail');
@@ -437,6 +452,7 @@ export default function StaffAppPage() {
   };
 
   const openReport = (id: string) => {
+    if (!leavePlanOk(planDraftRef.current)) return;
     setReportSiteId(id);
     setTab('report');
     window.scrollTo({ top: 0 });
@@ -483,6 +499,9 @@ export default function StaffAppPage() {
   }, []);
   const onReceiptBusy = useCallback((busy: boolean) => {
     receiptStateRef.current.busy = busy;
+  }, []);
+  const onPlanDraftChange = useCallback((draft: { dirty: boolean; busy: boolean }) => {
+    planDraftRef.current = draft;
   }, []);
   const loadEstimate = useCallback(
     async (id: string) =>
@@ -541,6 +560,7 @@ export default function StaffAppPage() {
       window.alert(REPORT_BUSY_NOTICE);
       return;
     }
+    if (!leavePlanOk(planDraftRef.current)) return;
     if (!window.confirm(chat.hasUnsent() ? '보내지 않은 대화 메시지가 있어요. 로그아웃하면 사라져요. 로그아웃할까요?' : '이 휴대폰에서 로그아웃할까요?')) return;
     setMenuOpen(false);
     void alerts.forget();
@@ -652,6 +672,7 @@ export default function StaffAppPage() {
                 overview={overview}
                 selectedId={siteId}
                 onSelect={(id) => {
+                  if (!leavePlanOk(planDraftRef.current)) return;
                   // Chosen in the 현장 tab itself (or "현장 목록"): back goes to the site list from now on.
                   siteOriginRef.current = selectSite(id).origin;
                   setSiteId(id);
@@ -662,11 +683,14 @@ export default function StaffAppPage() {
                 viewer={user || { loginId: '', role: 'staff' }}
                 onNotesChange={onNotesChange}
                 view={siteView}
-                onViewChange={setSiteView}
+                onViewChange={(next) => {
+                  if (leavePlanOk(planDraftRef.current)) setSiteView(next);
+                }}
                 loadEstimate={loadEstimate}
                 measureApi={measureApi}
                 plansApi={plansApi}
                 onOpenPhotos={(photos, index) => setChatPhotos({ photos, index })}
+                onPlanDraftChange={onPlanDraftChange}
                 siteChat={(id) => chatState.rooms?.find((room) => room.id === id) ?? { unread: 0, lastLine: '' }}
                 onOpenChat={setChatRoomId}
               />
@@ -718,7 +742,7 @@ export default function StaffAppPage() {
             !receiptOpen && overview?.sites.some((site) => site.id === chatRoomId)
               ? () => {
                   const here = tab === 'sites' && siteId === chatRoomId;
-                  if (!here && !leaveReportOk()) return;
+                  if (!here && !(leaveReportOk() && leavePlanOk(planDraftRef.current))) return;
                   setChatRoomId(null);
                   if (!here) openSite(chatRoomId);
                 }

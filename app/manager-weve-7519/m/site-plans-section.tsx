@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { PLAN_NAME_MAX, pickPlanFile, planSummary } from '../../lib/site-plans';
+import { PLAN_NAME_MAX, newPlanId, pickPlanFile, planSummary } from '../../lib/site-plans';
 import type { ProgressPhotoView } from '../../lib/site-progress';
 import { errorText } from '../progress-manager';
 import { useSitePlans, type SitePlansApi } from '../site-plans-api';
@@ -9,15 +9,40 @@ import { Card, Notice } from './mobile-ui';
 
 // 도면 그림 on the phone's site screen (spec 2026-12-31-site-floor-plans): the plans kept with the site, opened large by a
 // tap, and a paper plan added as a photo. Deleting is done on the PC.
-export function SitePlansSection({ siteId, api, onOpenPhotos }: { siteId: string; api: SitePlansApi; onOpenPhotos: (photos: ProgressPhotoView[], index: number) => void }) {
+export function SitePlansSection({
+  siteId,
+  api,
+  onOpenPhotos,
+  onDraftChange,
+}: {
+  siteId: string;
+  api: SitePlansApi;
+  onOpenPhotos: (photos: ProgressPhotoView[], index: number) => void;
+  // A photo is picked and not saved, or on its way: the page asks before the site screen is left.
+  onDraftChange: (draft: { dirty: boolean; busy: boolean }) => void;
+}) {
   const { plans, error, retry, fresh, add } = useSitePlans(api, siteId);
-  const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+  const [picked, setPicked] = useState<{ id: string; file: File; url: string } | null>(null);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const buttonsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => void (picked && URL.revokeObjectURL(picked.url)), [picked]);
+  const dirty = picked !== null;
+  useEffect(() => {
+    onDraftChange({ dirty, busy: saving });
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      onDraftChange({ dirty: false, busy: false });
+    };
+  }, [dirty, saving, onDraftChange]);
 
   const pick = (files: File[]) => {
     const result = pickPlanFile(files);
@@ -25,14 +50,14 @@ export function SitePlansSection({ siteId, api, onOpenPhotos }: { siteId: string
     if ('error' in result) return setProblem(result.error);
     setProblem('');
     setName('');
-    setPicked({ file: result.file, url: URL.createObjectURL(result.file) });
+    setPicked({ id: newPlanId(), file: result.file, url: URL.createObjectURL(result.file) });
   };
   const save = async () => {
     if (!picked || saving) return;
     setSaving(true);
     setProblem('');
     try {
-      await add(picked.file, name);
+      await add(picked.file, name, picked.id);
       setPicked(null);
     } catch (caught) {
       setProblem(errorText(caught, '도면을 저장하지 못했어요. 다시 시도해 주세요.'));

@@ -9,6 +9,7 @@ import {
   landSearchText,
   naverImageUrl,
   naverLandUrl,
+  newPlanId,
   newPlanRecord,
   parsePlanDelete,
   pickPlanFile,
@@ -63,6 +64,56 @@ test('the 동·호 and what is noted after them never go into the search words',
   assert.equal(search({ address: '가나시 다라1동 한빛아파트 101동' }), '다라1동 한빛아파트 평면도');
   assert.equal(search({ address: '가나시 다라10동 12-3 한빛아파트 101동' }), '다라10동 한빛아파트 평면도');
   assert.equal(search({ address: '(가나시) 다라동 한빛아파트' }), '다라동 한빛아파트 평면도');
+});
+
+test('a note never takes the place of the building, however it is written', () => {
+  const leaks = /비번|현관|1234|5678|0000|2201|1201|101|105|김철수|남편|세대|열쇠/;
+  for (const address of [
+    '가나시 다라동 한빛아파트 105동 1201호 (비번 1234*)',
+    '가나시 다라동 12-3 한빛아파트 105동 1201호 (남편 김철수)',
+    '가나시 다라동 한빛아파트 105동-1201호',
+    '가나시 다라동 한빛아파트 105-1201호',
+    '가나시 다라동 한빛아파트 105동1201',
+    '가나시 다라동 한빛아파트 105/1201',
+    '가나시 다라동 한빛아파트105-1201',
+    '가나시 다라동 한빛아파트 공동현관 1234*',
+    '가나시 다라동 한빛아파트 비번1234',
+    '가나시 다라동 한빛아파트/김철수',
+    '가나시 다라동 한빛아파트-김철수',
+    '가나시 다라동 한빛아파트 김철수',
+    '가나시 다라동 한빛아파트 010.0000.2201',
+    '가나시 다라동 한빛아파트 01000002201',
+  ]) {
+    assert.equal(search({ address }), '다라동 한빛아파트 평면도', address);
+  }
+  for (const address of [
+    '가나시 행복로 12 (다라동) 201호 (현관 1234#, 세대 5678)',
+    '가나시 다라동 12-3 김철수',
+    '가나시 다라동 12-3 201호 열쇠 옆집',
+    '가나시 다라동 한빛빌라 B101',
+    '가나시 다라동 한빛빌라 A-201 김철수',
+  ]) {
+    assert.doesNotMatch(search({ address }), leaks, address);
+    assert.doesNotMatch(landSearchText(search({ address })), leaks, address);
+  }
+});
+
+test('a name in the title stays out, linked to the site or not', () => {
+  for (const title of ['[김철수] 한빛아파트', '김철수씨 한빛아파트', '김철수 한빛아파트', '한빛아파트(김철수)', '한빛아파트_김철수', '한빛아파트 김철수 010.0000.2201']) {
+    assert.equal(search({ title }), '한빛아파트 평면도', title);
+    assert.equal(search({ title, customerName: '김철수 고객님' }), '한빛아파트 평면도', title);
+  }
+  for (const title of ['김철수 현장', '김철수', '김기동 105동 1201호', '남궁민수 인테리어']) assert.equal(search({ title }), '', title);
+  // A two-letter name cannot be told from a place name, but the linked customer's is known.
+  assert.equal(search({ title: '이훈 푸르지오', customerName: '이훈' }), '푸르지오 평면도');
+});
+
+test('apartments known by a place and a brand keep both', () => {
+  assert.equal(search({ address: '가나시 다라동 동백 푸르지오 1차 105동 1201호' }), '다라동 동백 푸르지오 1차 평면도');
+  assert.equal(search({ title: '동백 푸르지오 32평' }), '동백 푸르지오 32평 평면도');
+  assert.equal(search({ title: '한빛 1차아파트 리모델링' }), '한빛 1차아파트 평면도');
+  assert.equal(search({ address: '가나시 다라동 신동아 105동' }), '다라동 신동아 평면도');
+  assert.equal(search({ address: '가나시 다라동 e-편한세상 101동' }), '다라동 e편한세상 평면도');
 });
 
 test('Naver opens with the words, and 부동산 gets the name alone', () => {
@@ -151,13 +202,16 @@ test('the line in the SITE box names the newest plan and counts the rest', () =>
 });
 
 // The server's part, on fakes.
-function fakes({ live = true, count = 0, failUpload = false, failCreate = false, failDelete = false } = {}) {
+function fakes({ live = true, count = 0, failUpload = false, failCreate = false, failDelete = false, existing = null, conflict = null } = {}) {
   const calls = [];
+  let record = existing;
   return {
     calls,
     deps: {
       isLiveSite: async () => live,
       countPlans: async () => count,
+      getRecord: async () => record,
+      isConflict: (error) => error.message === 'conflict',
       upload: async () => {
         calls.push('upload');
         if (failUpload) throw new Error('storage');
@@ -166,6 +220,10 @@ function fakes({ live = true, count = 0, failUpload = false, failCreate = false,
       createRecord: async (input) => {
         calls.push('create');
         if (failCreate) throw new Error('firestore');
+        if (conflict) {
+          record = conflict;
+          throw new Error('conflict');
+        }
         return newPlanRecord({ id: input.id, siteId: input.siteId, name: input.name, photo: input.photo }, author, '2026-12-31T03:00:00.000Z');
       },
       deleteRecord: async () => {
@@ -175,11 +233,10 @@ function fakes({ live = true, count = 0, failUpload = false, failCreate = false,
       deletePhoto: async (pathname) => {
         calls.push(`deletePhoto ${pathname}`);
       },
-      newId: () => ID,
     },
   };
 }
-const input = { siteId: 'site-1', name: '84A 타입', width: 2400, height: 1800 };
+const input = { id: ID, siteId: 'site-1', name: '84A 타입', width: 2400, height: 1800 };
 
 test('a plan is stored after its picture', async () => {
   const { deps, calls } = fakes();
@@ -208,6 +265,24 @@ test('a plan that cannot be recorded takes its picture back', async () => {
   const unsure = fakes({ failCreate: true, failDelete: true });
   await assert.rejects(addSitePlan(input, unsure.deps), /firestore/);
   assert.deepEqual(unsure.calls, ['upload', 'create', 'deleteRecord']);
+});
+
+test('a plan sent again after its answer was lost is stored once', async () => {
+  assert.equal(isPlanId(newPlanId()), true);
+  assert.notEqual(newPlanId(), newPlanId());
+  const again = fakes({ existing: stored, count: MAX_PLANS_PER_SITE });
+  const result = await addSitePlan(input, again.deps);
+  assert.deepEqual([result.ok, result.plan.id, again.calls], [true, ID, []]);
+  // Both on their way at once: the second takes only its own picture back.
+  const other = { ...stored, photo: { ...photo, pathname: `plans/${'d'.repeat(24)}.jpg` } };
+  const twice = fakes({ conflict: other });
+  const second = await addSitePlan(input, twice.deps);
+  assert.equal(second.plan.photo.pathname, other.photo.pathname);
+  assert.deepEqual(twice.calls, ['upload', 'create', `deletePhoto ${photo.pathname}`]);
+  // An id already used by another site is not handed out.
+  const foreign = fakes({ existing: { ...stored, siteId: 'site-2' } });
+  assert.equal((await addSitePlan(input, foreign.deps)).status, 409);
+  assert.deepEqual(foreign.calls, []);
 });
 
 test('deleting a plan removes the record and names its picture', async () => {

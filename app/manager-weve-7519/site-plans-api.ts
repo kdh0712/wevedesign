@@ -15,12 +15,13 @@ export function createSitePlansApi(request: SiteNotesRequest) {
       return Array.isArray(data.plans) ? (data.plans as SitePlanView[]) : [];
     },
     // Shrunk here first; no Content-Type header, so the browser adds the multipart boundary.
-    async add(siteId: string, file: File, name: string): Promise<SitePlanView> {
+    async add(siteId: string, file: File, name: string, id: string): Promise<SitePlanView> {
       const shrunk = await shrinkPlan(file, resizeImageFile).catch(() => {
         throw new Error('이 그림은 열 수 없어요. 화면을 캡처해서 넣거나 JPG·PNG로 넣어 주세요.');
       });
       const form = new FormData();
       form.append('action', 'add');
+      form.append('id', id);
       form.append('siteId', siteId);
       form.append('name', name);
       form.append('width', String(shrunk.width));
@@ -78,8 +79,9 @@ export function useSitePlans(api: SitePlansApi, siteId: string) {
     retry: () => setAttempt((value) => value + 1),
     reload,
     fresh: async () => (Date.now() - loaded.current.at < FRESH_MS ? loaded.current.plans : reload()),
-    add: async (file: File, name: string) => {
-      const plan = await api.add(siteId, file, name);
+    // id: from newPlanId(), the same for every try of one picture.
+    add: async (file: File, name: string, id: string) => {
+      const plan = await api.add(siteId, file, name, id);
       keep([plan, ...loaded.current.plans.filter((item) => item.id !== plan.id)]);
     },
     remove: async (id: string) => {

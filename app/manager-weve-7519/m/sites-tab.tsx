@@ -38,7 +38,11 @@ type NotesProps = {
 type SiteChat = { unread: number; lastLine: string };
 type ChatProps = { siteChat: (siteId: string) => SiteChat; onOpenChat: (siteId: string) => void };
 // 도면 그림: opened over the whole screen by the page, so the back button closes it first.
-type PlansProps = { plansApi: SitePlansApi; onOpenPhotos: (photos: ProgressPhotoView[], index: number) => void };
+type PlansProps = {
+  plansApi: SitePlansApi;
+  onOpenPhotos: (photos: ProgressPhotoView[], index: number) => void;
+  onPlanDraftChange: (draft: { dirty: boolean; busy: boolean }) => void;
+};
 
 // The estimate and the 실측 도면 are levels on top of the site detail.
 export type SiteView = 'detail' | 'estimate' | 'measure';
@@ -215,6 +219,7 @@ function SiteDetail({
   onOpenChat,
   plansApi,
   onOpenPhotos,
+  onPlanDraftChange,
   notesApi,
   viewer,
   onNotesChange,
@@ -284,7 +289,7 @@ function SiteDetail({
         </span>
       </Card>
 
-      <SitePlansSection key={`plans-${site.id}`} siteId={site.id} api={plansApi} onOpenPhotos={onOpenPhotos} />
+      <SitePlansSection key={`plans-${site.id}`} siteId={site.id} api={plansApi} onOpenPhotos={onOpenPhotos} onDraftChange={onPlanDraftChange} />
 
       {site.memo && (
         <Card>

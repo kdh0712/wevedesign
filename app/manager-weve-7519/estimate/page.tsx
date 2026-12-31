@@ -1440,7 +1440,16 @@ export default function EstimateWorkspacePage() {
   authHeadersRef.current = authHeaders;
   const receiptApi = useMemo(() => createReceiptApi(fetchWithHeaders(() => authHeadersRef.current())), []);
   const measureApi = useMemo(() => createSiteMeasureApi(fetchWithHeaders(() => authHeadersRef.current())), []);
-  const sitePlansApi = useMemo(() => createSitePlansApi(fetchWithHeaders(() => authHeadersRef.current())), []);
+  // A login that ran out opens the re-login form over the 도면 찾기 popup, so the pasted picture stays.
+  const sitePlansApi = useMemo(() => {
+    const request = fetchWithHeaders(() => authHeadersRef.current());
+    return createSitePlansApi((url, init) =>
+      request(url, init).catch((error) => {
+        if ((error as { status?: number }).status === 401) setNeedsRelogin(true);
+        throw error;
+      }),
+    );
+  }, []);
 
   // 401: the session expired or was rejected, so show the login form. 403: the account lacks the estimates permission.
   const handleAuthFailure = (response: Response) => {
