@@ -10,6 +10,7 @@ import type { ProgressUpdateView } from '../../lib/site-progress';
 import { createProgressApi } from '../progress-manager';
 import { createPhoneWorkLineApi, createReceiptApi } from '../receipt-api';
 import { createSiteMeasureApi } from '../site-measure-api';
+import { createSitePlansApi } from '../site-plans-api';
 import { createSiteNotesApi, onSiteNotesChanged } from '../site-notes-api';
 import { ChatPhotoViewer, type ViewedPhotos } from '../chat/chat-photo-viewer';
 import { useChatClient, useChatState } from '../chat/use-chat';
@@ -476,6 +477,7 @@ export default function StaffAppPage() {
   const receiptApi = useMemo(() => createReceiptApi(authedFetch), [authedFetch]);
   const workLineApi = useMemo(() => createPhoneWorkLineApi(authedFetch), [authedFetch]);
   const measureApi = useMemo(() => createSiteMeasureApi(authedFetch), [authedFetch]);
+  const plansApi = useMemo(() => createSitePlansApi(authedFetch), [authedFetch]);
   const onReceiptDirty = useCallback((dirty: boolean) => {
     receiptStateRef.current.dirty = dirty;
   }, []);
@@ -663,6 +665,8 @@ export default function StaffAppPage() {
                 onViewChange={setSiteView}
                 loadEstimate={loadEstimate}
                 measureApi={measureApi}
+                plansApi={plansApi}
+                onOpenPhotos={(photos, index) => setChatPhotos({ photos, index })}
                 siteChat={(id) => chatState.rooms?.find((room) => room.id === id) ?? { unread: 0, lastLine: '' }}
                 onOpenChat={setChatRoomId}
               />
