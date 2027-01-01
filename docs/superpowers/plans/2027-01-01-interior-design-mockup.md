@@ -49,11 +49,11 @@ Only 1-0 is planned here. Steps 1-1 to 1-4 each get their own plan after the 대
   - `STYLES: [{id, n, door, top, wall, floor}]`
   - `swap(item, kind, others)`, `cabinetRun(roomId, sides)` → items, `sample()` → `{v:1, cur:'A', vars:[{id, n, items, rooms}]}`, `readState(json)` → state or `sample()`
 
-- [ ] **Step 1: Write the failing tests** — every opening lies on a wall of one or two rooms; every catalogue, family and sample kind exists in `KINDS`; every slot category has at least 5 materials; each sample piece stands inside its room and clashes with no other; `swap` from `sofa3` to `couch` at a wall keeps `boxOf` inside the room and the same `rot`; `moveTo` with a far outside point leaves the piece inside a room; `cabinetRun('kit', ['top','left'])` has exactly one sink and one cooktop, no clash, no base cabinet across a door or passage and no `upper` across a window; `readState('{')`, `readState('{"v":0}')` and a state with an unknown kind all give a usable state.
-- [ ] **Step 2: Run** `node --test tests/lab-interior-design.test.mjs` — expected: FAIL (file missing).
-- [ ] **Step 3: Implement the data file** (an IIFE that sets `root.WEVE_DESIGN`, like `measure-furniture.js`).
-- [ ] **Step 4: Run the tests again** — expected: PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 1: Write the failing tests** — every opening lies on a wall of one or two rooms; every catalogue, family and sample kind exists in `KINDS`; every slot category has at least 5 materials; each sample piece stands inside its room and clashes with no other; `swap` from `sofa3` to `couch` at a wall keeps `boxOf` inside the room and the same `rot`; `moveTo` with a far outside point leaves the piece inside a room; `cabinetRun('kit', ['top','left'])` has exactly one sink and one cooktop, no clash, no base cabinet across a door or passage and no `upper` across a window; `readState('{')`, `readState('{"v":0}')` and a state with an unknown kind all give a usable state.
+- [x] **Step 2: Run** `node --test tests/lab-interior-design.test.mjs` — expected: FAIL (file missing).
+- [x] **Step 3: Implement the data file** (an IIFE that sets `root.WEVE_DESIGN`, like `measure-furniture.js`).
+- [x] **Step 4: Run the tests again** — expected: PASS.
+- [x] **Step 5: Commit.**
 
 ### Task 2: The page: one scene, four views
 
@@ -64,34 +64,34 @@ Only 1-0 is planned here. Steps 1-1 to 1-4 each get their own plan after the 대
 - Consumes: everything in Task 1.
 - Produces: the page shell (top bar, drawer, view, '고른 것' panel, hint bar) and the scene: home with per-room wall and floor materials, pieces with material slots, cameras 평면 · 3D · 눈높이 · 입면, day and evening light.
 
-- [ ] **Step 1: Build the shell and the scene.** Walls that stand between the camera and the room being looked at are hidden; in 눈높이 the ceiling shows, sunlight comes in through the windows, and WASD or arrows walk without passing through walls.
-- [ ] **Step 2: Check in the browser at 1440×900** — all four views show the sample home, no console errors.
-- [ ] **Step 3: Commit.**
+- [x] **Step 1: Build the shell and the scene.** Walls that stand between the camera and the room being looked at are hidden; in 눈높이 the ceiling shows, sunlight comes in through the windows, and WASD or arrows walk without passing through walls.
+- [x] **Step 2: Check in the browser at 1440×900** — all four views show the sample home, no console errors.
+- [x] **Step 3: Commit.**
 
 ### Task 3: Placing, changing and swapping
 
 **Files:**
 - Modify: both page files.
 
-- [ ] **Step 1: Editing.** Drag a thumbnail into any view (a click places it by itself); drag pieces with wall snapping, guide lines and distances; rotate handle in 15° steps, free with Shift; double-click for a size box; ◀ ▶ for models of the same family and for materials; materials dragged or clicked onto pieces, walls and floors; undo and redo for all of it; the 싱크대 놓을 벽 buttons in a kitchen's summary.
-- [ ] **Step 2: Shortcuts** — work with the Korean keyboard state (`event.code`), do nothing while an input has focus; `?` lists them.
-- [ ] **Step 3: Check each Review Focus line in the browser, then commit.**
+- [x] **Step 1: Editing.** Drag a thumbnail into any view (a click places it by itself); drag pieces with wall snapping, guide lines and distances; rotate handle in 15° steps, free with Shift; double-click for a size box; ◀ ▶ for models of the same family and for materials; materials dragged or clicked onto pieces, walls and floors; undo and redo for all of it; the 싱크대 놓을 벽 buttons in a kitchen's summary.
+- [x] **Step 2: Shortcuts** — work with the Korean keyboard state (`event.code`), do nothing while an input has focus; `?` lists them.
+- [x] **Step 3: Check each Review Focus line in the browser, then commit.**
 
 ### Task 4: 안, styles and personal screen settings
 
 **Files:**
 - Modify: both page files.
 
-- [ ] **Step 1: Designs** — A안/B안 switch, copy to a new 안, side-by-side compare from the same camera; style sets applied at once and saved with a name; a material added from a photo with its real size in mm and its shine; 보여 주기.
-- [ ] **Step 2: Personal settings** in `weve-lab-design-ui` — favourites on top of the drawer, folding and resizing both panels, tools pinned to the toolbar, and one button that puts the screen back.
-- [ ] **Step 3: Check that a reload keeps both the design and the screen settings, then commit.**
+- [x] **Step 1: Designs** — A안/B안 switch, copy to a new 안, side-by-side compare from the same camera; style sets applied at once and saved with a name; a material added from a photo with its real size in mm and its shine; 보여 주기.
+- [x] **Step 2: Personal settings** in `weve-lab-design-ui` — favourites on top of the drawer, folding and resizing both panels, tools pinned to the toolbar, and one button that puts the screen back.
+- [x] **Step 3: Check that a reload keeps both the design and the screen settings, then commit.**
 
 ### Task 5: Into 실험실
 
 **Files:**
 - Modify: `app/lib/manager-lab.ts`, `tests/manager-lab.test.mjs`
 
-- [ ] **Step 1: Extend the lab test** so the no-server, one-host and key-name checks also read every script file an experiment page loads from its own folder. Run it: PASS for the existing page.
-- [ ] **Step 2: Add the experiment** `interior-design` first in `LAB_EXPERIMENTS`, saying in `notYet` that shapes are examples and nothing is linked to a site.
-- [ ] **Step 3: Run** `npm test` and `npm run build` — expected: all pass.
-- [ ] **Step 4: Take screenshots, commit, push, open the PR, and ask the 대표 to try it.**
+- [x] **Step 1: Extend the lab test** so the no-server, one-host and key-name checks also read every script file an experiment page loads from its own folder. Run it: PASS for the existing page.
+- [x] **Step 2: Add the experiment** `interior-design` first in `LAB_EXPERIMENTS`, saying in `notYet` that shapes are examples and nothing is linked to a site.
+- [x] **Step 3: Run** `npm test` and `npm run build` — expected: all pass.
+- [x] **Step 4: Take screenshots, commit, push, open the PR, and ask the 대표 to try it.**
