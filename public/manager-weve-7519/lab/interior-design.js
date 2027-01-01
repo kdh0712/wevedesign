@@ -5,6 +5,8 @@ import { createScene, swatchOf } from './interior-design-scene.js';
 const F = window.WEVE_FURNITURE, D = window.WEVE_DESIGN;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// '오크' + 을/를 by its last letter
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return `'${w}'${c >= 0 && c < 11172 && c % 28 === 0 ? b : a}`; };
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const KEY = 'weve-lab-design-v1', UKEY = 'weve-lab-design-ui', MKEY = 'weve-lab-design-mats', SKEY = 'weve-lab-design-styles';
@@ -31,7 +33,7 @@ let sets = readJson(SKEY, []).filter?.((s) => s && s.id && s.n) || [];
 const FIRST = { lw: 256, rw: 296, lf: false, rf: false, pins: ['fit', 'dims', 'night', 'turn', 'dup', 'del'], fav: [], all: true, dims: true };
 let ui = { ...FIRST, ...readJson(UKEY, {}) };
 for (const k of ['pins', 'fav']) if (!Array.isArray(ui[k])) ui[k] = [...FIRST[k]];
-let tab = 'furn', group = 'all', cat = 'door', find = '', view = '3d', room = null, side = 'top', sel = null, wall = null, night = false, drag = null, menu = false, adding = null, naming = false, G = null;
+let tab = 'furn', group = 'all', cat = 'door', find = '', view = '3d', room = null, framed = null, side = 'top', sel = null, wall = null, night = false, drag = null, menu = false, adding = null, naming = false, G = null;
 const pics = {};
 const V = () => S.vars.find((v) => v.id === S.cur);
 const items = () => V().items;
@@ -83,7 +85,7 @@ function setHouse(what, id) { // what: 'floor' | 'wall' (the whole room) | a sid
 const wallMat = (id, sd) => V().rooms[id].walls[sd] || V().rooms[id].wall;
 function stepMat(d) {
   const it = item(), near = (id, c) => { const l = mats().filter((m) => m.cat === c); return l[(l.findIndex((m) => m.id === id) + d + l.length) % l.length].id; };
-  if (it) { const s = D.slotsOf(it.t)[0]; if (s) setMat(s.id, near(it.mats[s.id], s.cat)); else say('이 물건은 재질을 바꿀 수 없어요.'); } else if (wall) setHouse(ui.all ? 'wall' : wall.sd, near(wallMat(wall.room, wall.sd), 'wall')); else if (room) setHouse('floor', near(V().rooms[room].floor, 'floor'));
+  if (it) { const s = D.slotsOf(it.t)[0]; if (s) setMat(s.id, near(it.mats[s.id], s.cat)); else say('이 물건은 재질을 바꿀 수 없어요.'); } else if (wall) setHouse(wall.sd, near(wallMat(wall.room, wall.sd), 'wall')); else if (room) setHouse('floor', near(V().rooms[room].floor, 'floor'));
 }
 // A material picked in the drawer or dropped somewhere goes on what it is made for.
 function putMat(id, at) {
@@ -93,9 +95,9 @@ function putMat(id, at) {
     if (s) { sel = it.id; wall = null; return setMat(s.id, id); }
   }
   if (m.cat === 'floor' && (at ? at.floor : room)) { if (at) room = at.room; return setHouse('floor', id); }
-  if (m.cat === 'wall' && (at ? at.wall : wall || room)) { if (at) { room = at.room; sel = null; wall = { room, sd: at.wall }; } return setHouse(wall && !(ui.all && !at) ? wall.sd : 'wall', id); }
+  if (m.cat === 'wall' && (at ? at.wall : wall || room)) { if (at) { room = at.room; sel = null; wall = { room, sd: at.wall }; } return setHouse(wall ? wall.sd : 'wall', id); }
   const want = { door: '장', top: '상판이 있는 장이나 식탁', wall: '벽', floor: '바닥', fabric: '소파·의자·침대', wood: '나무 가구' }[m.cat];
-  say(`'${m.n}'은(는) ${want}에 입히는 재질이에요. ${at ? `${want} 위에 놓아 주세요.` : `먼저 ${want}을(를) 눌러 고르세요.`}`);
+  say(`${josa(m.n, '은', '는')} ${want}에 입히는 재질이에요. ${at ? '그 위에 놓아 주세요.' : '바꿀 것을 먼저 눌러 고르세요.'}`);
 }
 function useStyle(s) {
   change(() => {
@@ -103,7 +105,7 @@ function useStyle(s) {
     for (const r of D.HOME.rooms) if (r.id !== 'bath') Object.assign(v.rooms[r.id], { floor: s.floor, wall: s.wall, walls: {} });
     for (const it of v.items) for (const q of D.slotsOf(it.t)) if (q.cat === 'door' || q.cat === 'top') it.mats[q.id] = s[q.cat];
   });
-  say(`'${s.n}'을(를) 집 전체에 입혔어요. 마음에 안 들면 Ctrl+Z`);
+  say(`${josa(s.n, '을', '를')} 집 전체에 입혔어요. 마음에 안 들면 Ctrl+Z`);
 }
 function styleNow() {
   const k = inRoom('kit').find((it) => it.t === 'counter' || it.t === 'sink'), r = V().rooms[room && room !== 'bath' ? room : 'liv'];
@@ -112,7 +114,8 @@ function styleNow() {
 const copyOf = (it) => ({ ...JSON.parse(JSON.stringify(it)), id: D.uid() });
 const RUNS = {
   undo: () => jump(past, future), redo: () => jump(future, past),
-  fit: () => { if (room && view !== 'elev') room = null; else room = item() ? D.roomAt(item().x, item().y).id : room || 'liv'; setView(view); },
+  // the whole home, or the room one works in
+  fit: () => { if (view === 'plan' || view === '3d') { framed = framed ? null : item() ? D.roomAt(item().x, item().y).id : room || 'liv'; room = framed; } setView(view); },
   dims: () => { ui.dims = !ui.dims; saveUi(); draw(); },
   night: () => { night = !night; draw(); },
   turn: () => change(() => { const it = item(); it.rot = (Math.round(it.rot / 90) * 90 + 90) % 360; F.settle(it, D.spaceOf(D.roomAt(it.x, it.y).id)); }),
@@ -134,10 +137,10 @@ function setView(v, keep) {
   // straight on: the picked wall, the wall behind the picked piece, or the one with the most on it
   if (v === 'elev' && wall) side = wall.sd;
   else if (v === 'elev' && fresh) { const near = (s) => inRoom(room).filter((o) => o.rot === D.TURN[s]).length * 10 + D.opsOn(D.roomOf(room), s).length, it = item(); side = (it && D.SIDES.find((s) => D.TURN[s] === it.rot)) || [...D.SIDES].sort((a, b) => near(b) - near(a))[0]; }
-  if (!keep) G.look(v, room, side);
+  if (!keep) G.look(v, v === 'plan' || v === '3d' ? framed : room, side);
   draw();
 }
-function goRoom(id) { room = id; sel = null; wall = null; const v = view; if (v === 'elev') view = ''; setView(v); }
+function goRoom(id) { room = framed = id; sel = null; wall = null; const v = view; if (v === 'elev') view = ''; setView(v); }
 function turnWall(d) { side = D.SIDES[(D.SIDES.indexOf(side) + d + 4) % 4]; wall = null; sel = null; setView('elev'); }
 
 // ---------- what lies over the view ----------
@@ -178,11 +181,11 @@ function overlay() {
   if (plan) {
     for (const o of items()) if (F.infoOf(o.t).y > 0 && o.id !== sel) out.push(`<polygon class="hung" points="${cornersOf(o).map(([x, y]) => P(x, 0, y).slice(0, 2).join()).join(' ')}"/>`);
     for (const r of D.HOME.rooms) {
-      if (room && r.id !== room) continue;
+      if (framed && r.id !== framed) continue;
       const a = P(r.x, 0, r.y), b = P(r.x + r.w, 0, r.y + r.h);
       if (b[0] - a[0] < 90) continue;
       out.push(`<g class="room"><rect class="tagbox" x="${a[0] + 8}" y="${b[1] - 32}" width="${r.n.length * 13 + 16}" height="24" rx="6"/><text x="${a[0] + 16}" y="${b[1] - 19.5}">${r.n}</text></g>`);
-      if (ui.dims && room) { const y = a[1] - 26, x = a[0] - 30; out.push(line([a[0], y], [b[0], y], 'size'), line([x, a[1]], [x, b[1]], 'size'), tag((a[0] + b[0]) / 2, y, fmt(r.w)), tag(x, (a[1] + b[1]) / 2, fmt(r.h))); }
+      if (ui.dims && r.id === room) { const y = a[1] - 26, x = a[0] - 30; out.push(line([a[0], y], [b[0], y], 'size'), line([x, a[1]], [x, b[1]], 'size'), tag((a[0] + b[0]) / 2, y, fmt(r.w)), tag(x, (a[1] + b[1]) / 2, fmt(r.h))); }
     }
   }
   if (view === 'elev' && ui.dims) {
@@ -261,7 +264,7 @@ function drawList() {
 }
 const matForm = () => `<form class="form" data-form="mat"><label class="drop" ${adding.photo ? `style="background-image:url(${adding.photo});min-height:130px"` : ''}>${adding.photo ? '' : '사진을 여기에 놓거나<br>눌러서 고르세요 (Ctrl+V도 돼요)'}<input type="file" accept="image/*" hidden></label>
   <label>이름<input name="n" maxlength="24" required value="${esc(adding.n || '')}" placeholder="예: 포세린 베이지"></label><label>어디에 쓰나요<select name="cat">${D.CATS.map(([k, n]) => `<option value="${k}" ${k === cat ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <div class="two"><label>사진의 실제 폭 (mm)<input name="mm" type="number" min="50" max="5000" value="600" required></label><label>광택<select name="rough"><option value="0.9">무광</option><option value="0.45" selected>반광</option><option value="0.12">유광</option></select></label></div>
+  <div class="two"><label>실제 폭 (mm)<input name="mm" type="number" min="50" max="5000" value="600" required></label><label>광택<select name="rough"><option value="0.9">무광</option><option value="0.45" selected>반광</option><option value="0.12">유광</option></select></label></div>
   <div class="row"><button class="main grow">더하기</button><button type="button" data-act="unadd">취소</button></div></form>`;
 
 const stepper = (act, mid, n, big) => `<div class="step ${big ? 'big' : ''}"><button data-act="${act}" data-d="-1" aria-label="이전" ${n > 1 ? '' : 'disabled'}>${I('left')}</button><div class="mid">${mid}</div><button data-act="${act}" data-d="1" aria-label="다음" ${n > 1 ? '' : 'disabled'}>${I('right')}</button></div>`;
@@ -283,8 +286,8 @@ function drawPanel() {
       ${slots.map((s) => matRow(s.n, it.mats[s.id], s.cat, s.id)).join('')}<h3>크기 (mm)</h3>${nums(it)}
       <div class="acts">${btn('dup', 'dup', '하나 더', 'class="line"')}${btn('del', 'del', '빼기', 'class="line"')}</div>`;
   } else if (wall) {
-    html = `<h2>${roomName(wall.room)} ${SIDE[wall.sd]}</h2><p class="sub">${fmt(D.sideOf(D.roomOf(wall.room), wall.sd).a1 - D.sideOf(D.roomOf(wall.room), wall.sd).a0)} × ${fmt(D.HOME.ceil)}</p>${both(`${roomName(wall.room)}의 벽 모두 함께 바꾸기`)}${matRow('벽', wallMat(wall.room, wall.sd), 'wall', 'wall')}
-      <div class="acts"><button class="line" data-act="front">이 벽을 정면으로 보기</button></div>`;
+    html = `<h2>${roomName(wall.room)} ${SIDE[wall.sd]}</h2><p class="sub">${fmt(D.sideOf(D.roomOf(wall.room), wall.sd).a1 - D.sideOf(D.roomOf(wall.room), wall.sd).a0)} × ${fmt(D.HOME.ceil)}</p>${matRow('이 벽', wallMat(wall.room, wall.sd), 'wall', 'wall')}
+      <div class="acts"><button class="line" data-act="allwalls">방 전체에 입히기</button><button class="line" data-act="front">정면으로 보기</button></div>`;
   } else if (room) {
     const r = D.roomOf(room), look = V().rooms[room], used = new Set(r.kitchen ? inRoom(room).filter((o) => ['counter', 'sink', 'cooktop'].includes(o.t)).map((o) => D.SIDES.find((s) => D.TURN[s] === o.rot)) : []);
     html = `<h2>${r.n}</h2><p class="sub">${fmt(r.w)} × ${fmt(r.h)} · ${((r.w * r.h) / 1e6).toFixed(1)}㎡</p>
@@ -362,11 +365,11 @@ function setSize(k, v) {
 function setGap(sd, v) {
   const it = item(), g = it && gapsOf(it).find((q) => q[0] === sd);
   if (!g || !Number.isFinite(v)) return;
-  change(() => { const by = Math.max(0, v) - (g[2] - g[1]), d = sd === 'left' || sd === 'top' ? by : -by; if (sd === 'left' || sd === 'right') it.x += d; else it.y += d; F.settle(it, D.spaceOf(D.roomAt(it.x - 0, it.y).id)); it.x = Math.round(it.x); it.y = Math.round(it.y); });
+  change(() => { const sp = D.spaceOf(D.roomAt(it.x, it.y).id), by = Math.max(0, v) - (g[2] - g[1]), d = sd === 'left' || sd === 'top' ? by : -by; if (sd === 'left' || sd === 'right') it.x += d; else it.y += d; F.settle(it, sp); it.x = Math.round(it.x); it.y = Math.round(it.y); });
 }
 function showing(on) {
   document.body.classList.toggle('show', on);
-  if (on) { sel = null; wall = null; document.documentElement.requestFullscreen?.().catch(() => {}); } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (on) { sel = null; wall = null; document.documentElement.requestFullscreen?.().catch(() => {}); if (view === 'plan' || view === 'elev') { framed = room; setView('3d'); } } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   draw(); requestAnimationFrame(() => G.size());
 }
 
@@ -414,13 +417,13 @@ $('view').addEventListener('pointerdown', (e) => {
   const [px, py] = at(e), turn = e.target.closest('[data-turn]'), gap = e.target.closest('[data-gap]');
   if (menu) { menu = false; drawTools(); }
   if (e.button === 0 && turn) { drag = { id: sel, turn: true, before: JSON.stringify(S) }; G.hold(true); e.stopPropagation(); $('view').setPointerCapture(e.pointerId); return; }
-  if (e.button === 0 && gap) { e.stopPropagation(); openGap(gap.dataset.gap, px, py); return; }
+  if (e.button === 0 && gap) { e.stopPropagation(); $('pop').hidden = true; press0 = { px, py, gap: gap.dataset.gap }; return; }
   $('pop').hidden = true;
   if (e.button !== 0) return;
   const hit = pickItem(px, py), show = document.body.classList.contains('show');
   press0 = { px, py, hit, look: view === 'eye', lx: e.clientX, ly: e.clientY };
-  // In 3D only what is already picked moves, so looking around never shifts the furniture. On the plan any piece can be dragged at once.
-  const grab = !show && hit?.item && (view === 'plan' ? (hit.same ? item() : items().find((o) => o.id === hit.item)) : hit.item === sel ? item() : null);
+  // In 3D only what is already picked moves, so looking around never shifts the furniture. On the plan and straight on, any piece can be dragged at once.
+  const grab = !show && hit?.item && (view === 'plan' || view === 'elev' ? (hit.same ? item() : items().find((o) => o.id === hit.item)) : hit.item === sel ? item() : null);
   if (grab) { G.hold(true); press0.grab = true; if (grab.id !== sel) { press0.fresh = true; sel = grab.id; wall = null; draw(); } startMove(grab, px, py, hit.h); }
   if (grab || view === 'eye') $('view').setPointerCapture(e.pointerId);
 }, true);
@@ -441,10 +444,12 @@ addEventListener('pointerup', (e) => {
   if (!p) return draw();
   const [px, py] = at(e);
   if (Math.hypot(px - p.px, py - p.py) > 4 || document.body.classList.contains('show')) return;
+  // opened on release: a press would take the cursor out of the box again
+  if (p.gap) return openGap(p.gap, px, py);
   const h = p.hit;
   if (h?.item) { if (!p.fresh && !(view !== 'plan' && h.item === sel)) select(h.item); } else if (h?.wall) select(null, { room: h.room, sd: h.wall }); else { sel = null; wall = null; if (h?.floor) room = h.room; draw(); }
 });
-addEventListener('pointercancel', () => { if (drag) { S = JSON.parse(drag.before); } drag = null; press0 = null; dropCarry(); G?.hold(false); draw(); });
+addEventListener('pointercancel', () => { const b = (carry || drag)?.before; if (b) S = JSON.parse(b); if (!item()) sel = null; drag = null; press0 = null; dropCarry(); G?.hold(false); draw(); });
 $('view').addEventListener('dblclick', (e) => {
   if (e.target.closest('button,.pop,.tools,.showbar') || document.body.classList.contains('show')) return;
   const [px, py] = at(e), h = G.pick(px, py, 'all');
@@ -493,7 +498,7 @@ function carryEnd(e) {
 // ---------- buttons, boxes, keys ----------
 const ACTS = {
   ...RUNS,
-  view: (b) => setView(b.dataset.v), room: (b) => goRoom(b.dataset.v || null), wallturn: (b) => turnWall(+b.dataset.d), front: () => { side = wall.sd; setView('elev'); },
+  view: (b) => setView(b.dataset.v), room: (b) => goRoom(b.dataset.v || null), wallturn: (b) => turnWall(+b.dataset.d), front: () => { side = wall.sd; setView('elev'); }, allwalls: () => { setHouse('wall', wallMat(wall.room, wall.sd)); say(`${roomName(wall.room)}의 벽 네 면에 모두 입혔어요.`); },
   var: (b) => { S.cur = b.dataset.v; if (!item()) sel = null; save(); draw(); },
   newvar: () => change(() => { const id = 'ABCDEFGH'.split('').find((c) => !S.vars.some((v) => v.id === c)); if (!id) return say('안은 8개까지예요.'); const v = JSON.parse(JSON.stringify(V())); Object.assign(v, { id, n: `${id}안`, items: v.items.map(copyOf) }); S.vars.push(v); S.cur = id; sel = null; say(`지금 안을 복사해서 ${id}안을 만들었어요.`); }),
   openvar: (b) => { S.cur = b.dataset.v; sel = null; $('dlg').close(); save(); draw(); }, closedlg: () => $('dlg').close(), endshow: () => showing(false),
@@ -516,7 +521,7 @@ const ACTS = {
   unset: (b) => { sets = sets.filter((s) => s.id !== b.dataset.v); write(SKEY, JSON.stringify(sets)); drawList(); drawPanel(); },
   addmat: () => { adding = {}; drawList(); $('list').scrollTop = 1e6; }, unadd: () => { adding = null; drawList(); },
 };
-function slotMat(slot, id) { if (slot === 'floor') setHouse('floor', id); else if (slot === 'room') setHouse('wall', id); else if (slot === 'wall') setHouse(ui.all ? 'wall' : wall.sd, id); else setMat(slot, id); }
+function slotMat(slot, id) { if (slot === 'floor') setHouse('floor', id); else if (slot === 'room') setHouse('wall', id); else if (slot === 'wall') setHouse(wall.sd, id); else setMat(slot, id); }
 function stepSlot(slot, d) {
   const it = item(), c = slot === 'floor' ? 'floor' : slot === 'room' || slot === 'wall' ? 'wall' : D.slotsOf(it.t).find((s) => s.id === slot).cat, cur = slot === 'floor' ? V().rooms[room].floor : slot === 'room' ? V().rooms[room].wall : slot === 'wall' ? wallMat(wall.room, wall.sd) : it.mats[slot];
   const l = mats().filter((m) => m.cat === c); slotMat(slot, l[(l.findIndex((m) => m.id === cur) + d + l.length) % l.length].id);
@@ -544,7 +549,7 @@ document.addEventListener('submit', (e) => {
   if (!adding.photo) return say('재질 사진을 먼저 넣어 주세요.');
   const m = { id: `u${Date.now().toString(36)}`, n, cat: f.get('cat'), c: adding.c, photo: adding.photo, mm: clamp(+f.get('mm') || 600, 50, 5000), rough: +f.get('rough') };
   mine.push(m); cat = m.cat; adding = null;
-  say(write(MKEY, JSON.stringify(mine)) ? `'${n}'을(를) 재질에 더했어요. 끌어다 입혀 보세요.` : '이 브라우저에 저장할 자리가 없어서, 창을 닫으면 사라져요.');
+  say(write(MKEY, JSON.stringify(mine)) ? `${josa(n, '을', '를')} 재질에 더했어요. 끌어다 입혀 보세요.` : '이 브라우저에 저장할 자리가 없어서, 창을 닫으면 사라져요.');
   drawFind(); drawList(); drawPanel();
 });
 function photo(file) {
@@ -590,7 +595,7 @@ addEventListener('keydown', (e) => {
   if (code === 'Escape') {
     if ($('dlg').open) return;
     if (carry || drag) { const b = (carry || drag).before; dropCarry(); drag = null; press0 = null; if (b) S = JSON.parse(b); if (!item()) sel = null; G.hold(false); return draw(); }
-    if (!$('pop').hidden) { $('pop').hidden = true; return; }
+    if (!$('pop').hidden) { if (t.closest?.('.pop')) { t.value = t.defaultValue; t.blur(); } $('pop').hidden = true; return; }
     if (menu) { menu = false; return drawTools(); }
     if (document.body.classList.contains('show')) return showing(false);
     if (typing) return t.blur();

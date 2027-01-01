@@ -109,3 +109,14 @@ test('a broken or old stored design gives one that can be shown', () => {
   assert.ok(read.vars[0].items.length > 3);
   assert.ok(read.vars[0].items.every((it) => it.id !== 'x' && it.id !== 'y'));
 });
+
+test('materials added from a photo are still on their pieces and walls after a reload', () => {
+  const mine = D.sample(), v = mine.vars[0], sofa = v.items.find((it) => it.t === 'sofa3');
+  sofa.mats.main = 'u-photo';
+  v.rooms.liv.floor = 'u-tile';
+  v.rooms.liv.walls.left = 'u-photo';
+  const read = D.readState(JSON.stringify(mine)).vars[0];
+  assert.equal(read.items.find((it) => it.id === sofa.id).mats.main, 'u-photo');
+  assert.equal(read.rooms.liv.floor, 'u-tile');
+  assert.equal(read.rooms.liv.walls.left, 'u-photo');
+});

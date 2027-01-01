@@ -31,14 +31,39 @@ test('every experiment is a page in the lab folder', () => {
   }
 });
 
+// A page with the scripts it loads from its own folder, and those they import from it.
+function sourcesOf(url) {
+  const seen = new Map(), base = 'http://lab.test';
+  const add = (path) => {
+    if (seen.has(path)) return;
+    const text = readFileSync(new URL(`../public${path}`, import.meta.url), 'utf8');
+    seen.set(path, text);
+    for (const [, src] of text.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) own(src, path);
+    for (const [, src] of text.matchAll(/^import [^;]*?from '(\.[^']+)'/gm)) own(src, path);
+  };
+  const own = (src, from) => {
+    const next = new URL(src, base + from);
+    if (next.origin === base && next.pathname.startsWith('/manager-weve-7519/lab/')) add(next.pathname);
+  };
+  add(url);
+  return seen;
+}
+
 test('experiment pages call no server and keep their work under the lab names', () => {
   for (const experiment of LAB_EXPERIMENTS) {
-    const html = readFileSync(new URL(`../public${experiment.url}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(html, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|\/api\//, `${experiment.url} talks to a server`);
-    const hosts = new Set([...html.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((match) => match[1]));
+    const sources = sourcesOf(experiment.url), hosts = new Set(), keys = [];
+    for (const [path, text] of sources) {
+      assert.doesNotMatch(text, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|\/api\//, `${path} talks to a server`);
+      for (const match of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) hosts.add(match[1]);
+      keys.push(...[...text.matchAll(/'(weve-[a-z0-9-]+)'/g)].map((match) => match[1]));
+    }
     assert.deepEqual([...hosts], ['cdn.jsdelivr.net'], `${experiment.url} loads from another host`);
-    const keys = [...html.matchAll(/'(weve-[a-z0-9-]+)'/g)].map((match) => match[1]);
     assert.ok(keys.length > 0);
     for (const key of keys) assert.ok(key.startsWith('weve-lab-'), `${key} is not a lab storage name`);
   }
+});
+
+test('the interior design page is checked together with its scripts', () => {
+  assert.deepEqual([...sourcesOf('/manager-weve-7519/lab/interior-design.html').keys()].map((path) => path.split('/').pop()).sort(),
+    ['interior-design-data.js', 'interior-design-scene.js', 'interior-design.html', 'interior-design.js']);
 });

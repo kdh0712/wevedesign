@@ -266,8 +266,14 @@ export async function createScene(host, opt) {
   const skin = (it, slot) => (slot === 'glass' ? glass : slot === 'steel' ? steel : slot === 'dark' ? dark : slot === 'own' ? own : matOf(it.mats[slot], true));
   function dress(g, it) {
     g.clear();
-    for (const [slot, geo] of shapeOf(it)) { const me = new THREE.Mesh(geo, skin(it, slot)); me.castShadow = slot !== 'glass'; me.receiveShadow = true; me.userData = { item: it.id, slot }; g.add(me); }
+    for (const [slot, geo] of shapeOf(it)) {
+      const me = new THREE.Mesh(geo, skin(it, slot));
+      me.castShadow = slot !== 'glass'; me.receiveShadow = true; me.userData = { item: it.id, slot }; g.add(me);
+      // straight on, light shows no joints: doors get their lines as in a wall drawing
+      if (slot === 'main' && D.slotsOf(it.t).some((s) => s.cat === 'door')) { geo.userData.ink = geo.userData.ink || new THREE.EdgesGeometry(geo, 40); const l = new THREE.LineSegments(geo.userData.ink, ink); l.visible = false; l.userData = { ink: true }; l.raycast = () => {}; g.add(l); }
+    }
   }
+  const ink = new THREE.LineBasicMaterial({ color: '#4a3b2a', transparent: true, opacity: 0.55 });
   const groups = new Map();
   function sync(v, night) {
     buildHome(v.rooms, night);
@@ -292,11 +298,11 @@ export async function createScene(host, opt) {
   const camera = () => (view === 'plan' || view === 'elev' ? ortho : persp);
   function light() {
     const n = api.night, eye = view === 'eye';
-    sun.intensity = n ? 0 : eye ? 3 : view === 'plan' || view === 'elev' ? 1.15 : 1.75;
+    sun.intensity = n ? 0 : eye ? 3 : view === 'plan' || view === 'elev' ? 1.15 : 1.6;
     sun.position.set(...(eye ? [1.2, 7.4, 15] : view === 'plan' ? [3, 14, 6] : view === 'elev' ? [4.6 - INWARD[side][0] * -4, 9, 3.8 - INWARD[side][1] * -8] : [0.5, 13, 9.5]));
     hemi.intensity = n ? 0.1 : eye ? 0.7 : view === '3d' ? 0.5 : 0.75;
-    scene.environmentIntensity = n ? 0.1 : eye ? 0.62 : 0.5;
-    renderer.toneMappingExposure = n ? 1.15 : eye ? 1 : 0.9;
+    scene.environmentIntensity = n ? 0.1 : eye ? 0.62 : view === '3d' ? 0.44 : 0.5;
+    renderer.toneMappingExposure = n ? 1.15 : eye ? 1 : 0.86;
     scene.background.set(n ? (view === 'plan' || view === 'elev' ? '#e9e7e3' : '#1b1c20') : eye ? '#dbe8f3' : view === 'elev' ? '#f4f1ea' : '#e9e7e3');
     core.color.set(view === 'plan' ? '#57504a' : '#f1eee8');
     for (const l of lamps.children) if (l.isRectAreaLight) l.visible = view !== 'plan';
@@ -323,6 +329,7 @@ export async function createScene(host, opt) {
     for (const f of floors) f.visible = !elev;
     for (const g of stuff.children) {
       const it = g.userData.it, me = F.infoOf(it.t), hung = me.y > 0;
+      for (const l of g.children) if (l.userData.ink) l.visible = elev;
       if (plan) g.visible = !hung;
       else if (elev) { const s = D.sideOf(D.roomOf(room), side), b = F.boxOf(it), gap = side === 'top' ? b[1] - s.c : side === 'bottom' ? s.c - b[3] : side === 'left' ? b[0] - s.c : s.c - b[2]; g.visible = D.roomAt(it.x, it.y).id === room && gap < (F.infoOf(it.t).free ? 500 : 900) && gap > -50; }
       else if (eye || it.id === selected || !(hung || (me.corner && !me.free) || D.baseOf(it.t) === 'curtain')) g.visible = true;
@@ -387,12 +394,17 @@ export async function createScene(host, opt) {
         persp.updateProjectionMatrix(); orbit.update();
       } else {
         persp.fov = 66;
-        // from the emptiest corner, across the room
-        const q = of ? r : D.roomOf('liv'), items = [...groups.values()].map((g) => g.userData.it), i = Math.min(520, q.w / 3, q.h / 3);
-        const spots = [[q.x + i, q.y + i], [q.x + q.w - i, q.y + i], [q.x + i, q.y + q.h - i], [q.x + q.w - i, q.y + q.h - i]].map(([x, y]) => [x, y, items.filter((it) => F.stops(it, x, y, 260)).length * 9 + (y > q.y + q.h / 2 ? 1 : 0)]).sort((a, b) => a[2] - b[2]);
-        const [x, y] = spots[0];
+        // from a free spot far from the furniture, looking at it
+        const q = of ? r : D.roomOf('liv'), items = [...groups.values()].map((g) => g.userData.it), here = items.filter((it) => D.roomAt(it.x, it.y).id === q.id && !F.infoOf(it.t).soft);
+        const mx = here.length ? here.reduce((a, it) => a + it.x, 0) / here.length : q.x + q.w / 2, my = here.length ? here.reduce((a, it) => a + it.y, 0) / here.length : q.y + q.h / 2;
+        let x = q.x + q.w / 2, y = q.y + q.h / 2, most = -1;
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+          const a = q.x + 300 + ((q.w - 600) * i) / 8, b = q.y + 300 + ((q.h - 600) * j) / 8, room = [900, 700, 500, 350, 220].find((k) => !items.some((it) => F.stops(it, a, b, k)));
+          const good = room ? Math.hypot(a - mx, b - my) + room * 1.5 : 0;
+          if (good > most) [x, y, most] = [a, b, good];
+        }
         persp.position.set(x / M, 1.5, y / M);
-        yaw = Math.atan2(q.x + q.w / 2 - x, -(q.y + q.h / 2 - y)); pitch = -0.13;
+        yaw = Math.atan2(mx - x, -(my - y)); pitch = -0.13;
         aim();
       }
       light();
@@ -431,17 +443,18 @@ export async function createScene(host, opt) {
     snapshot(v, night) { const was = selected; selected = null; sync(v, night); ao.enabled = true; slow = 0; last = 0; api.now(); const url = renderer.domElement.toDataURL('image/jpeg', 0.88); selected = was; return url; },
     // Small pictures of the pieces for the drawer, a few per frame; each is handed to done(key, url).
     thumbs(keys, done) {
-      const r2 = new THREE.WebGLRenderer({ antialias: true, alpha: true }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 4 / 3, 0.1, 60), pm2 = new THREE.PMREMGenerator(r2), key = new THREE.DirectionalLight(0xfff4e6, 2.2);
+      const r2 = new THREE.WebGLRenderer({ antialias: true, alpha: true }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 4 / 3, 0.1, 60), pm2 = new THREE.PMREMGenerator(r2), key = new THREE.DirectionalLight(0xfff4e6, 1.7);
       r2.setSize(240, 180); r2.toneMapping = THREE.NeutralToneMapping;
-      sc.environment = pm2.fromScene(new re.RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.75;
-      key.position.set(3, 6, 5); sc.add(key, new THREE.HemisphereLight(0xffffff, 0xcdbda5, 0.5));
+      sc.environment = pm2.fromScene(new re.RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.5;
+      key.position.set(3, 6, 5); sc.add(key, new THREE.HemisphereLight(0xffffff, 0xb9aa94, 0.35));
       const queue = [...keys];
       const step = () => {
         for (let i = 0; i < 3 && queue.length; i++) {
           const t = queue.shift(), g = new THREE.Group(), it = { ...D.piece(t), x: 0, y: 0 };
           dress(g, it); sc.add(g);
+          for (const l of g.children) if (l.userData.ink) l.visible = true;
           const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), flatOne = s.y < 0.1, dir = new THREE.Vector3(flatOne ? 0.25 : 0.62, flatOne ? 1.5 : 0.5, 1).normalize(), R = s.length() / 2;
-          cam.position.copy(c).addScaledVector(dir, (R / Math.sin((cam.fov * Math.PI) / 360)) * 0.9); cam.lookAt(c);
+          cam.position.copy(c).addScaledVector(dir, (R / Math.sin((cam.fov * Math.PI) / 360)) * (s.y > s.x ? 1 : 0.9)); cam.lookAt(c);
           r2.render(sc, cam);
           done(t, r2.domElement.toDataURL('image/png'));
           sc.remove(g);
