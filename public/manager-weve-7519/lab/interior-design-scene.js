@@ -336,7 +336,7 @@ export async function createScene(host, opt) {
       else { const b = F.boxOf(it), of = D.roomAt(it.x, it.y).id, sd = D.SIDES.find((q) => D.TURN[q] === ((it.rot % 360) + 360) % 360), w = sd && sides.find((s) => s.userData.room === of && s.userData.sd === sd); g.visible = !w || w.visible || Math.abs({ top: b[1], bottom: b[3], left: b[0], right: b[2] }[sd] - w.userData.c) > 60; }
     }
   }
-  let asked = 0, slow = 0, last = 0;
+  let asked = 0, slow = 0, last = 0, unseen = false;
   const api = {
     THREE, night: false, el: renderer.domElement, sync,
     onDraw: () => {},
@@ -361,12 +361,16 @@ export async function createScene(host, opt) {
       persp.aspect = w / h;
       const k = (ortho.top - ortho.bottom) / 2; ortho.left = (-k * w) / h; ortho.right = (k * w) / h;
       persp.updateProjectionMatrix(); ortho.updateProjectionMatrix(); composer.setSize(w, h);
+      if (unseen) api.look(view, room, side);
       api.now();
     },
     select(id) { selected = id; },
     // view: 'plan' | '3d' | 'eye' | 'elev'. of: the room one works in, null for the whole home.
     look(v, of, sd) {
       view = v; room = of; side = sd || side;
+      // opened in a hidden tab or frame: there is no shape to fit the picture to until it shows
+      unseen = !host.clientWidth || !host.clientHeight;
+      if (unseen) return;
       const r = of ? D.roomOf(of) : { x: -120, y: -120, w: 9480, h: 7860 }, cx = (r.x + r.w / 2) / M, cz = (r.y + r.h / 2) / M, asp = host.clientWidth / (host.clientHeight || 1);
       orbit.enabled = v === '3d'; slide.enabled = v === 'plan' || v === 'elev';
       if (v === 'plan' || v === 'elev') {
