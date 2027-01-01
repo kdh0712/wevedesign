@@ -16,6 +16,20 @@ export type LabExperiment = {
 
 export const LAB_EXPERIMENTS: readonly LabExperiment[] = [
   {
+    id: 'interior-design',
+    title: '인테리어 디자인 화면 (예시)',
+    url: '/manager-weve-7519/lab/interior-design.html',
+    summary: '도면 위에 싱크대·가구·기구를 놓고 재질을 바꿔 가며 3D로 보는 새 화면이에요. 본 화면을 만들기 전에 쓰기 편한지 먼저 봐 주세요.',
+    tryThis: [
+      '왼쪽 서랍의 그림을 끌어다 놓거나, 누르면 알아서 놓여요',
+      '가구를 고르고 [ ] 를 누르면 같은 자리에서 다른 모델로, 쉼표와 마침표를 누르면 다른 재질로 바뀌어요',
+      '3(눈높이)에서 W A S D로 걸어 보고, L로 저녁 조명을 켜 보세요',
+      '위의 + 로 새 안을 만들고 V로 나란히 비교해요',
+      '⋯ 에서 작업줄을, ★ 로 즐겨찾기를 내 손에 맞게 바꿔요',
+    ],
+    notYet: '가구와 기구는 모양을 흉내 낸 예시이고, 실제 제품처럼 생긴 모델은 다음 단계에서 들어가요. 예시 집으로만 쓰고 현장과 연결되지 않아요. 고친 내용은 이 컴퓨터의 이 브라우저에만 남아요.',
+  },
+  {
     id: 'kitchen-design',
     title: '싱크대 장 설계',
     url: '/manager-weve-7519/lab/kitchen-design.html',
