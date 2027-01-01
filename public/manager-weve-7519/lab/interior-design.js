@@ -598,6 +598,7 @@ addEventListener('keydown', (e) => {
     if (!$('pop').hidden) { if (t.closest?.('.pop')) { t.value = t.defaultValue; t.blur(); } $('pop').hidden = true; return; }
     if (menu) { menu = false; return drawTools(); }
     if (document.body.classList.contains('show')) return showing(false);
+    if (t.id === 'q') { t.value = find = ''; drawList(); }
     if (typing) return t.blur();
     return select(null);
   }
